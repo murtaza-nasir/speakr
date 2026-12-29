@@ -4605,7 +4605,8 @@
       "live_text_empty": "Todavía no hay texto",
       "token_default_tags_invalid": "default_tag_ids debe ser una lista de como máximo {{max}} identificadores de etiquetas que usted pueda usar",
       "token_default_folder_invalid": "default_folder_id debe ser el identificador de una carpeta que usted pueda usar",
-      "token_defaults_share": "Las grabaciones subidas con este token se compartirían con un grupo. Para esta etiqueta o carpeta se requiere el alcance share."
+      "token_defaults_share": "Las grabaciones subidas con este token se compartirían con un grupo. Para esta etiqueta o carpeta se requiere el alcance share.",
+      "text_changed": "Este texto cambió después de abrirlo. Vuelva a cargar la grabación antes de guardar."
     },
     "apiMessage": {
       "accountUpdated": "Datos de la cuenta actualizados",
@@ -5369,5 +5370,12 @@
     "askHint": "Pregunte sobre lo dicho hasta ahora. También se leen sus notas. El chat no se conserva después de la grabación.",
     "askWait": "Podrá hacer preguntas cuando aparezca el primer texto.",
     "showLine": "Mostrar esta línea"
+  },
+  "textChanged": {
+    "title": "Este texto cambió mientras lo editaba",
+    "message": "Se guardó otra versión después de abrir este texto: en otra pestaña, por otra persona o con una nueva transcripción o un nuevo resumen. Si guarda la suya, esa versión se reemplaza. Si carga la versión más reciente, sus cambios se descartan.",
+    "replace": "Guardar la mía",
+    "load": "Cargar la más reciente",
+    "keepEditing": "Seguir editando"
   }
 }

@@ -4605,7 +4605,8 @@
       "live_text_empty": "Teksta vēl nav",
       "token_default_tags_invalid": "Parametram default_tag_ids jābūt sarakstam ar ne vairāk kā {{max}} jums pieejamu birku ID",
       "token_default_folder_invalid": "Parametram default_folder_id jābūt jums pieejamas mapes ID",
-      "token_defaults_share": "Ar šo tokenu augšupielādētie ieraksti tiktu kopīgoti ar grupu. Šai birkai vai mapei ir nepieciešams tvērums share."
+      "token_defaults_share": "Ar šo tokenu augšupielādētie ieraksti tiktu kopīgoti ar grupu. Šai birkai vai mapei ir nepieciešams tvērums share.",
+      "text_changed": "Šis teksts tika mainīts pēc atvēršanas. Pirms saglabāšanas ielādējiet ierakstu vēlreiz."
     },
     "apiMessage": {
       "accountUpdated": "Konta dati atjaunināti",
@@ -5369,5 +5370,12 @@
     "askHint": "Jautājiet par līdz šim teikto. Tiek lasītas arī jūsu piezīmes. Pēc ieraksta tērzēšana netiek saglabāta.",
     "askWait": "Jautājumus varēs uzdot, kad parādīsies pirmais teksts.",
     "showLine": "Rādīt šo rindu"
+  },
+  "textChanged": {
+    "title": "Šis teksts tika mainīts, kamēr to rediģējāt",
+    "message": "Pēc šī teksta atvēršanas tika saglabāta cita versija: citā cilnē, to izdarīja cita persona vai tā radās no jauna transkripta vai kopsavilkuma. Ja saglabāsiet savu versiju, tā versija tiks aizstāta. Ja ielādēsiet jaunāko versiju, jūsu izmaiņas tiks atmestas.",
+    "replace": "Saglabāt manu",
+    "load": "Ielādēt jaunāko versiju",
+    "keepEditing": "Turpināt rediģēt"
   }
 }

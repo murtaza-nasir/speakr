@@ -4,6 +4,8 @@
  */
 
 import { saveTranscriptWithSpeakers } from '../utils/speaker-save.js';
+import { reloadRecording } from '../utils/metadata-save.js';
+import { saveOnVersion, versionOf } from '../utils/text-conflict.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { createSummaryFollowUp } from '../utils/summary-follow-up.js';
 import { isTranscriptNotReadyStatus } from '../utils/recording-status.js';
@@ -40,6 +42,8 @@ export function useSpeakers(state, utils, processedTranscription) {
     // detail view. On a real save the staged flag is cleared first so no
     // revert happens.
     let originalTranscriptionSnapshot = null;
+    // The version of that transcript on the server (utils/text-conflict.js)
+    let transcriptVersion;
 
     // Number of speaker colors available in CSS (must match styles.css and app.modular.js)
     const SPEAKER_COLOR_COUNT = 16;
@@ -88,6 +92,7 @@ export function useSpeakers(state, utils, processedTranscription) {
         // Snapshot the committed transcription and clear any stale staged
         // edits so this modal session starts from a clean, saved state.
         originalTranscriptionSnapshot = selectedRecording.value.transcription || null;
+        transcriptVersion = versionOf(selectedRecording.value, 'transcription');
         editedTranscriptData.value = null;
 
         // Get the same speaker order used in processedTranscription
@@ -200,16 +205,32 @@ export function useSpeakers(state, utils, processedTranscription) {
         speakerMap.value = {};
     };
 
+    // Save the transcript on the version this dialog opened with. Resolves to
+    // the reply, or to null when a newer transcript was found and not replaced.
+    const saveTranscriptData = async (transcriptData, regenerateSummary) => {
+        const recordingId = selectedRecording.value.id;
+        const { outcome, data } = await saveOnVersion('transcription', transcriptVersion,
+            (baseVersion) => saveTranscriptWithSpeakers(recordingId, {
+                transcriptData, speakerMap: speakerMap.value, regenerateSummary, baseVersion,
+            }, { fallbackMessage: t('errors.updateTranscriptFailed') }));
+        if (outcome === 'saved') {
+            transcriptVersion = versionOf(data.recording, 'transcription');
+            return data;
+        }
+        if (outcome === 'load') {
+            closeSpeakerModal();
+            await reloadRecording(recordingId, { selectedRecording, recordings });
+        }
+        return null;
+    };
+
     const saveTranscriptImmediately = async (transcriptData) => {
         if (!selectedRecording.value) return;
 
         try {
             // Save transcript without closing modal
-            const data = await saveTranscriptWithSpeakers(selectedRecording.value.id, {
-                transcriptData: transcriptData,
-                speakerMap: speakerMap.value,
-                regenerateSummary: false // Don't regenerate on immediate saves
-            }, { fallbackMessage: t('errors.updateTranscriptFailed') });
+            const data = await saveTranscriptData(transcriptData, false); // Don't regenerate on immediate saves
+            if (!data) return;
 
             // Update recordings list and selected recording without closing modal
             const index = recordings.value.findIndex(r => r.id === selectedRecording.value.id);
@@ -233,11 +254,8 @@ export function useSpeakers(state, utils, processedTranscription) {
 
         try {
             // Save both speaker names and transcript edits
-            const data = await saveTranscriptWithSpeakers(selectedRecording.value.id, {
-                transcriptData: editedTranscriptData.value,
-                speakerMap: speakerMap.value,
-                regenerateSummary: regenerateSummaryAfterSpeakerUpdate.value
-            }, { fallbackMessage: t('errors.updateTranscriptFailed') });
+            const data = await saveTranscriptData(editedTranscriptData.value, regenerateSummaryAfterSpeakerUpdate.value);
+            if (!data) return;
 
             // The edits are now persisted on the server — clear the staged
             // flag BEFORE closing so closeSpeakerModal doesn't mistake this

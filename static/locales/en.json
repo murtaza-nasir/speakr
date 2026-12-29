@@ -4605,7 +4605,8 @@
       "live_text_empty": "There is no text yet",
       "token_default_tags_invalid": "default_tag_ids must be a list of at most {{max}} ids of tags that you can use",
       "token_default_folder_invalid": "default_folder_id must be the id of a folder that you can use",
-      "token_defaults_share": "Recordings uploaded with this token would be shared with a group. The share scope is required for this tag or folder."
+      "token_defaults_share": "Recordings uploaded with this token would be shared with a group. The share scope is required for this tag or folder.",
+      "text_changed": "This text was changed after you opened it. Load the recording again before you save."
     },
     "apiMessage": {
       "accountUpdated": "Account details updated",
@@ -5369,5 +5370,12 @@
     "askHint": "Ask about what was said so far. Your notes are read as well. The chat is not kept after the recording.",
     "askWait": "You can ask questions when the first text is shown.",
     "showLine": "Show this line"
+  },
+  "textChanged": {
+    "title": "This text changed while you were editing",
+    "message": "Another version was saved after you opened this text: in another tab, by another person, or by a new transcription or summary. If you save yours, that version is replaced. If you load the newer version, your changes are discarded.",
+    "replace": "Save mine",
+    "load": "Load newer version",
+    "keepEditing": "Keep editing"
   }
 }

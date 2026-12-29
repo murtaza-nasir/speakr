@@ -4605,7 +4605,8 @@
       "live_text_empty": "Es gibt noch keinen Text",
       "token_default_tags_invalid": "default_tag_ids muss eine Liste mit höchstens {{max}} IDs von Tags sein, die Sie verwenden können",
       "token_default_folder_invalid": "default_folder_id muss die ID eines Ordners sein, den Sie verwenden können",
-      "token_defaults_share": "Mit diesem Token hochgeladene Aufnahmen würden mit einer Gruppe geteilt. Für dieses Tag oder diesen Ordner ist der Bereich share erforderlich."
+      "token_defaults_share": "Mit diesem Token hochgeladene Aufnahmen würden mit einer Gruppe geteilt. Für dieses Tag oder diesen Ordner ist der Bereich share erforderlich.",
+      "text_changed": "Dieser Text wurde nach dem Öffnen geändert. Laden Sie die Aufnahme neu, bevor Sie speichern."
     },
     "apiMessage": {
       "accountUpdated": "Kontodaten aktualisiert",
@@ -5369,5 +5370,12 @@
     "askHint": "Fragen Sie nach dem bisher Gesagten. Ihre Notizen werden ebenfalls gelesen. Der Chat wird nach der Aufnahme nicht gespeichert.",
     "askWait": "Fragen sind möglich, sobald der erste Text erschienen ist.",
     "showLine": "Diese Zeile anzeigen"
+  },
+  "textChanged": {
+    "title": "Dieser Text wurde während der Bearbeitung geändert",
+    "message": "Nach dem Öffnen dieses Textes wurde eine andere Version gespeichert: in einem anderen Tab, von einer anderen Person oder durch eine neue Transkription oder Zusammenfassung. Wenn Sie Ihre Version speichern, wird die andere ersetzt. Wenn Sie die neuere Version laden, werden Ihre Änderungen verworfen.",
+    "replace": "Meine speichern",
+    "load": "Neuere Version laden",
+    "keepEditing": "Weiter bearbeiten"
   }
 }

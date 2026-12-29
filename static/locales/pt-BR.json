@@ -4605,7 +4605,8 @@
       "live_text_empty": "Ainda não há texto",
       "token_default_tags_invalid": "default_tag_ids deve ser uma lista de no máximo {{max}} IDs de etiquetas que você pode usar",
       "token_default_folder_invalid": "default_folder_id deve ser o ID de uma pasta que você pode usar",
-      "token_defaults_share": "As gravações enviadas com este token seriam compartilhadas com um grupo. O escopo share é necessário para esta etiqueta ou pasta."
+      "token_defaults_share": "As gravações enviadas com este token seriam compartilhadas com um grupo. O escopo share é necessário para esta etiqueta ou pasta.",
+      "text_changed": "Este texto mudou depois que você o abriu. Carregue a gravação novamente antes de salvar."
     },
     "apiMessage": {
       "accountUpdated": "Dados da conta atualizados",
@@ -5369,5 +5370,12 @@
     "askHint": "Pergunte sobre o que foi dito até agora. Suas notas também são lidas. O chat não é mantido após a gravação.",
     "askWait": "Você poderá fazer perguntas quando o primeiro texto aparecer.",
     "showLine": "Mostrar esta linha"
+  },
+  "textChanged": {
+    "title": "Este texto mudou enquanto você o editava",
+    "message": "Outra versão foi salva depois que você abriu este texto: em outra aba, por outra pessoa ou por uma nova transcrição ou um novo resumo. Se você salvar a sua, essa versão será substituída. Se carregar a versão mais recente, suas alterações serão descartadas.",
+    "replace": "Salvar a minha",
+    "load": "Carregar a mais recente",
+    "keepEditing": "Continuar editando"
   }
 }

@@ -4605,7 +4605,8 @@
       "live_text_empty": "Il n'y a pas encore de texte",
       "token_default_tags_invalid": "default_tag_ids doit être une liste d'au plus {{max}} identifiants de tags que vous pouvez utiliser",
       "token_default_folder_invalid": "default_folder_id doit être l'identifiant d'un dossier que vous pouvez utiliser",
-      "token_defaults_share": "Les enregistrements envoyés avec ce jeton seraient partagés avec un groupe. La portée share est requise pour ce tag ou ce dossier."
+      "token_defaults_share": "Les enregistrements envoyés avec ce jeton seraient partagés avec un groupe. La portée share est requise pour ce tag ou ce dossier.",
+      "text_changed": "Ce texte a changé après son ouverture. Rechargez l'enregistrement avant de sauvegarder."
     },
     "apiMessage": {
       "accountUpdated": "Informations du compte mises à jour",
@@ -5369,5 +5370,12 @@
     "askHint": "Posez une question sur ce qui a été dit jusqu'ici. Vos notes sont également lues. La discussion n'est pas conservée après l'enregistrement.",
     "askWait": "Vous pourrez poser des questions dès l'apparition du premier texte.",
     "showLine": "Afficher cette ligne"
+  },
+  "textChanged": {
+    "title": "Ce texte a changé pendant la modification",
+    "message": "Une autre version a été enregistrée après l'ouverture de ce texte : dans un autre onglet, par une autre personne ou par une nouvelle transcription ou un nouveau résumé. Si vous enregistrez la vôtre, cette version est remplacée. Si vous chargez la version plus récente, vos modifications sont abandonnées.",
+    "replace": "Enregistrer la mienne",
+    "load": "Charger la plus récente",
+    "keepEditing": "Continuer la modification"
   }
 }

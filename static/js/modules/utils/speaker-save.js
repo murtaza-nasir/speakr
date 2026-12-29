@@ -9,6 +9,8 @@
  * recorded this way.
  */
 
+import { saveError } from './text-conflict.js';
+
 /** Only the entries of a speaker map that have a name. */
 export function namedSpeakers(speakerMap) {
     const out = {};
@@ -21,8 +23,10 @@ export function namedSpeakers(speakerMap) {
 /**
  * Send the request. Resolves to the response body ({ recording, summary_queued, ... });
  * rejects with an Error carrying the server's message (or `fallbackMessage`).
+ * `baseVersion` is the version of the transcript the edit started from
+ * (text-conflict.js).
  */
-export async function saveTranscriptWithSpeakers(recordingId, { transcriptData, speakerMap, regenerateSummary = false }, { fallbackMessage = 'Failed to update transcript', fetchImpl } = {}) {
+export async function saveTranscriptWithSpeakers(recordingId, { transcriptData, speakerMap, regenerateSummary = false, baseVersion }, { fallbackMessage = 'Failed to update transcript', fetchImpl } = {}) {
     const doFetch = fetchImpl || fetch;
     const csrfToken = typeof document !== 'undefined'
         ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') : undefined;
@@ -33,10 +37,11 @@ export async function saveTranscriptWithSpeakers(recordingId, { transcriptData, 
             transcript_data: transcriptData,
             speaker_map: namedSpeakers(speakerMap),
             regenerate_summary: !!regenerateSummary,
+            ...(baseVersion ? { base_versions: { transcription: baseVersion } } : {}),
         }),
     });
     const data = await response.json();
-    if (!response.ok) throw new Error(data.error || fallbackMessage);
+    if (!response.ok) throw saveError(data, fallbackMessage);
     return data;
 }
 

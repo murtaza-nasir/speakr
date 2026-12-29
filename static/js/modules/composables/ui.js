@@ -10,7 +10,8 @@ import { confirmDialog } from '../utils/dialogs.js';
 import { realSpeakers } from '../utils/speaker-labels.js';
 import { audioAddress, holdPlayback, isAddressOf, replacedRevision, resumePlayback, revisionAfter } from '../utils/reload-players.js';
 import { loadEasyMDE } from '../utils/easymde-loader.js';
-import { saveRecordingMetadata } from '../utils/metadata-save.js';
+import { adoptVersions, reloadRecording, saveRecordingFields } from '../utils/metadata-save.js';
+import { createTextEdit, versionOf } from '../utils/text-conflict.js';
 
 /**
  * Decide whether the sidebar should start collapsed.
@@ -63,7 +64,7 @@ export function useUI(state, utils, processedTranscription) {
         audioIsPlaying, audioCurrentTime, audioDuration, audioIsMuted, audioIsLoading,
         editingNotes, tempNotesContent, transcriptionViewMode,
         viewingTranslation,
-        notesMarkdownEditor, markdownEditorInstance, autoSaveTimer, csrfToken,
+        notesMarkdownEditor, markdownEditorInstance, csrfToken,
         summaryMarkdownEditor, recordingNotesEditor, recordingMarkdownEditorInstance,
         recordingNotes, showDownloadMenu, showSummaryDownloadMenu, transcriptDownloadFormat, currentPlayingSegmentIndex, followPlayerMode,
         playbackRate, showSpeedMenu, playbackSpeeds, modalPlaybackRate, speedMenuPosition,
@@ -463,21 +464,139 @@ export function useUI(state, utils, processedTranscription) {
 
     // --- Inline Editing ---
     const saveInlineEdit = async (field) => {
-        if (!selectedRecording.value) return;
+        const recording = selectedRecording.value;
+        if (!recording) return;
 
         try {
-            const data = await saveRecordingMetadata(selectedRecording.value, t('messages.saveMetadataFailed'));
-
-            // Update the recording with returned HTML
-            if (data.recording) {
-                if (field === 'notes' && data.recording.notes_html) {
-                    selectedRecording.value.notes_html = data.recording.notes_html;
-                } else if (field === 'summary' && data.recording.summary_html) {
-                    selectedRecording.value.summary_html = data.recording.summary_html;
-                }
-            }
+            await saveRecordingFields(recording.id, { [field]: recording[field] }, t('messages.saveMetadataFailed'));
         } catch (error) {
-            showToast(t('messages.failedToSave', { error: error.message }), 'fa-exclamation-circle', 3000, 'error');
+            showSaveError(error);
+        }
+    };
+
+    const showSaveError = (error) => {
+        showToast(t('messages.failedToSave', { error: error.message }), 'fa-exclamation-circle', 3000, 'error');
+    };
+
+    // --- Summary and notes editors ---
+    // Both save on their own two seconds after the last change. One edit
+    // (utils/text-conflict.js) lasts from opening an editor to closing it.
+    const textEditors = {
+        summary: { instance: summaryMarkdownEditorInstance, editing: editingSummary, before: tempSummaryContent, edit: null, timer: null },
+        notes: { instance: markdownEditorInstance, editing: editingNotes, before: tempNotesContent, edit: null, timer: null },
+    };
+
+    const sendText = async (recordingId, field, text, base) => {
+        const data = await saveRecordingFields(recordingId, { [field]: text }, t('messages.saveMetadataFailed'),
+            base ? { [field]: base } : null);
+        return data.recording;
+    };
+
+    const textSaved = (recordingId, field, text, reply) => {
+        const shown = [selectedRecording.value, state.recordings?.value.find((r) => r.id === recordingId)];
+        for (const recording of new Set(shown)) {
+            if (!recording || recording.id !== recordingId) continue;
+            recording[field] = text;
+            recording[`${field}_html`] = reply[`${field}_html`];
+            adoptVersions(recording, reply, [field]);
+        }
+    };
+
+    const openTextEdit = (field) => {
+        const recording = selectedRecording.value;
+        const editor = textEditors[field];
+        editor.before.value = recording?.[field] || '';
+        editor.edit = recording ? createTextEdit({
+            recordingId: recording.id, field, text: editor.before.value, version: versionOf(recording, field),
+            send: sendText, onSaved: textSaved,
+        }) : null;
+        editor.editing.value = true;
+    };
+
+    // Close the editor and return the edit with the text it held.
+    const closeTextEdit = (field) => {
+        const editor = textEditors[field];
+        const closed = { edit: editor.edit, text: editor.instance.value ? editor.instance.value.value() : null };
+        clearTimeout(editor.timer);
+        if (editor.instance.value) {
+            editor.instance.value.toTextArea();
+            syncEditorFullscreen();
+            editor.instance.value = null;
+        }
+        editor.edit = null;
+        editor.editing.value = false;
+        return closed;
+    };
+
+    const loadNewerText = (recordingId) => reloadRecording(recordingId, state).catch(showSaveError);
+
+    const saveTextEdit = async (field) => {
+        const editor = textEditors[field];
+        const edit = editor.edit;
+        if (!edit || editor.saving) return;
+        clearTimeout(editor.timer);
+        const text = editor.instance.value ? editor.instance.value.value() : (selectedRecording.value?.[field] || '');
+        editor.saving = true;
+        let outcome;
+        try {
+            outcome = await edit.save(text);
+        } catch (error) {
+            showSaveError(error); // the editor stays open, so the text is not lost
+            return;
+        } finally {
+            editor.saving = false;
+        }
+        if (outcome === 'keep') return;
+        if (editor.edit === edit) closeTextEdit(field);
+        if (outcome === 'load') await loadNewerText(edit.recordingId);
+    };
+
+    const cancelTextEdit = async (field) => {
+        const { edit } = closeTextEdit(field);
+        const recording = selectedRecording.value;
+        if (!edit || !recording || recording.id !== edit.recordingId) return;
+        recording[field] = edit.original;
+        try {
+            if (await edit.revert() === 'load') await loadNewerText(edit.recordingId);
+        } catch (error) {
+            showSaveError(error);
+        }
+    };
+
+    const autoSaveText = async (field) => {
+        const editor = textEditors[field];
+        const edit = editor.edit;
+        if (!edit || !editor.instance.value || !editor.editing.value) return;
+        try {
+            const outcome = await edit.autosave(editor.instance.value.value());
+            if (outcome !== 'load') return;
+            if (editor.edit === edit) closeTextEdit(field);
+            await loadNewerText(edit.recordingId);
+        } catch (error) {
+            console.error(`Error auto-saving ${field}:`, error);
+        }
+    };
+
+    const scheduleAutoSave = (field) => {
+        const editor = textEditors[field];
+        clearTimeout(editor.timer);
+        editor.timer = setTimeout(() => autoSaveText(field), autoSaveDelay);
+    };
+
+    // Another recording was opened: what was typed is saved to the recording
+    // it was typed in, and the editor closes.
+    const leaveTextEdits = async (recordingId) => {
+        for (const field of Object.keys(textEditors)) {
+            const open = textEditors[field].edit;
+            if (!open || open.recordingId === recordingId) continue;
+            const { edit, text } = closeTextEdit(field);
+            if (text === null || edit.recordingId === 'incognito') continue;
+            try {
+                if (await edit.save(text, { closed: true }) === 'load') await loadNewerText(edit.recordingId);
+            } catch (error) {
+                // The recording was deleted together with its open editor
+                if (error.code !== 'recording_not_found') showSaveError(error);
+            }
         }
     };
 
@@ -565,40 +684,21 @@ export function useUI(state, utils, processedTranscription) {
     };
 
     const toggleEditSummary = () => {
-        editingSummary.value = !editingSummary.value;
         if (editingSummary.value) {
-            tempSummaryContent.value = selectedRecording.value?.summary || '';
-            nextTick(() => {
-                initializeSummaryMarkdownEditor().catch((error) => {
-                    console.error('Failed to initialize summary markdown editor:', error);
-                });
+            closeTextEdit('summary');
+            return;
+        }
+        openTextEdit('summary');
+        nextTick(() => {
+            initializeSummaryMarkdownEditor().catch((error) => {
+                console.error('Failed to initialize summary markdown editor:', error);
             });
-        }
+        });
     };
 
-    const cancelEditSummary = () => {
-        if (summaryMarkdownEditorInstance.value) {
-            summaryMarkdownEditorInstance.value.toTextArea();
-            syncEditorFullscreen();
-            summaryMarkdownEditorInstance.value = null;
-        }
-        editingSummary.value = false;
-        // Restore original content
-        if (selectedRecording.value) {
-            selectedRecording.value.summary = tempSummaryContent.value;
-        }
-    };
+    const cancelEditSummary = () => cancelTextEdit('summary');
 
-    const saveEditSummary = async () => {
-        if (summaryMarkdownEditorInstance.value) {
-            selectedRecording.value.summary = summaryMarkdownEditorInstance.value.value();
-            summaryMarkdownEditorInstance.value.toTextArea();
-            syncEditorFullscreen();
-            summaryMarkdownEditorInstance.value = null;
-        }
-        editingSummary.value = false;
-        await saveInlineEdit('summary');
-    };
+    const saveEditSummary = () => saveTextEdit('summary');
 
     const initializeSummaryMarkdownEditor = async () => {
         if (!summaryMarkdownEditor.value) return;
@@ -621,7 +721,8 @@ export function useUI(state, utils, processedTranscription) {
                 autoDownloadFontAwesome: false,
                 autofocus: true,
                 placeholder: t('form.enterSummaryMarkdown'),
-                initialValue: selectedRecording.value?.summary || '',
+                // After a change of tab: the text typed so far
+                initialValue: summaryMarkdownEditorInstance.value ? summaryMarkdownEditorInstance.value.value() : (selectedRecording.value?.summary || ''),
                 status: false,
                 toolbar: [
                     "bold", "italic", "heading", "|",
@@ -638,12 +739,7 @@ export function useUI(state, utils, processedTranscription) {
 
             // Add auto-save functionality
             summaryMarkdownEditorInstance.value.codemirror.on('change', () => {
-                if (autoSaveTimer.value) {
-                    clearTimeout(autoSaveTimer.value);
-                }
-                autoSaveTimer.value = setTimeout(() => {
-                    autoSaveSummary();
-                }, autoSaveDelay);
+                scheduleAutoSave('summary');
             });
         } catch (error) {
             console.error('Failed to initialize summary markdown editor:', error);
@@ -653,42 +749,7 @@ export function useUI(state, utils, processedTranscription) {
         }
     };
 
-    const autoSaveSummary = async () => {
-        if (summaryMarkdownEditorInstance.value && editingSummary.value) {
-            // Just save the content to the model, don't exit edit mode
-            selectedRecording.value.summary = summaryMarkdownEditorInstance.value.value();
-            // Silently save to backend without changing UI state
-            try {
-                const payload = {
-                    id: selectedRecording.value.id,
-                    title: selectedRecording.value.title,
-                    participants: selectedRecording.value.participants,
-                    notes: selectedRecording.value.notes,
-                    summary: selectedRecording.value.summary,
-                    meeting_date: selectedRecording.value.meeting_date
-                };
-                const response = await fetch('/save', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': csrfToken.value
-                    },
-                    body: JSON.stringify(payload)
-                });
-                const data = await response.json();
-                if (response.ok && data.recording) {
-                    // Update the HTML rendered versions if they exist
-                    if (data.recording.summary_html) {
-                        selectedRecording.value.summary_html = data.recording.summary_html;
-                    }
-                } else {
-                    console.error('Failed to auto-save summary');
-                }
-            } catch (error) {
-                console.error('Error auto-saving summary:', error);
-            }
-        }
-    };
+    const autoSaveSummary = () => autoSaveText('summary');
 
     const toggleTranscriptionViewMode = () => {
         transcriptionViewMode.value = transcriptionViewMode.value === 'simple' ? 'bubble' : 'simple';
@@ -696,42 +757,22 @@ export function useUI(state, utils, processedTranscription) {
     };
 
     const toggleEditNotes = () => {
-        editingNotes.value = !editingNotes.value;
         if (editingNotes.value) {
-            tempNotesContent.value = selectedRecording.value?.notes || '';
-            // Initialize markdown editor when entering edit mode
-            nextTick(() => {
-                initializeMarkdownEditor().catch((error) => {
-                    console.error('Failed to initialize markdown editor:', error);
-                });
+            closeTextEdit('notes');
+            return;
+        }
+        openTextEdit('notes');
+        // Initialize markdown editor when entering edit mode
+        nextTick(() => {
+            initializeMarkdownEditor().catch((error) => {
+                console.error('Failed to initialize markdown editor:', error);
             });
-        }
+        });
     };
 
-    const cancelEditNotes = () => {
-        if (markdownEditorInstance.value) {
-            markdownEditorInstance.value.toTextArea();
-            syncEditorFullscreen();
-            markdownEditorInstance.value = null;
-        }
-        editingNotes.value = false;
-        // Restore original content
-        if (selectedRecording.value) {
-            selectedRecording.value.notes = tempNotesContent.value;
-        }
-    };
+    const cancelEditNotes = () => cancelTextEdit('notes');
 
-    const saveEditNotes = async () => {
-        if (markdownEditorInstance.value) {
-            // Get the markdown content from the editor
-            selectedRecording.value.notes = markdownEditorInstance.value.value();
-            markdownEditorInstance.value.toTextArea();
-            syncEditorFullscreen();
-            markdownEditorInstance.value = null;
-        }
-        editingNotes.value = false;
-        await saveInlineEdit('notes');
-    };
+    const saveEditNotes = () => saveTextEdit('notes');
 
     const initializeMarkdownEditor = async () => {
         if (!notesMarkdownEditor.value) return;
@@ -754,7 +795,8 @@ export function useUI(state, utils, processedTranscription) {
                 autoDownloadFontAwesome: false,
                 autofocus: true,
                 placeholder: t('form.enterNotesMarkdown'),
-                initialValue: selectedRecording.value?.notes || '',
+                // After a change of tab: the text typed so far
+                initialValue: markdownEditorInstance.value ? markdownEditorInstance.value.value() : (selectedRecording.value?.notes || ''),
                 status: false,
                 toolbar: [
                     "bold", "italic", "heading", "|",
@@ -771,12 +813,7 @@ export function useUI(state, utils, processedTranscription) {
 
             // Add auto-save functionality
             markdownEditorInstance.value.codemirror.on('change', () => {
-                if (autoSaveTimer.value) {
-                    clearTimeout(autoSaveTimer.value);
-                }
-                autoSaveTimer.value = setTimeout(() => {
-                    autoSaveNotes();
-                }, autoSaveDelay);
+                scheduleAutoSave('notes');
             });
         } catch (error) {
             console.error('Failed to initialize markdown editor:', error);
@@ -787,42 +824,7 @@ export function useUI(state, utils, processedTranscription) {
         }
     };
 
-    const autoSaveNotes = async () => {
-        if (markdownEditorInstance.value && editingNotes.value) {
-            // Just save the content to the model, don't exit edit mode
-            selectedRecording.value.notes = markdownEditorInstance.value.value();
-            // Silently save to backend without changing UI state
-            try {
-                const payload = {
-                    id: selectedRecording.value.id,
-                    title: selectedRecording.value.title,
-                    participants: selectedRecording.value.participants,
-                    notes: selectedRecording.value.notes,
-                    summary: selectedRecording.value.summary,
-                    meeting_date: selectedRecording.value.meeting_date
-                };
-                const response = await fetch('/save', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': csrfToken.value
-                    },
-                    body: JSON.stringify(payload)
-                });
-                const data = await response.json();
-                if (response.ok && data.recording) {
-                    // Update the HTML rendered versions if they exist
-                    if (data.recording.notes_html) {
-                        selectedRecording.value.notes_html = data.recording.notes_html;
-                    }
-                } else {
-                    console.error('Failed to auto-save notes');
-                }
-            } catch (error) {
-                console.error('Error auto-saving notes:', error);
-            }
-        }
-    };
+    const autoSaveNotes = () => autoSaveText('notes');
 
     const clickToEditNotes = () => {
         // Allow clicking on empty notes area to start editing
@@ -2025,6 +2027,7 @@ export function useUI(state, utils, processedTranscription) {
                 }
                 return;
             }
+            leaveTextEdits(newRecording ? newRecording.id : null);
             playerAudio.value = { id: newRecording ? newRecording.id : null,
                                   revision: newRecording ? (newRecording.audio_revision ?? null) : null };
             if (videoFullscreen.value) exitVideoFullscreen();

@@ -173,6 +173,10 @@ def _web_recording(recording, context=None, batch=None, duplicate_info_map=None)
     data['is_owner'] = context.owner if context is not None else is_owner(recording, current_user)
     if system_settings.get('enable_attachments'):
         data['attachments'] = [item.to_dict() for item in recording.attachments]
+    from src.services.edit_conflicts import versions_of
+    data['text_versions'] = versions_of({'transcription': recording.transcription, 'summary': recording.summary,
+                                         'transcription_translation': recording.transcription_translation,
+                                         'notes': data.get('notes')})
     return data
 
 
@@ -819,6 +823,11 @@ def update_transcript(recording_id):
 
         if not transcript_data or not isinstance(transcript_data, list):
             return jsonify(api_error('invalid_transcript_data')), 400
+        from src.services.edit_conflicts import newer_text_refusal
+        refusal = newer_text_refusal(data.get('base_versions'), {'transcription': recording.transcription},
+                                     {'transcription': json.dumps(transcript_data, ensure_ascii=False)})
+        if refusal:
+            return refusal
         if _overlong_speaker_name(transcript_data, speaker_map, recording):
             return jsonify(api_error('speaker_name_too_long', max=MAX_SPEAKER_NAME_LENGTH)), 400
 
@@ -1829,6 +1838,15 @@ def save_metadata():
         if error:
             return jsonify(error), 400
 
+        from src.services.edit_conflicts import newer_text_refusal
+        edit_refused = 'summary' in data and not context.may(EDIT)
+        refusal = None if edit_refused else newer_text_refusal(
+            data.get('base_versions'),
+            {'notes': recording.get_user_notes(current_user), 'summary': recording.summary},
+            {field: data[field] or '' for field in ('notes', 'summary') if field in data})
+        if refusal:
+            return refusal
+
         # Handle notes separately - no edit permission required (user-specific)
         if 'notes' in data:
             if is_owner(recording, current_user):
@@ -1969,6 +1987,14 @@ def update_transcription(recording_id):
             return error
         if (edit_err := transcript_edit_error(rec)):
             return jsonify(api_error(edit_err)), 400
+        from src.services.edit_conflicts import newer_text_refusal
+        refusal = newer_text_refusal(
+            data.get('base_versions'),
+            {'transcription': rec.transcription, 'transcription_translation': rec.transcription_translation},
+            {field: data[field] for field in ('transcription', 'transcription_translation')
+             if data.get(field) is not None})
+        if refusal:
+            return refusal
         recording, error = apply_transcription_update(
             recording_id,
             new_transcription=data.get('transcription'),

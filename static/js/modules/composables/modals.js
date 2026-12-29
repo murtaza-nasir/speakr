@@ -5,7 +5,7 @@
 
 import { isVideoRecording } from '../utils/recording-rules.js';
 import { parseServerInstant } from '../utils/server-instant.js';
-import { saveRecordingMetadata } from '../utils/metadata-save.js';
+import { saveRecordingFields } from '../utils/metadata-save.js';
 
 // Guarded: the module can run before i18n.js has loaded.
 const t = (key, params) => (window.i18n ? window.i18n.t(key, params) : key);
@@ -512,7 +512,8 @@ export function useModals(state, utils) {
         if (!selectedRecording.value) return;
 
         try {
-            await saveRecordingMetadata(selectedRecording.value, t('errors.saveMeetingDateFailed'));
+            await saveRecordingFields(selectedRecording.value.id, { meeting_date: selectedRecording.value.meeting_date },
+                t('errors.saveMeetingDateFailed'));
             showToast(t('messages.meetingDateUpdated'), 'fa-calendar-check');
         } catch (error) {
             showToast(t('messages.failedToSave', { error: error.message }), 'fa-exclamation-circle', 3000, 'error');

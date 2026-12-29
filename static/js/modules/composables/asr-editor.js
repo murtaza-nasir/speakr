@@ -8,6 +8,8 @@
  * suggestions.
  */
 
+import { adoptVersions, reloadRecording } from '../utils/metadata-save.js';
+import { saveOnVersion, versionOf } from '../utils/text-conflict.js';
 import { isTranscriptNotReadyStatus } from '../utils/recording-status.js';
 import { createAsrModel } from '../asr-editor/model.js';
 import { createDraftStore, hashText } from '../asr-editor/draft.js';
@@ -190,6 +192,10 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
             recordingId: recording.id,
             field,
             base,
+            // The version of the stored text this edit is made on (utils/text-conflict.js)
+            version: versionOf(recording, field),
+            // The user kept editing after a newer text was found: no autosave
+            heldBack: false,
             colorMap: { ...((speakerColorMap && speakerColorMap.value) || {}) },
             voice: shallowRef({}),
             savedSpeakers: shallowRef([]),
@@ -227,7 +233,7 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
                 clearTimeout(autosaveTimer);
                 autosaveTimer = setTimeout(() => {
                     autosaveTimer = null;
-                    if (current() === session && model.dirty) saveAsrTranscription(true, { auto: true });
+                    if (current() === session && model.dirty && !session.heldBack) saveAsrTranscription(true, { auto: true });
                 }, AUTOSAVE_DELAY);
             }
         });
@@ -304,6 +310,14 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
         if (added.length) speakerColorMap.value = { ...known, ...Object.fromEntries(added) };
     };
 
+    // The user took the newer text: this edit and its draft are given up.
+    const loadNewer = async (session) => {
+        if (drafts) drafts.discard(session.recordingId, session.field);
+        if (current() === session) closeAsrEditorModal({ force: true });
+        await refreshRecording(session.recordingId);
+        return false;
+    };
+
     const updateRecording = (recordingId, fields) => {
         if (selectedRecording.value && selectedRecording.value.id === recordingId) Object.assign(selectedRecording.value, fields);
         const index = recordings.value.findIndex((r) => r.id === recordingId);
@@ -354,11 +368,17 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
         try {
             shareColors(session);
             if (withMatches || regenerate) {
-                const data = await saveTranscriptWithSpeakers(session.recordingId, {
-                    transcriptData: withMatches ? withMatches.transcriptData : stored,
-                    speakerMap: withMatches ? withMatches.speakerMap : {},
-                    regenerateSummary: regenerate,
-                }, { fallbackMessage: t('errors.updateTranscriptFailed') });
+                const { outcome, data } = await saveOnVersion('transcription', session.version,
+                    (baseVersion) => saveTranscriptWithSpeakers(session.recordingId, {
+                        transcriptData: withMatches ? withMatches.transcriptData : stored,
+                        speakerMap: withMatches ? withMatches.speakerMap : {},
+                        regenerateSummary: regenerate,
+                        baseVersion,
+                    }, { fallbackMessage: t('errors.updateTranscriptFailed') }));
+                if (outcome === 'load') return loadNewer(session);
+                session.heldBack = outcome === 'keep';
+                if (session.heldBack) return false;
+                session.version = versionOf(data.recording, 'transcription');
                 summaryQueued = regenerate && !!data.summary_queued;
                 // Saved either way; on a processing recording the summary waits.
                 if (data.summary_deferred) showToast(data.summary_deferred.error, 'fa-info-circle', 5000, 'info');
@@ -369,10 +389,13 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
                     transcription: savedText,
                     ...(recording.participants !== undefined ? { participants: recording.participants } : {}),
                 });
+                adoptVersions(selectedRecording.value, recording, ['transcription']);
                 showToast(t('messages.transcriptionUpdated'), 'fa-check-circle');
             } else {
                 const content = JSON.stringify(stored);
-                const ok = await saveTranscriptionContent(content);
+                const ok = await saveTranscriptionContent(content, session);
+                if (ok === 'load') return loadNewer(session);
+                session.heldBack = !ok;
                 if (!ok) return false;
                 savedText = content;
             }
@@ -434,12 +457,8 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
 
     const refreshRecording = async (recordingId) => {
         try {
-            const response = await fetch(`/api/recordings/${recordingId}`);
-            if (!response.ok) return;
-            const full = await response.json();
-            if (selectedRecording.value && selectedRecording.value.id === recordingId) selectedRecording.value = full;
-            const index = recordings.value.findIndex((r) => r.id === recordingId);
-            if (index !== -1) recordings.value[index] = { ...recordings.value[index], ...full };
+            const full = await reloadRecording(recordingId, { selectedRecording, recordings });
+            if (!full) return;
             // The player keeps the stored length of a recording it has open: the new one
             if (audioDuration && full.audio_duration && selectedRecording.value && selectedRecording.value.id === recordingId) {
                 audioDuration.value = full.audio_duration;

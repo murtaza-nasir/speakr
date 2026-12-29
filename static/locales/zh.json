@@ -4605,7 +4605,8 @@
       "live_text_empty": "尚无文本",
       "token_default_tags_invalid": "default_tag_ids 必须是最多 {{max}} 个您可以使用的标签 ID 的列表",
       "token_default_folder_invalid": "default_folder_id 必须是您可以使用的文件夹 ID",
-      "token_defaults_share": "使用此令牌上传的录音将与群组共享。此标签或文件夹需要 share 范围。"
+      "token_defaults_share": "使用此令牌上传的录音将与群组共享。此标签或文件夹需要 share 范围。",
+      "text_changed": "此文本在您打开后已更改。请重新加载录音后再保存。"
     },
     "apiMessage": {
       "accountUpdated": "账户信息已更新",
@@ -5369,5 +5370,12 @@
     "askHint": "可以就目前为止所说的内容提问。您的笔记也会被读取。录音结束后聊天不会保留。",
     "askWait": "出现第一段文本后即可提问。",
     "showLine": "显示这一行"
+  },
+  "textChanged": {
+    "title": "此文本在您编辑时已更改",
+    "message": "您打开此文本后，保存了另一个版本：可能来自其他标签页、其他人，或新的转录或摘要。如果保存您的版本，该版本将被替换。如果加载较新的版本，您的更改将被丢弃。",
+    "replace": "保存我的版本",
+    "load": "加载较新版本",
+    "keepEditing": "继续编辑"
   }
 }

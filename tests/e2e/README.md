@@ -154,6 +154,10 @@ SPEAKR_BROWSER_SMOKE=1 SPEAKR_BASE_URL=http://127.0.0.1:8899 SPEAKR_E2E_SHOTS=/t
   pytest tests/e2e/test_share_window_ui.py -q --noconftest -rs
 ```
 
+## Text conflict browser test
+
+`test_text_conflicts_ui.py` edits a summary, notes and a transcript that change elsewhere in the meantime and checks the question and its three answers. It also checks that a saved note does not bring back an older summary, that an open editor saves to its own recording when another one is chosen, and that Cancel restores the text after an autosave.
+
 ## Phone layout browser test
 
 `test_safe_areas_ui.py` gives Chromium the safe areas of an iPhone and checks the installed app: the top bar of a recording is sticky, opaque and reaches the top edge (iOS takes the color of the status bar from it), its controls are below the status bar, the tabs end above the home indicator, a notification is right above the player, and a phone held sideways keeps clear of the camera.
