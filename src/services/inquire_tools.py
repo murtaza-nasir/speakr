@@ -494,12 +494,93 @@ def _line_matches(line, terms):
 # long recording that says the phrase often fills top_k by itself.
 SEARCH_TEXT_PER_RECORDING = 3
 
+# Transcripts read for one search_text call, newest recordings first. A very
+# common word is in nearly every transcript of a large library.
+SEARCH_TEXT_TRANSCRIPTS_READ = 500
+_TRANSCRIPTS_PER_QUERY = 25
+
+
+def _transcript_candidates(ids, terms):
+    """(ids whose transcript can hold the terms, newest first; the ids among
+    them that have indexed chunks)."""
+    from sqlalchemy import and_
+    from src.models import TranscriptChunk
+    matching = {rid for (rid,) in db.session.query(TranscriptChunk.recording_id)
+                .filter(TranscriptChunk.recording_id.in_(ids),
+                        and_(*[text_contains(TranscriptChunk.content, t) for t in terms])).distinct()}
+    # Recordings with no indexed chunks (indexing failed or has not run) are
+    # found by their stored transcript.
+    unindexed = ids - {rid for (rid,) in db.session.query(TranscriptChunk.recording_id)
+                       .filter(TranscriptChunk.recording_id.in_(ids)).distinct()}
+    found = set(matching)
+    if unindexed:
+        rq = db.session.query(Recording.id).filter(Recording.id.in_(unindexed), Recording.transcription.isnot(None))
+        # SQL folds case only for ASCII letters, so a term with a cased
+        # letter outside ASCII (é, д) is matched later in Python alone.
+        exact = [t for t in terms if all(c.isascii() or c.upper() == c for c in t)]
+        if exact:
+            rq = rq.filter(and_(*[transcript_contains(Recording.transcription, t) for t in exact]))
+        found |= {rid for (rid,) in rq}
+    if not found:
+        return [], matching
+    ordered = [rid for (rid,) in db.session.query(Recording.id).filter(Recording.id.in_(found))
+               .order_by(Recording.meeting_date.desc(), Recording.id.desc())]
+    return ordered, matching
+
+
+def _passage_matches(recording_id, terms):
+    """Matches of indexed passages in which no single segment has every term:
+    all_words over several segments, or a transcript that changed since."""
+    from sqlalchemy import and_
+    from src.models import TranscriptChunk
+    chunks = (TranscriptChunk.query
+              .filter(TranscriptChunk.recording_id == recording_id,
+                      and_(*[text_contains(TranscriptChunk.content, t) for t in terms]))
+              .order_by(TranscriptChunk.chunk_index).limit(SEARCH_TEXT_PER_RECORDING * 2 + 1).all())
+    found, seen = [], set()
+    for chunk in chunks:
+        lines = [line for line in chunk.content.split('\n') if _line_matches(line, terms)]
+        text = lines[0] if lines else chunk.content
+        if (chunk.start_time, text) not in seen:
+            seen.add((chunk.start_time, text))
+            found.append({'speaker': chunk.speaker_name, 'text': text, 'start_time': chunk.start_time})
+    return found
+
+
+def _segment_matches(recording_id, transcription, segments, terms, indexed):
+    """The segments of one transcript to list as matches, in spoken order."""
+    from src.services.spoken_counts import PhraseCounter, one_line, sentences_of
+    plain = bool(segments) and transcription is not None and parse_segments(transcription) is None
+    said = [seg for seg in (sentences_of(transcription) if plain else segments)
+            if _line_matches(one_line(seg['text']), terms)]
+    if said:
+        # "AI" as a word goes before "again"
+        whole = PhraseCounter(terms[0]) if len(terms) == 1 else None
+        return [seg for seg in said if whole.count(seg['text'])[0]] or said if whole else said
+    # A name can be a speaker's without anyone saying it
+    labeled = [seg for seg in segments
+               if seg['speaker'] and _line_matches(f"{seg['speaker']}: {one_line(seg['text'])}", terms)]
+    if labeled:
+        return labeled
+    if indexed:
+        return _passage_matches(recording_id, terms)
+    return [seg for seg in segments if _line_matches(one_line(seg['text']), terms)]
+
+
+def _transcript_batches(ordered):
+    """(id, title, transcription) of the recordings, a few transcripts in
+    memory at a time."""
+    for at in range(0, len(ordered), _TRANSCRIPTS_PER_QUERY):
+        batch = ordered[at:at + _TRANSCRIPTS_PER_QUERY]
+        rows = {row[0]: row for row in db.session.query(Recording.id, Recording.title, Recording.transcription)
+                .filter(Recording.id.in_(batch))}
+        for rid in batch:
+            if rid in rows:
+                yield rows[rid]
+
 
 def tool_search_text(ctx, args):
     from sqlalchemy import and_
-    from sqlalchemy.orm import joinedload
-    from src.models import TranscriptChunk
-    from src.transcript_chunking import _segment_line, build_transcript_segments
 
     query = ' '.join(str(args.get('query') or '').split())[:200]
     if not query:
@@ -590,86 +671,36 @@ def tool_search_text(ctx, args):
             hits.append({**base(rec), 'field': field, 'snippet': _snippet(text, terms)})
 
     cap = SEARCH_TEXT_PER_RECORDING
-    shown, more = {}, set()
-
-    def take(rid):
-        """Whether one more transcript match of this recording fits the cap."""
-        if shown.get(rid, 0) >= cap:
-            more.add(rid)
-            return False
-        shown[rid] = shown.get(rid, 0) + 1
-        return True
-
+    more = set()
     if 'transcript' in fields:
-        # The first matching chunks of each recording only (a chunk overlaps
-        # its neighbor, so two chunks can give one segment), so one recording
-        # cannot fill the rows read for all of them.
-        ranked = (db.session.query(
-                      TranscriptChunk.id.label('chunk_id'),
-                      db.func.row_number().over(partition_by=TranscriptChunk.recording_id,
-                                                order_by=TranscriptChunk.chunk_index).label('n'))
-                  .filter(TranscriptChunk.recording_id.in_(ids), matches(TranscriptChunk.content))
-                  .subquery())
-        chunks = (TranscriptChunk.query.options(joinedload(TranscriptChunk.recording))
-                  .join(ranked, ranked.c.chunk_id == TranscriptChunk.id)
-                  .join(Recording, Recording.id == TranscriptChunk.recording_id)
-                  .filter(ranked.c.n <= cap * 2 + 1)
-                  .order_by(Recording.meeting_date.desc(), TranscriptChunk.recording_id, TranscriptChunk.chunk_index)
-                  .limit(top_k * 8).all())
-        segments_by_rec, seen = {}, set()
-        for chunk in chunks:
-            lines = [line for line in chunk.content.split('\n') if _line_matches(line, terms)]
-            line = lines[0] if lines else chunk.content
-            speaker, start_time = chunk.speaker_name, chunk.start_time
-            if lines:
-                rid = chunk.recording_id
-                if rid not in segments_by_rec:
-                    segments_by_rec[rid] = build_transcript_segments(chunk.recording.transcription) or []
-                for seg in segments_by_rec[rid]:
-                    if _segment_line(seg) != line:
-                        continue
-                    if chunk.start_time is not None and seg['start'] is not None and not (
-                            chunk.start_time - 0.01 <= seg['start'] <= (chunk.end_time or seg['start']) + 0.01):
-                        continue
-                    speaker, start_time = seg['speaker'], seg['start']
-                    if speaker and line.startswith(f"{speaker}: "):
-                        line = line[len(speaker) + 2:]
+        from src.services.spoken_counts import SpokenTotals, spoken_segments
+        ordered, indexed = _transcript_candidates(ids, terms)
+        read = ordered[:SEARCH_TEXT_TRANSCRIPTS_READ]
+        totals = SpokenTotals(query) if match == 'phrase' else None
+        for rid, title, transcription in _transcript_batches(read):
+            segments = spoken_segments(transcription)
+            if totals is not None:
+                totals.add(rid, title, segments)
+            if len(hits) > top_k:
+                if totals is None:
                     break
-            key = (chunk.recording_id, start_time, line[:80])
-            if key in seen:
-                continue  # the segment two chunks share
-            seen.add(key)
-            if not take(chunk.recording_id):
-                continue
-            hits.append({**base(chunk.recording), 'field': 'transcript',
-                         'speaker': speaker, 'time': _fmt_time(start_time),
-                         'seek_seconds': int(start_time) if start_time is not None else None,
-                         'snippet': _snippet(line, terms)})
-
-        # Recordings with no indexed chunks (indexing failed or has not run):
-        # their stored transcript, read segment by segment.
-        indexed = {rid for (rid,) in db.session.query(TranscriptChunk.recording_id)
-                   .filter(TranscriptChunk.recording_id.in_(ids)).distinct()}
-        unindexed = ids - indexed
-        if unindexed:
-            rq = Recording.query.filter(Recording.id.in_(unindexed), Recording.transcription.isnot(None))
-            # SQL folds case only for ASCII letters, so a term with a cased
-            # letter outside ASCII (é, д) is matched below in Python alone.
-            exact = [t for t in terms if all(c.isascii() or c.upper() == c for c in t)]
-            if exact:
-                rq = rq.filter(and_(*[transcript_contains(Recording.transcription, t) for t in exact]))
-            from src.services.transcript_segments import segments_of
-            for rec in rq.order_by(Recording.meeting_date.desc()).limit(top_k * 4).all():
-                segments = segments_of(rec.transcription)
-                if segments is None:
-                    segments = [{'speaker': None, 'text': rec.transcription, 'start_time': None}]
-                for seg in segments:
-                    if _line_matches(seg['text'], terms) and take(rec.id):
-                        hits.append({**base(rec), 'field': 'transcript', 'speaker': seg['speaker'],
-                                     'time': _fmt_time(seg['start_time']),
-                                     'seek_seconds': int(seg['start_time']) if seg['start_time'] is not None
-                                     else None,
-                                     'snippet': _snippet(seg['text'], terms)})
+                continue  # the list is full, the totals still need the rest
+            found = _segment_matches(rid, transcription, segments, terms, rid in indexed)
+            if len(found) > cap:
+                more.add(rid)
+            rec = db.session.get(Recording, rid) if found else None
+            for seg in found[:cap]:
+                start_time = seg['start_time']
+                hits.append({**base(rec), 'field': 'transcript',
+                             'speaker': seg['speaker'], 'time': _fmt_time(start_time),
+                             'seek_seconds': int(start_time) if start_time is not None else None,
+                             'snippet': _snippet(seg['text'], terms)})
+        if totals is not None:
+            result['times_said'] = totals.summary()
+            if len(ordered) > len(read):
+                result['times_said']['incomplete'] = (
+                    f"Counted in the {len(read)} newest of {len(ordered)} recordings that can contain the "
+                    f"phrase. Say so, or narrow the search by date, tag, folder or speaker.")
 
     truncated = len(hits) > top_k
     hits = hits[:top_k]
@@ -683,7 +714,9 @@ def tool_search_text(ctx, args):
         result['note'] = ' '.join(filter(None, [
             result.get('note'),
             f"At most {cap} transcript matches per recording are listed; the recordings in more_matches_in "
-            f"have more (read their transcripts for all of them)."]))
+            f"have more."
+            + (" times_said has the exact totals." if 'times_said' in result
+               else " Read their transcripts for all of them.")]))
     return result
 
 
@@ -1020,8 +1053,11 @@ def build_toolbox(availability, tool_names=None):
          + (" and the user's own notes" if availability.get('notes') else '') + '. Returns each match with '
          'its recording, field and a snippet; transcript matches also have speaker, time and seek_seconds. '
          'A recording gives at most ' + str(SEARCH_TEXT_PER_RECORDING) + ' transcript matches; '
-         'more_matches_in lists the recordings that have more. result_count counts matches, '
-         'recording_count the distinct recordings. An empty result means the text does not appear.',
+         'more_matches_in lists the recordings that have more. result_count counts the matches listed, '
+         'recording_count the distinct recordings. For a phrase, times_said has the exact number of times '
+         'the words are said in the transcripts: in total, by speaker and by recording. '
+         'inside_longer_words counts the text inside other words ("bay" in "bayou") and is not part of the '
+         'total. An empty result means the text does not appear.',
          {'type': 'object',
           'properties': {
               'query': {'type': 'string', 'description': 'The exact text to find'},

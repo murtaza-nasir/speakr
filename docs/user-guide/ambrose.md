@@ -87,6 +87,12 @@ Ambrose searches only the recordings you can open. On the Ask page, the filters 
 
 When the agent is off, Ambrose answers from the open recording only in the recording chat, and from one search of your library on the Ask page.
 
+### Asking how often something was said
+
+You can ask how many times a word or phrase was said, and by whom, for example "How many times was Bay 7 mentioned, and who mentioned it?". Speakr counts the words in the transcripts, and the answer gives the total, the number for each speaker and the number for each recording.
+
+Only the exact words are counted, in upper or lower case. "Bay 7" is not counted in "Bay 70", and "bay seven" is a separate phrase. Words that were transcribed wrongly are missing from the total. When a word appears in more than 500 recordings, the 500 newest are counted, and Ambrose is told to say so. A narrower date range, tag or folder gives a complete count.
+
 ### Asking about a person
 
 You can name a person the way you know them. In the recording chat, a first name, a surname or another spelling of a name (Mohammad, Mohammed or Muhammad) is matched to the participants of the open recording, and the answer says in a few words which participant was taken. When two participants fit equally, Ambrose asks which one you mean.

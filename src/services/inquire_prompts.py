@@ -102,6 +102,8 @@ def _search_guidance(tool_names):
                      "topics and meaning.")
     elif has('search_text'):
         lines.append("Use search_text for exact words, names, numbers and quotes.")
+    if has('search_text'):
+        lines.append(COUNTING_RULE)
     if has('find_similar_recordings'):
         lines.append("When asked for recordings similar or related to one recording, call "
                      "find_similar_recordings first.")
@@ -109,6 +111,10 @@ def _search_guidance(tool_names):
         lines.append(PEOPLE_TOOL_RULE)
     return ' '.join(lines)
 
+
+COUNTING_RULE = ("When asked how many times something was said, or who said it most, call search_text with the "
+                 "phrase and give the numbers in times_said. Never count from a list of results or from a "
+                 "transcript yourself. The numbers cover those exact words; search each other wording separately.")
 
 PEOPLE_TOOL_RULE = ("When the user names a person, call find_people before any exact-word search for them, then "
                     "pass every name it returns in `speakers` or `participants`.")

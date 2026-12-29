@@ -125,6 +125,10 @@ def step_result(tool, result, language=None):
         if not n:
             return 'empty', translate('server.assistant.result.noMatches', language)
         recordings = len({r.get('recording_id') for r in result.get('results', [])})
+        # The results are a few examples; times_said has the full numbers
+        said = result.get('times_said') or {}
+        n = max(n, said.get('total', 0))
+        recordings = max(recordings, said.get('recording_count', 0))
         detail = translate('server.assistant.result.matchSummary', language,
                            matches=_COUNTED['match'](n, language),
                            recordings=_COUNTED['recording'](recordings, language))

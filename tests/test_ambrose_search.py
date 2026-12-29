@@ -370,6 +370,7 @@ def test_prompt_carries_names_and_search_guidance():
                         'find similar recordings, look up people, and read transcripts, stored summaries') == 1
     narrow = ia._system_prompt(ctx, '', EVERY, '', ['search_transcripts', 'get_transcript'])
     assert 'search_text' not in narrow and 'find_similar' not in narrow
+    assert 'give the numbers in times_said' in prompt and 'times_said' not in narrow
 
 
 def test_agent_loop_sends_the_names_line(lib, monkeypatch):
@@ -572,11 +573,130 @@ def test_search_text_caps_the_matches_of_one_recording(lib, indexed):
             db.session.commit()
 
 
+@pytest.fixture
+def add_recording(lib):
+    """Adds recordings of the owner, indexed at the default chunk size."""
+    added = []
+
+    def add(title, transcription, indexed=True, day=1):
+        rec = Recording(user_id=lib['owner'], title=title, status='COMPLETED', participants='Kim',
+                        transcription=transcription, meeting_date=datetime(2026, 9, day, 15, 0))
+        db.session.add(rec)
+        db.session.flush()
+        if indexed:
+            for i, chunk in enumerate(chunk_transcript_segments(transcription)):
+                db.session.add(TranscriptChunk(recording_id=rec.id, user_id=rec.user_id, chunk_index=i,
+                                               content=chunk['text'], speaker_name=chunk['speaker_name'],
+                                               start_time=chunk['start_time'], end_time=chunk['end_time']))
+        db.session.commit()
+        added.append(rec.id)
+        return rec.id
+
+    with app.app_context():
+        yield add
+        TranscriptChunk.query.filter(TranscriptChunk.recording_id.in_(added)).delete()
+        Recording.query.filter(Recording.id.in_(added)).delete()
+        db.session.commit()
+
+
+def _said(lib, ids, query, **args):
+    ctx = _owner_ctx(lib, availability={'summaries': False, 'notes': False}, extra=set(ids))
+    return ia.tool_search_text(ctx, {'query': query, 'fields': ['transcript'], **args})
+
+
+BAY = _segments(('Dana', 'Bay 7 is closed this week.'), ('Lee', 'Since when?'), ('Dana', 'Safety closed Bay 7.'),
+                ('Lee', 'When does bay 7 reopen?'), ('Dana', 'Bay 70 is open. Bay 7, only Bay 7, is closed.'),
+                ('Dana', 'Safety closed Bay 7.'))
+
+
+@pytest.mark.parametrize('indexed', [True, False])
+def test_search_text_counts_every_time_a_phrase_is_said(lib, add_recording, indexed):
+    """#929: several matches in one chunk are all found, a repeated sentence
+    included, and the totals are exact beyond the matches listed."""
+    rid = add_recording('Stand-up', BAY, indexed)
+    if indexed:
+        assert TranscriptChunk.query.filter_by(recording_id=rid).count() == 1
+    res = _said(lib, [rid], 'Bay 7')
+    assert [(h['speaker'], h['time']) for h in res['results']] == [('Dana', '0:00'), ('Dana', '0:20'), ('Lee', '0:30')]
+    assert res['result_count'] == 3 and res['more_matches_in'] == [rid]
+    assert 'times_said has the exact totals' in res['note']
+    assert res['times_said'] == {
+        'total': 6, 'recording_count': 1, 'by_speaker': {'Dana': 5, 'Lee': 1},
+        'by_recording': [{'recording_id': rid, 'title': 'Stand-up', 'times': 6, 'by_speaker': {'Dana': 5, 'Lee': 1}}],
+        'inside_longer_words': 1}
+
+
+def test_search_text_totals_go_past_the_listed_results(lib, add_recording):
+    ids = [add_recording(f'Day {i}', BAY, day=i + 1) for i in range(4)]
+    res = _said(lib, ids, 'bay 7', top_k=2)
+    assert res['result_count'] == 2 and res['truncated'] is True
+    assert res['times_said']['total'] == 24 and res['times_said']['recording_count'] == 4
+    assert step_result('search_text', res) == ('done', '24 matches in 4 recordings')
+
+
+def test_search_text_totals_say_when_they_are_incomplete(lib, add_recording, monkeypatch):
+    from src.services import inquire_tools
+    ids = [add_recording(f'Day {i}', BAY, day=i + 1) for i in range(3)]
+    assert 'incomplete' not in _said(lib, ids, 'bay 7')['times_said']
+    monkeypatch.setattr(inquire_tools, 'SEARCH_TEXT_TRANSCRIPTS_READ', 2)
+    said = _said(lib, ids, 'bay 7')['times_said']
+    assert said['total'] == 12 and '2 newest of 3' in said['incomplete']
+    assert [row['title'] for row in said['by_recording']] == ['Day 2', 'Day 1']
+
+
+def test_search_text_diarization_labels_are_not_one_person(lib, add_recording):
+    ids = [add_recording(f'Call {i}', _segments(('SPEAKER_00', 'The invoice.'), ('SPEAKER_01', 'Which invoice?')),
+                         day=i + 1) for i in range(2)]
+    said = _said(lib, ids, 'invoice')['times_said']
+    assert said['by_speaker'] == {'unnamed speakers': 4}
+    assert said['by_recording'][0]['by_speaker'] == {'SPEAKER_00': 1, 'SPEAKER_01': 1}
+
+
+def test_search_text_a_speaker_name_is_counted_only_when_said(lib, add_recording):
+    rid = add_recording('Names', _segments(('Zelda', 'Hello.'), ('Kim', 'Hi.')))
+    res = _said(lib, [rid], 'Zelda')
+    assert res['times_said']['total'] == 0 and [h['speaker'] for h in res['results']] == ['Zelda']
+    rid = add_recording('Said', _segments(('Zelda', 'Hello.'), ('Kim', 'Hi Zelda.')), day=2)
+    res = _said(lib, [rid], 'zelda')
+    assert res['times_said']['by_speaker'] == {'Kim': 1} and [h['speaker'] for h in res['results']] == ['Kim']
+
+
+@pytest.mark.parametrize('indexed', [True, False])
+def test_search_text_counts_in_a_plain_text_transcript(lib, add_recording, indexed):
+    rid = add_recording('Plain', 'Bay 7 is closed. Nothing else. When does Bay 7 reopen? Bay 7, bay 7!', indexed)
+    res = _said(lib, [rid], 'bay 7')
+    assert res['times_said']['by_speaker'] == {'unnamed speakers': 4}
+    assert [h['snippet'] for h in res['results']] == ['Bay 7 is closed.', 'When does Bay 7 reopen?', 'Bay 7, bay 7!']
+
+
+def test_search_text_all_words_over_several_segments_is_still_found(lib, add_recording):
+    rid = add_recording('Spread', _segments(('Kim', 'The zeppelin is ready.'), ('Lee', 'Paint the hangar.')))
+    res = _said(lib, [rid], 'hangar zeppelin', match='all_words')
+    assert res['result_count'] == 1 and 'times_said' not in res
+
+
+@pytest.mark.parametrize('phrase, text, expected', [
+    ('AI', 'AI said again: use AI-based tools, not the ai.', (3, 2)),
+    ('budget', "The budget's fine, budgets are not.", (1, 1)),
+    ('100%', 'I am 100% sure, 100%!', (2, 0)),
+    ('bay  7', 'Bay 7 and\nbay\n7', (2, 0)),
+    ('预算', '我们的预算很少，预算！', (2, 0)),
+    ('AI', '我们用AI做预算', (1, 0)),
+    ('예산', '예산이 부족합니다', (1, 0)),
+    ('бюджет', 'Бюджет и бюджеты', (1, 1)),
+    ('a.c', 'abc a.c', (1, 0)),
+])
+def test_phrase_counter(phrase, text, expected):
+    from src.services.spoken_counts import PhraseCounter
+    assert PhraseCounter(phrase).count(text) == expected
+
+
 def test_search_text_description_names_the_cap_and_the_counts():
     schema = next(s for s in ia.build_toolbox(EVERY)[0] if s['function']['name'] == 'search_text')
     description = schema['function']['description']
     assert 'at most 3 transcript matches' in description
     assert 'more_matches_in' in description and 'recording_count' in description
+    assert 'times_said' in description
 
 
 # ---------------------------------------------------------------------------
