@@ -111,6 +111,9 @@
     <button v-if="showRecordingStats" type="button" class="ph-row" data-phone-action="stats" @click="openPhoneSheet('stats')">
         <i class="fas fa-chart-bar" aria-hidden="true"></i><span class="ph-row__label" v-text="t('phone.speakerStats')"></span>
     </button>
+    <button v-if="versionHistoryAvailable" type="button" class="ph-row" data-phone-action="version-history" @click="closePhoneSheet(); openVersionHistory()">
+        <i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span class="ph-row__label" v-text="t('versionHistory.title')"></span>
+    </button>
     <button type="button" class="ph-row" data-phone-action="info" @click="openPhoneSheet('info')">
         <i class="fas fa-circle-info" aria-hidden="true"></i><span class="ph-row__label" v-text="t('common.info')"></span>
     </button>

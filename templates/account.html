@@ -1047,6 +1047,22 @@
                                     </span>
                                 </label>
 
+                                {% if version_history_allowed %}
+                                <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide pt-4" data-i18n="versionHistory.title">Version history</h3>
+                                <input type="hidden" name="keep_version_history_shown" value="1">
+                                <label class="flex items-start gap-3 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
+                                    <input type="checkbox" id="prefKeepVersionHistory" name="keep_version_history" {% if current_user.keep_version_history is not sameas false %}checked data-was-on{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)] bg-[var(--bg-input)]">
+                                    <span class="flex-1">
+                                        <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="preferences.keepVersionHistory">Keep version history</span>
+                                        {% if version_history_days > 0 %}
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelp" data-i18n-params='{"days": {{ version_history_days }}}'>Earlier versions of your transcripts, summaries and notes are kept for {{ version_history_days }} days, so that you can restore them. When you turn this off, the stored versions are deleted.</span>
+                                        {% else %}
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelpNoLimit">Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this off, the stored versions are deleted.</span>
+                                        {% endif %}
+                                    </span>
+                                </label>
+                                {% endif %}
+
                                 <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide pt-4" data-i18n="preferences.keyboard">Keyboard</h3>
                                 <input type="hidden" name="keyboard_shortcuts_shown" value="1">
                                 <label class="flex items-start gap-3 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">

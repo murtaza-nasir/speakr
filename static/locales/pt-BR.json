@@ -593,7 +593,11 @@
       "meetingCalendarEnabledDesc": "Permite que quem pode enviar bots de reunião conecte o calendário do Outlook, para que o bot entre sozinho nas reuniões. Requer o registro de aplicativo da Microsoft (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Segundos antes do início de uma reunião do calendário em que o bot é enviado (0 a 600).",
       "liveTextDesc": "Mostrar um rascunho do texto falado durante uma gravação no navegador. A gravação é transcrita em trechos curtos e novamente por inteiro após o envio, portanto o uso do serviço de transcrição aproximadamente dobra.",
-      "liveTextAsTranscriptDesc": "Usar o texto ao vivo como transcrição de uma gravação feita no navegador, para que a gravação não seja transcrita uma segunda vez. Após o envio, somente as partes sem texto ao vivo são transcritas. Quando rótulos de falantes são desejados, é necessário um serviço WhisperX ASR que possa rotular os falantes separadamente; com qualquer outro serviço, a gravação é transcrita por completo."
+      "liveTextAsTranscriptDesc": "Usar o texto ao vivo como transcrição de uma gravação feita no navegador, para que a gravação não seja transcrita uma segunda vez. Após o envio, somente as partes sem texto ao vivo são transcritas. Quando rótulos de falantes são desejados, é necessário um serviço WhisperX ASR que possa rotular os falantes separadamente; com qualquer outro serviço, a gravação é transcrita por completo.",
+      "versionHistoryDesc": "Manter as versões anteriores de transcrições, resumos e notas para que o proprietário de uma gravação possa compará-las e restaurá-las. Cada usuário pode desativar isso para as próprias gravações. Desativado por padrão.",
+      "versionHistoryDaysDesc": "Dias após os quais uma versão anterior é removida. Com 0 não há limite de tempo.",
+      "versionHistoryMaxVersionsDesc": "Versões anteriores mantidas de cada transcrição, resumo e notas. As mais antigas são removidas primeiro.",
+      "versionHistoryMaxKbDesc": "Espaço para as versões anteriores de uma gravação, em KB do banco de dados. As mais antigas são removidas primeiro."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -3057,7 +3061,13 @@
     "meetingBotName": "Nome padrão do bot",
     "meetingBotNameHelp": "O nome com que o formulário começa quando você grava uma reunião. Ele deve incluir uma palavra como “gravador”. Vazio significa o nome definido pelo administrador.",
     "meetingBotNotice": "Publicar um aviso no chat da reunião",
-    "meetingBotNoticeHelp": "Onde a plataforma permite, o bot escreve no chat que está gravando a reunião para você. Ativado por padrão."
+    "meetingBotNoticeHelp": "Onde a plataforma permite, o bot escreve no chat que está gravando a reunião para você. Ativado por padrão.",
+    "keepVersionHistory": "Manter histórico de versões",
+    "keepVersionHistoryHelp": "As versões anteriores das suas transcrições, resumos e notas são mantidas por {{days}} dias para que você possa restaurá-las. Se você desativar esta opção, as versões guardadas são excluídas.",
+    "keepVersionHistoryHelpNoLimit": "As versões anteriores das suas transcrições, resumos e notas são mantidas para que você possa restaurá-las. Se você desativar esta opção, as versões guardadas são excluídas.",
+    "versionHistoryOffTitle": "Desativar o histórico de versões?",
+    "versionHistoryOffMessage": "Ao salvar, todas as versões anteriores das suas transcrições, resumos e notas são excluídas. Os textos atuais são mantidos.",
+    "versionHistoryOffConfirm": "Desativar"
   },
   "preview": {
     "liveUpdateNote": "A prévia é atualizada enquanto você edita seu prompt. Os espaços reservados são preenchidos para cada gravação.",
@@ -5376,6 +5386,41 @@
     "message": "Outra versão foi salva depois que você abriu este texto: em outra aba, por outra pessoa ou por uma nova transcrição ou um novo resumo. Se você salvar a sua, essa versão será substituída. Se carregar a versão mais recente, suas alterações serão descartadas.",
     "replace": "Salvar a minha",
     "load": "Carregar a mais recente",
-    "keepEditing": "Continuar editando"
+    "keepEditing": "Continuar editando",
+    "whileEditing": "O texto que você está editando foi alterado em outro lugar. Você será consultado ao salvar.",
+    "updated": "Esta gravação foi alterada em outro lugar e foi atualizada."
+  },
+  "versionHistory": {
+    "title": "Histórico de versões",
+    "empty": "Ainda não há versões anteriores",
+    "emptyHint": "Uma versão é guardada quando este texto é alterado ou substituído.",
+    "compare": "Comparação",
+    "ifRestored": "Mudanças ao restaurar",
+    "whatChanged": "O que foi alterado",
+    "removed": "removido",
+    "added": "adicionado",
+    "same": "Esta versão é igual ao texto atual.",
+    "cut": "Só as primeiras mudanças são mostradas.",
+    "restore": "Restaurar esta versão",
+    "restored": "Versão anterior restaurada",
+    "undo": "Desfazer",
+    "undone": "Restauração desfeita",
+    "delete": "Excluir histórico",
+    "deleteTitle": "Excluir o histórico de versões?",
+    "deleteMessage": "Todas as versões anteriores da transcrição, do resumo e das notas desta gravação são excluídas. Os textos atuais são mantidos.",
+    "today": "Hoje",
+    "yesterday": "Ontem",
+    "skipped": "{{count}} linha sem mudanças",
+    "skippedPlural": "{{count}} linhas sem mudanças",
+    "before": {
+      "mine": "Antes da sua edição",
+      "edit": "Antes de uma edição de {{name}}",
+      "unknown": "Antes de uma edição",
+      "token": "Antes de uma mudança com o token “{{name}}”",
+      "speakers": "Antes de renomear os falantes",
+      "transcribe": "Antes de uma nova transcrição",
+      "summarize": "Antes de um novo resumo",
+      "restore": "Antes de uma restauração"
+    }
   }
 }

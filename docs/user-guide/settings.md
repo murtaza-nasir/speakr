@@ -232,6 +232,10 @@ The setting only appears when your administrator has configured email delivery a
 
 **Auto-save edits in the transcript editor.** When enabled, edits made in the transcript editor are saved automatically a couple of seconds after you stop typing, with a small `Saved` indicator to confirm. When disabled (the default), saves are explicit via the Save buttons or the `Ctrl+S` keyboard shortcut. Auto-save is useful for long editing sessions where the risk of losing work outweighs the predictability of explicit writes.
 
+### Version History
+
+This section is shown when your administrator has allowed the version history. **Keep version history** is on by default: earlier versions of your transcripts, summaries and notes are kept, so that you can [compare and restore them](transcripts.md#version-history). When you turn the setting off and save, the stored versions of all your recordings are deleted.
+
 ### Translation
 
 **Auto-translate new recordings.** When enabled, each new recording is translated automatically into your preferred output language once transcription finishes, so the translation is ready without another click. When disabled (the default), you generate the translation yourself with the **Generate translation** button on the translation tab.

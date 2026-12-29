@@ -406,3 +406,18 @@ def test_compare_of_short_texts(old, new):
     rows = compare(old, new)['rows']
     lines = [''.join(t for k, t in r['text'] if k != '-') for r in rows if 'text' in r]
     assert '\n'.join(lines).strip() == new
+
+
+def test_a_flush_in_between_does_not_lose_the_reason(case):
+    rid, _owner, *_ = case
+    with app.app_context():
+        rec = db.session.get(Recording, rid)
+        vh.because(rec, None)
+        rec.title = 'Another title'
+        db.session.flush()
+        rec.summary = 'Not kept'
+        db.session.commit()
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+        rec.summary = 'Kept again'
+        db.session.commit()
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 1

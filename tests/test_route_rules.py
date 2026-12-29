@@ -460,7 +460,7 @@ SCOPE_EFFECTS = {
         "+transcript_template", "transcript_template.name", "transcript_template.template",
         "+initial_prompt_template", "initial_prompt_template.name", "initial_prompt_template.template",
         "+export_template", "export_template.name", "export_template.template",
-        "+naming_template", "naming_template.name",
+        "+naming_template", "naming_template.name", "+text_version",
         "notification.read_at", "notification.dismissed_at",
         # A group tag taken off ends the shares it made; less access needs no share scope
         "-internal_share", "+recording_tombstone",
@@ -479,7 +479,7 @@ SCOPE_EFFECTS = {
         "+token_usage", "@model",
         # A new transcription or summary replaces what the earlier one made
         "recording.status", "recording.error_message", "recording.title", "recording.title_source",
-        "recording.transcription", "recording.summary", "recording.export_filename", "-event",
+        "recording.transcription", "recording.summary", "recording.export_filename", "-event", "+text_version",
     },
     "delete": {
         "-recording", "recording.audio_deleted_at", "recording.folder_id", "@storage_delete", "+recording_tombstone",
@@ -487,7 +487,7 @@ SCOPE_EFFECTS = {
         "-shared_recording_state", "-transcript_chunk", "-tag", "-folder",
         "-speaker", "-speaker_snippet", "-speaker_voice_sample", "speaker_voice_sample.recording_id",
         "-transcript_template", "-initial_prompt_template", "-export_template", "-naming_template",
-        "-recording_external_ref",
+        "-recording_external_ref", "-text_version",
     },
     "webhooks": {"+webhook", "-webhook", "webhook.name", "webhook.secret", "webhook.previous_secret",
                  "webhook.previous_secret_expires_at", "+webhook_delivery", "-webhook_delivery"},
@@ -583,7 +583,7 @@ OWN_STATE = {"shared_recording_state.is_inbox (mine)", "shared_recording_state.i
 EDITS = OWN_STATE | {
     "recording.title", "recording.title_source", "recording.participants", "recording.transcription",
     "recording.summary", "recording.status", "recording.export_filename", "-event", "-speaker_snippet",
-    "+recording_external_ref (mine)", "+processing_job (mine)",
+    "+recording_external_ref (mine)", "+processing_job (mine)", "+text_version (mine)",
     # Work that follows from an edit is the owner's: the search index and the tokens of a new title
     "+processing_job index_chunks", "+token_usage",
 }
@@ -811,20 +811,21 @@ def test_no_row_names_a_deleted_row(world):
 # A read changes nothing. A change is allowed when the route asked for one of
 # the effects that include it and got a yes.
 _NEW_TEXT = {"recording.title", "recording.title_source", "recording.transcription", "recording.summary",
-             "recording.export_filename", "recording.status", "+processing_job"}
+             "recording.export_filename", "recording.status", "+processing_job", "+text_version"}
 _SHARED = {"+internal_share", "+shared_recording_state"}
 _UNSHARED = {"-internal_share", "+recording_tombstone"}
 MAY_CHANGE = {
     "own_state": {f"{table}.{column}" for table in ("recording", "shared_recording_state")
                   for column in ("is_inbox", "is_highlighted", "is_archived")}
-    | {"recording.notes", "shared_recording_state.personal_notes", "recording.export_filename"},
+    | {"recording.notes", "shared_recording_state.personal_notes", "recording.export_filename",
+       "+text_version", "text_version.last_at"},
     "personal_tag": {"+recording_tags", "-recording_tags"},
     "group_tag": {"+recording_tags", "-recording_tags"} | _UNSHARED,
     "unshare_group": {"-recording_tags"} | _UNSHARED,
     "order_tags": {"recording_tags.order"},
-    "edit": _NEW_TEXT | {"recording.participants", "+recording_external_ref", "-recording_external_ref"},
+    "edit": _NEW_TEXT | {"-text_version", "text_version.last_at", "recording.participants", "+recording_external_ref", "-recording_external_ref"},
     "name_speakers": {"recording.transcription", "recording.participants", "recording.export_filename",
-                      "recording.status", "+processing_job", "+speaker_snippet", "-speaker_snippet"},
+                      "recording.status", "+processing_job", "+speaker_snippet", "-speaker_snippet", "+text_version"},
     "delete_event": {"-event"},
     "reprocess": _NEW_TEXT | {"-event"},
     "reset": {"recording.status", "recording.error_message"},
@@ -845,7 +846,7 @@ MAY_CHANGE = {
     "delete_audio": {"recording.audio_deleted_at"},
     "delete": {"+recording_tombstone", "speaker_voice_sample.recording_id"} | {f"-{table}" for table in (
         "recording", "event", "processing_job", "recording_attachment", "recording_external_ref", "recording_tags",
-        "share", "internal_share", "shared_recording_state", "speaker_snippet", "transcript_chunk")},
+        "share", "internal_share", "shared_recording_state", "speaker_snippet", "transcript_chunk", "text_version")},
 }
 # Effects that no request here causes, with the test that shows them
 NOT_CAUSED = {"end_job": "tests/test_changes_by_others.py"}

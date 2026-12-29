@@ -203,6 +203,21 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             }
         }
 
+        // Turning the version history off deletes the stored versions on save
+        const keepHistory = document.getElementById('prefKeepVersionHistory');
+        if (keepHistory && keepHistory.hasAttribute('data-was-on')) {
+            keepHistory.addEventListener('change', async () => {
+                if (keepHistory.checked) return;
+                keepHistory.checked = true;
+                keepHistory.checked = !(await confirmDialog({
+                    title: tf('preferences.versionHistoryOffTitle', 'Turn off version history?'),
+                    message: tf('preferences.versionHistoryOffMessage', 'When you save, all earlier versions of your transcripts, summaries and notes are deleted. The current texts are kept.'),
+                    confirmLabel: tf('preferences.versionHistoryOffConfirm', 'Turn off'),
+                    danger: true,
+                }));
+            });
+        }
+
         document.querySelectorAll('[data-confirm-sso-unlink]').forEach((button) => {
             button.addEventListener('click', (event) => {
                 event.preventDefault();

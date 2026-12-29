@@ -15,6 +15,8 @@ import { useUI } from './modules/composables/ui.js';
 import { useUiTheme } from './modules/composables/ui-theme.js';
 import { useModals } from './modules/composables/modals.js';
 import { useAttachments } from './modules/composables/attachments.js';
+import { useVersionHistory } from './modules/composables/version-history.js';
+import { useRecordingRefresh } from './modules/composables/recording-refresh.js';
 import { useSharing } from './modules/composables/sharing.js';
 import { resolveSearchScope } from './modules/utils/share-picker.js';
 import { useReprocess } from './modules/composables/reprocess.js';
@@ -3091,6 +3093,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const uiComposable = useUI(state, utils, processedTranscription);
             const modalsComposable = useModals(state, utils);
             const attachmentsComposable = useAttachments(state, utils);
+            const versionHistoryComposable = useVersionHistory(state, utils);
+            const recordingRefresh = useRecordingRefresh(state, utils);
             const sharingComposable = useSharing(state, utils);
             const transcriptionComposable = useTranscription(state, utils);
             const asrEditorComposable = useAsrEditor(state, utils, {
@@ -5279,6 +5283,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // Visibility change handler for wake lock
                 document.addEventListener('visibilitychange', audioComposable.handleVisibilityChange);
+                recordingRefresh.watchForChanges();
 
                 // Prevent data loss on tab close/refresh during recording or incognito mode
                 window.addEventListener('beforeunload', (e) => {
@@ -5663,6 +5668,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 ...notificationsComposable,
                 ...modalsComposable,
                 ...attachmentsComposable,
+                ...versionHistoryComposable,
                 ...sharingComposable,
                 ...reprocessComposable,
                 ...transcriptionComposable,

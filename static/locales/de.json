@@ -593,7 +593,11 @@
       "meetingCalendarEnabledDesc": "Wer Meeting Bots schicken darf, kann seinen Outlook-Kalender verbinden; der Bot tritt dann den Meetings selbst bei. Braucht die Microsoft-App-Registrierung (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Sekunden vor Beginn eines Kalendertermins, zu denen sein Bot geschickt wird (0 bis 600).",
       "liveTextDesc": "Während einer Aufnahme im Browser einen Entwurf des gesprochenen Textes anzeigen. Die Aufnahme wird in kurzen Abschnitten und nach dem Hochladen noch einmal vollständig transkribiert. Die Nutzung des Transkriptionsdienstes wird dadurch etwa verdoppelt.",
-      "liveTextAsTranscriptDesc": "Den Live-Text als Transkript einer Aufnahme im Browser verwenden, damit die Aufnahme nicht ein zweites Mal transkribiert wird. Nach dem Hochladen werden nur Teile ohne Live-Text transkribiert. Wenn Sprecher gekennzeichnet werden sollen, ist dafür ein WhisperX-ASR-Dienst nötig, der Sprecher getrennt kennzeichnen kann; mit jedem anderen Dienst wird die Aufnahme vollständig transkribiert."
+      "liveTextAsTranscriptDesc": "Den Live-Text als Transkript einer Aufnahme im Browser verwenden, damit die Aufnahme nicht ein zweites Mal transkribiert wird. Nach dem Hochladen werden nur Teile ohne Live-Text transkribiert. Wenn Sprecher gekennzeichnet werden sollen, ist dafür ein WhisperX-ASR-Dienst nötig, der Sprecher getrennt kennzeichnen kann; mit jedem anderen Dienst wird die Aufnahme vollständig transkribiert.",
+      "versionHistoryDesc": "Frühere Versionen von Transkripten, Zusammenfassungen und Notizen aufbewahren, damit der Eigentümer einer Aufnahme sie vergleichen und wiederherstellen kann. Jeder Benutzer kann dies für die eigenen Aufnahmen ausschalten. Standardmäßig aus.",
+      "versionHistoryDaysDesc": "Tage, nach denen eine frühere Version entfernt wird. Bei 0 gibt es keine zeitliche Grenze.",
+      "versionHistoryMaxVersionsDesc": "Anzahl früherer Versionen je Transkript, Zusammenfassung und Notizen. Die ältesten werden zuerst entfernt.",
+      "versionHistoryMaxKbDesc": "Speicherplatz für die früheren Versionen einer Aufnahme in KB der Datenbank. Die ältesten werden zuerst entfernt."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -3057,7 +3061,13 @@
     "meetingBotName": "Standardname des Bots",
     "meetingBotNameHelp": "Der Name, mit dem das Formular beim Aufnehmen eines Meetings beginnt. Er muss ein Wort wie „Aufnahme“ enthalten. Leer bedeutet den Namen, den Ihre Administration festgelegt hat.",
     "meetingBotNotice": "Hinweis im Meeting-Chat posten",
-    "meetingBotNoticeHelp": "Wo die Plattform es erlaubt, schreibt der Bot in den Chat, dass er das Meeting für Sie aufnimmt. Standardmäßig an."
+    "meetingBotNoticeHelp": "Wo die Plattform es erlaubt, schreibt der Bot in den Chat, dass er das Meeting für Sie aufnimmt. Standardmäßig an.",
+    "keepVersionHistory": "Versionsverlauf speichern",
+    "keepVersionHistoryHelp": "Frühere Versionen Ihrer Transkripte, Zusammenfassungen und Notizen werden {{days}} Tage lang aufbewahrt, damit Sie sie wiederherstellen können. Wenn Sie dies ausschalten, werden die gespeicherten Versionen gelöscht.",
+    "keepVersionHistoryHelpNoLimit": "Frühere Versionen Ihrer Transkripte, Zusammenfassungen und Notizen werden aufbewahrt, damit Sie sie wiederherstellen können. Wenn Sie dies ausschalten, werden die gespeicherten Versionen gelöscht.",
+    "versionHistoryOffTitle": "Versionsverlauf ausschalten?",
+    "versionHistoryOffMessage": "Beim Speichern werden alle früheren Versionen Ihrer Transkripte, Zusammenfassungen und Notizen gelöscht. Die aktuellen Texte bleiben erhalten.",
+    "versionHistoryOffConfirm": "Ausschalten"
   },
   "preview": {
     "placeholderLegend": "Platzhalter-Legende:",
@@ -5376,6 +5386,41 @@
     "message": "Nach dem Öffnen dieses Textes wurde eine andere Version gespeichert: in einem anderen Tab, von einer anderen Person oder durch eine neue Transkription oder Zusammenfassung. Wenn Sie Ihre Version speichern, wird die andere ersetzt. Wenn Sie die neuere Version laden, werden Ihre Änderungen verworfen.",
     "replace": "Meine speichern",
     "load": "Neuere Version laden",
-    "keepEditing": "Weiter bearbeiten"
+    "keepEditing": "Weiter bearbeiten",
+    "whileEditing": "Der Text, den Sie bearbeiten, wurde an anderer Stelle geändert. Beim Speichern werden Sie gefragt.",
+    "updated": "Diese Aufnahme wurde an anderer Stelle geändert und ist jetzt aktualisiert."
+  },
+  "versionHistory": {
+    "title": "Versionsverlauf",
+    "empty": "Noch keine früheren Versionen",
+    "emptyHint": "Eine Version wird gespeichert, wenn dieser Text geändert oder ersetzt wird.",
+    "compare": "Vergleich",
+    "ifRestored": "Änderungen beim Wiederherstellen",
+    "whatChanged": "Was geändert wurde",
+    "removed": "entfernt",
+    "added": "hinzugefügt",
+    "same": "Diese Version ist mit dem aktuellen Text identisch.",
+    "cut": "Nur die ersten Änderungen werden angezeigt.",
+    "restore": "Diese Version wiederherstellen",
+    "restored": "Frühere Version wiederhergestellt",
+    "undo": "Rückgängig",
+    "undone": "Wiederherstellung rückgängig gemacht",
+    "delete": "Verlauf löschen",
+    "deleteTitle": "Versionsverlauf löschen?",
+    "deleteMessage": "Alle früheren Versionen von Transkript, Zusammenfassung und Notizen dieser Aufnahme werden gelöscht. Die aktuellen Texte bleiben erhalten.",
+    "today": "Heute",
+    "yesterday": "Gestern",
+    "skipped": "{{count}} Zeile ohne Änderungen",
+    "skippedPlural": "{{count}} Zeilen ohne Änderungen",
+    "before": {
+      "mine": "Vor Ihrer Bearbeitung",
+      "edit": "Vor einer Bearbeitung durch {{name}}",
+      "unknown": "Vor einer Bearbeitung",
+      "token": "Vor einer Änderung mit dem Token „{{name}}“",
+      "speakers": "Vor dem Umbenennen von Sprechern",
+      "transcribe": "Vor einer neuen Transkription",
+      "summarize": "Vor einer neuen Zusammenfassung",
+      "restore": "Vor einer Wiederherstellung"
+    }
   }
 }

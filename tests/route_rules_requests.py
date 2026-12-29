@@ -222,7 +222,7 @@ PARAMETERS = {
     "job_id": "{job_failed}", "webhook_id": "{webhook}", "delivery_id": "{delivery}", "token_id": "{token}",
     "notification_id": "{notification}", "bot_id": "{bot}", "meeting_id": "{meeting}", "ref_id": "{ext_ref}",
     "attachment_id": "{attachment}", "public_id": "{public_id}", "session_id": "{session}", "group": "{join}",
-    "live_id": "{live_text}", "number": 1,
+    "live_id": "{live_text}", "number": 1, "version_id": "{version}",
     "label_name": "inbox", "model_id": "{llm_model}", "profile_id": "{asr_profile}", "key": "none", "role": "summary",
     "provider": "vexa", "token": "none", "template_id": "{transcript_template}", "chunk_index": 1, "filename": "manifest.json",
     # share_id is the public link, except on the internal-share routes below

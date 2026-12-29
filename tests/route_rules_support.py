@@ -33,6 +33,7 @@ from unittest.mock import MagicMock, patch
 import httpx
 import numpy
 import requests
+import zlib
 from flask_sqlalchemy import SQLAlchemy
 from flask_sqlalchemy.session import Session as FlaskSession
 from sqlalchemy import event
@@ -647,6 +648,8 @@ def estate(user_id, prefix, target):
     ids["session"] = add(models.RecordingSession, user_id=user_id, chunk_count=1, bytes_received=len(WAV)).id
     ids["sliced"] = add(models.RecordingSession, user_id=user_id, kind="sliced_upload", upload_filename="a.wav",
                         upload_total_bytes=len(WAV), chunk_count=1, bytes_received=len(WAV)).id
+    ids["version"] = add(models.TextVersion, recording_id=recording.id, field="notes", reason="edit", user_id=user_id,
+                         size=9, data=zlib.compress(b"Before")).id
     ids["live_text"] = add(models.LiveText, user_id=user_id, piece_count=1).id
     add(models.LiveTextSegment, live_text_id=ids["live_text"], piece=1, start_ms=0, end_ms=1000, text="Hello there.")
     ids["join"] = f"join{prefix}{n}"
@@ -670,7 +673,7 @@ def estate(user_id, prefix, target):
 # --- the people --------------------------------------------------------------------------------------
 
 SETTINGS = {"enable_internal_sharing": "true", "enable_public_sharing": "true", "enable_folders": "true",
-            "enable_attachments": "true", "enable_live_text": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
+            "enable_attachments": "true", "enable_live_text": "true", "enable_version_history": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
             "enable_incognito_mode": "true", "meeting_calendar_enabled": "true", "user_search_scope": "groups",
             "permission_create_groups": "selected", "enable_email_verification": "true"}
 

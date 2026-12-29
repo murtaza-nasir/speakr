@@ -11,7 +11,7 @@ from src.models import TextVersion
 from src.services import audit, version_history
 from src.services.edit_conflicts import newer_text_refusal
 from src.api.access_http import authorized_response
-from src.services.recording_access import EDIT, VIEW, is_owner
+from src.services.recording_access import EDIT, OWN_STATE, VIEW, is_owner
 from src.services.recording_changes import iso_z
 from src.services.text_compare import compare
 from src.utils.localization import api_error
@@ -93,6 +93,10 @@ def restore_version(recording_id, version_id):
         if body_error:
             return body_error
         field, column = version.field, version_history.COLUMNS[version.field]
+        if field == 'notes':
+            _recording, error = authorized_response(recording_id, current_user, OWN_STATE)
+            if error:
+                return error
         if field == 'transcript':
             from src.services.reprocessing import transcript_edit_error
             refused = transcript_edit_error(recording)

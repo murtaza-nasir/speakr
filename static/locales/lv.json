@@ -593,7 +593,11 @@
       "meetingCalendarEnabledDesc": "Ļauj lietotājiem, kuri drīkst sūtīt sapulču robotus, pievienot savu Outlook kalendāru, lai robots pats pievienotos viņu sapulcēm. Nepieciešama Microsoft lietotnes reģistrācija (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Sekundes pirms kalendāra sapulces sākuma, kad tiek nosūtīts tās robots (no 0 līdz 600).",
       "liveTextDesc": "Rādīt runātā teksta melnrakstu, kamēr pārlūkā notiek ierakstīšana. Ieraksts tiek transkribēts īsās daļās un pēc augšupielādes vēlreiz pilnībā, tāpēc transkripcijas pakalpojuma lietojums aptuveni divkāršojas.",
-      "liveTextAsTranscriptDesc": "Izmantot tiešraides tekstu kā pārlūkā veikta ieraksta transkriptu, lai ieraksts netiktu transkribēts otrreiz. Pēc augšupielādes tiek transkribētas tikai daļas bez tiešraides teksta. Ja ir vajadzīgas runātāju atzīmes, nepieciešams WhisperX ASR pakalpojums, kas var atzīmēt runātājus atsevišķi; ar jebkuru citu pakalpojumu ieraksts tiek transkribēts pilnībā."
+      "liveTextAsTranscriptDesc": "Izmantot tiešraides tekstu kā pārlūkā veikta ieraksta transkriptu, lai ieraksts netiktu transkribēts otrreiz. Pēc augšupielādes tiek transkribētas tikai daļas bez tiešraides teksta. Ja ir vajadzīgas runātāju atzīmes, nepieciešams WhisperX ASR pakalpojums, kas var atzīmēt runātājus atsevišķi; ar jebkuru citu pakalpojumu ieraksts tiek transkribēts pilnībā.",
+      "versionHistoryDesc": "Glabāt transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas, lai ieraksta īpašnieks varētu tās salīdzināt un atjaunot. Katrs lietotājs to var izslēgt saviem ierakstiem. Pēc noklusējuma izslēgts.",
+      "versionHistoryDaysDesc": "Dienas, pēc kurām iepriekšējā versija tiek dzēsta. Ar 0 laika ierobežojuma nav.",
+      "versionHistoryMaxVersionsDesc": "Cik iepriekšējo versiju glabāt katram transkriptam, kopsavilkumam un piezīmēm. Vecākās tiek dzēstas pirmās.",
+      "versionHistoryMaxKbDesc": "Vieta viena ieraksta iepriekšējām versijām, datubāzes KB. Vecākās tiek dzēstas pirmās."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -3057,7 +3061,13 @@
     "meetingBotName": "Noklusējuma robota nosaukums",
     "meetingBotNameHelp": "Vārds, ar kuru sākas veidlapa, ierakstot sapulci. Tajā jābūt vārdam, piemēram, „ieraksts”. Tukšs nozīmē administratora iestatīto vārdu.",
     "meetingBotNotice": "Publicēt paziņojumu sapulces tērzēšanā",
-    "meetingBotNoticeHelp": "Kur platforma to atļauj, robots tērzēšanā raksta, ka ieraksta sapulci jums. Pēc noklusējuma ieslēgts."
+    "meetingBotNoticeHelp": "Kur platforma to atļauj, robots tērzēšanā raksta, ka ieraksta sapulci jums. Pēc noklusējuma ieslēgts.",
+    "keepVersionHistory": "Saglabāt versiju vēsturi",
+    "keepVersionHistoryHelp": "Jūsu transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas tiek glabātas {{days}} dienas, lai jūs varētu tās atjaunot. Ja to izslēgsiet, saglabātās versijas tiks dzēstas.",
+    "keepVersionHistoryHelpNoLimit": "Jūsu transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas tiek glabātas, lai jūs varētu tās atjaunot. Ja to izslēgsiet, saglabātās versijas tiks dzēstas.",
+    "versionHistoryOffTitle": "Vai izslēgt versiju vēsturi?",
+    "versionHistoryOffMessage": "Saglabājot tiek dzēstas visas jūsu transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas. Pašreizējie teksti tiek saglabāti.",
+    "versionHistoryOffConfirm": "Izslēgt"
   },
   "preview": {
     "placeholderLegend": "Vietturu skaidrojums:",
@@ -5376,6 +5386,41 @@
     "message": "Pēc šī teksta atvēršanas tika saglabāta cita versija: citā cilnē, to izdarīja cita persona vai tā radās no jauna transkripta vai kopsavilkuma. Ja saglabāsiet savu versiju, tā versija tiks aizstāta. Ja ielādēsiet jaunāko versiju, jūsu izmaiņas tiks atmestas.",
     "replace": "Saglabāt manu",
     "load": "Ielādēt jaunāko versiju",
-    "keepEditing": "Turpināt rediģēt"
+    "keepEditing": "Turpināt rediģēt",
+    "whileEditing": "Teksts, ko rediģējat, ir mainīts citur. Saglabājot jums tiks uzdots jautājums.",
+    "updated": "Šis ieraksts tika mainīts citur un ir atjaunināts."
+  },
+  "versionHistory": {
+    "title": "Versiju vēsture",
+    "empty": "Iepriekšējo versiju vēl nav",
+    "emptyHint": "Versija tiek saglabāta, kad šis teksts tiek mainīts vai aizstāts.",
+    "compare": "Salīdzinājums",
+    "ifRestored": "Izmaiņas pēc atjaunošanas",
+    "whatChanged": "Kas tika mainīts",
+    "removed": "noņemts",
+    "added": "pievienots",
+    "same": "Šī versija ir tāda pati kā pašreizējais teksts.",
+    "cut": "Tiek rādītas tikai pirmās izmaiņas.",
+    "restore": "Atjaunot šo versiju",
+    "restored": "Iepriekšējā versija atjaunota",
+    "undo": "Atsaukt",
+    "undone": "Atjaunošana atsaukta",
+    "delete": "Dzēst vēsturi",
+    "deleteTitle": "Vai dzēst versiju vēsturi?",
+    "deleteMessage": "Tiek dzēstas visas šī ieraksta transkripta, kopsavilkuma un piezīmju iepriekšējās versijas. Pašreizējie teksti tiek saglabāti.",
+    "today": "Šodien",
+    "yesterday": "Vakar",
+    "skipped": "{{count}} rinda bez izmaiņām",
+    "skippedPlural": "{{count}} rindas bez izmaiņām",
+    "before": {
+      "mine": "Pirms jūsu labojuma",
+      "edit": "Pirms lietotāja {{name}} labojuma",
+      "unknown": "Pirms labojuma",
+      "token": "Pirms izmaiņām ar marķieri “{{name}}”",
+      "speakers": "Pirms runātāju pārdēvēšanas",
+      "transcribe": "Pirms jaunas transkripcijas",
+      "summarize": "Pirms jauna kopsavilkuma",
+      "restore": "Pirms atjaunošanas"
+    }
   }
 }

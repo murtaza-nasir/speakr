@@ -141,8 +141,8 @@ def _unpack(data):
 # ---- keeping -----------------------------------------------------------------
 
 def because(recording, reason):
-    """Say what replaces the texts of this recording in the next flush: a
-    reason, or None when the replaced text is not to be kept."""
+    """Say what replaces the texts of this recording until the commit: a
+    reason, or None when the replaced texts are not to be kept."""
     db.session.info.setdefault('version_reasons', {})[recording.id] = reason
 
 
@@ -192,12 +192,11 @@ def _newest(session, recording_id, field):
 def keep_replaced(session, recording, now):
     """Keep the texts this flush replaces (the before_flush listener)."""
     reasons = session.info.get('version_reasons') or {}
-    marked = recording.id in reasons
-    reason = reasons.pop(recording.id, None)
+    reason = reasons.get(recording.id)
     changed = [column for column in FIELDS if sa_inspect(recording).attrs[column].history.has_changes()]
     if not changed:
         return
-    if marked and reason is None:
+    if recording.id in reasons and reason is None:
         return
     from src.models import Recording, User
     with session.no_autoflush:
@@ -319,7 +318,8 @@ def forget(recording_ids, fields=None):
 
 def forget_of_user(user):
     from src.models import Recording
-    return forget(select(Recording.id).where(Recording.user_id == user.id))
+    from src.services.recording_access import owned_condition
+    return forget(select(Recording.id).where(owned_condition(user)))
 
 
 # ---- reading -----------------------------------------------------------------

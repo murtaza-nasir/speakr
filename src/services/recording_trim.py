@@ -451,16 +451,17 @@ def run_trim_job(recording, params):
 
     old_speakers = _speakers(segments)
     try:
+        # What was cut is not kept: the earlier transcripts still have it. Before
+        # any change, so that no flush in between separates the two texts.
+        from src.services.version_history import because, forget
+        forget([recording.id], ['transcript'])
+        because(recording, None)
         recording.audio_path = stored.locator
         recording.file_size = size
         recording.audio_duration_seconds = float(duration)
         # The translation first, in the same flush as the transcript, so the
         # flush listener keeps it (recording_changes._reconcile_translation)
         _trim_translation(recording, index_map, len(segments), kept)
-        # What was cut is not kept: the earlier transcripts still have it
-        from src.services.version_history import because, forget
-        because(recording, None)
-        forget([recording.id], ['transcript'])
         recording.transcription = json.dumps(kept, ensure_ascii=False)
         _trim_snippets(recording.id, index_map, start, end)
         _trim_embeddings(recording, old_speakers, _speakers(kept))

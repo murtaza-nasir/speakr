@@ -33,6 +33,21 @@ Raising these limits allows longer recordings but requires careful consideration
 
 If users frequently hit the limit, consider whether they really need single recordings that long. Often, splitting long sessions into logical segments produces better results - easier to review, faster to process, and more focused summaries.
 
+## Version history
+
+With the `enable_version_history` setting (`ENABLE_VERSION_HISTORY` in `.env`, default `false`), a transcript, a summary or notes are kept as an earlier version when the text is changed or replaced. The owner of a recording can compare the versions and restore them (see [Version history](../user-guide/transcripts.md#version-history)). Each user can turn the history off for their own recordings under **Account → Preferences**.
+
+These settings take effect without a restart. The environment variable sets the default until an override is saved in System Settings.
+
+| Setting | Environment variable | Default | Effect |
+|---|---|---|---|
+| `enable_version_history` | `ENABLE_VERSION_HISTORY` | `false` | Earlier versions are kept from the time this setting is turned on. When it is turned off, no new versions are kept, and the stored ones are hidden until they reach their age limit. |
+| `version_history_days` | `VERSION_HISTORY_DAYS` | `90` | Days after which a version is removed. `0` keeps the versions without a limit of time. |
+| `version_history_max_versions` | `VERSION_HISTORY_MAX_VERSIONS` | `20` | Versions kept of each transcript, summary and notes. The oldest are removed first. |
+| `version_history_max_kb` | `VERSION_HISTORY_MAX_KB` | `1024` | Space for the versions of one recording, in KB. The oldest are removed first. |
+
+The versions are stored in the database. The newest version of a text is a compressed copy, about a quarter of the size of a transcript, and each older version is stored as the differences from the next one. A few corrected words take less than 1 KB. The versions are included in database backups.
+
 ## Recording attachments
 
 Owners can attach files, such as slides or an agenda, to their recordings. The files are listed in the Notes tab of a recording (see [Files](../user-guide/transcripts.md#files)). Attachments are off on a new installation. To turn them on, open **Admin → System Settings**, edit `enable_attachments` and save it as on, or set `ENABLE_ATTACHMENTS=true` in `.env`.
@@ -428,6 +443,10 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `enable_incognito_mode` | `ENABLE_INCOGNITO_MODE` |
 | `enable_internal_sharing` | `ENABLE_INTERNAL_SHARING` |
 | `enable_live_text` | `ENABLE_LIVE_TEXT` |
+| `enable_version_history` | `ENABLE_VERSION_HISTORY` |
+| `version_history_days` | `VERSION_HISTORY_DAYS` |
+| `version_history_max_versions` | `VERSION_HISTORY_MAX_VERSIONS` |
+| `version_history_max_kb` | `VERSION_HISTORY_MAX_KB` |
 | `live_text_as_transcript` | `LIVE_TEXT_AS_TRANSCRIPT` |
 | `enable_public_sharing` | `ENABLE_PUBLIC_SHARING` |
 | `enable_stream_options` | `ENABLE_STREAM_OPTIONS` |

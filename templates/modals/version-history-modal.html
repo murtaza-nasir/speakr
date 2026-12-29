@@ -1,0 +1,92 @@
+<!-- Version history: the earlier versions of the open recording's transcript,
+     summary and notes, for its owner (composables/version-history.js). On a
+     phone the list and one version are two screens of the same dialog. -->
+<div v-if="versionHistory.open" @click.self="closeVersionHistory" class="modal-overlay" data-version-history>
+    <div class="modal-panel modal-panel--xl modal-panel--phone-full vh-panel" :class="{ 'vh-panel--one': versionHistory.selected }"
+         role="dialog" aria-modal="true" aria-labelledby="version-history-title" @keydown.esc.stop="closeVersionHistory">
+        <div class="modal-header">
+            <i class="fas fa-clock-rotate-left text-2xl text-[var(--text-accent)] vh-list-only"></i>
+            <button type="button" class="modal-close vh-back" @click="versionHistory.selected = null" data-vh-back
+                    :title="t('common.back')" :aria-label="t('common.back')"><i class="fas fa-arrow-left"></i></button>
+            <div class="flex-1 min-w-0">
+                <h3 id="version-history-title" class="modal-title" v-text="t('versionHistory.title')"></h3>
+                <div class="modal-subtitle truncate" dir="auto" v-text="versionHistory.title || t('help.untitled')"></div>
+            </div>
+            <button type="button" @click="closeVersionHistory" class="modal-close" :title="t('buttons.close')" :aria-label="t('buttons.close')"><i class="fas fa-times"></i></button>
+        </div>
+
+        <div class="vh-bar vh-list-only">
+            <div class="seg" role="group" :aria-label="t('versionHistory.title')">
+                <button v-for="[field, label] in [['transcript', t('transcription.title')], ['summary', t('summary.title')], ['notes', t('notes.title')]]"
+                        :key="field" type="button" :class="['seg__item', { 'is-active': versionHistory.field === field }]"
+                        :aria-pressed="versionHistory.field === field ? 'true' : 'false'" :data-vh-field="field"
+                        @click="showVersionsOf(field)" v-text="label"></button>
+            </div>
+        </div>
+
+        <div v-if="versionHistory.loading || versionHistory.error || !versionHistory.versions.length" class="vh-state">
+            <template v-if="versionHistory.loading"><i class="fas fa-spinner fa-spin"></i> <span v-text="t('common.loading')"></span></template>
+            <span v-else-if="versionHistory.error" v-text="versionHistory.error"></span>
+            <div v-else class="empty" data-vh-empty>
+                <div class="empty__icon"><i class="fas fa-clock-rotate-left"></i></div>
+                <div class="empty__title" v-text="t('versionHistory.empty')"></div>
+                <div class="empty__body" v-text="t('versionHistory.emptyHint')"></div>
+            </div>
+        </div>
+        <div v-else class="vh-main">
+            <div class="vh-list vh-list-only">
+                <template v-for="(day, index) in versionDays" :key="day.key">
+                    <div class="vh-day" v-text="day.label"></div>
+                    <button v-for="version in day.versions" :key="version.id" type="button" class="vh-row" data-vh-version
+                            :aria-current="versionHistory.selected && versionHistory.selected.id === version.id ? 'true' : null"
+                            @click="selectVersion(version)">
+                        <span class="vh-row__time" v-text="versionTime(version)"></span>
+                        <span class="vh-row__why"><i :class="'fas ' + versionReason(version).icon" aria-hidden="true"></i><span dir="auto" v-text="versionReason(version).text"></span></span>
+                    </button>
+                </template>
+            </div>
+            <div class="vh-view" v-if="versionHistory.selected">
+                <div class="vh-view__head">
+                    <div class="seg seg--sm" role="group" :aria-label="t('versionHistory.compare')">
+                        <button type="button" :class="['seg__item', { 'is-active': versionHistory.compare === 'restore' }]" data-vh-compare="restore"
+                                :aria-pressed="versionHistory.compare === 'restore' ? 'true' : 'false'"
+                                @click="compareVersion('restore')" v-text="t('versionHistory.ifRestored')"></button>
+                        <button type="button" :class="['seg__item', { 'is-active': versionHistory.compare === 'edit' }]" data-vh-compare="edit"
+                                :aria-pressed="versionHistory.compare === 'edit' ? 'true' : 'false'"
+                                @click="compareVersion('edit')" v-text="t('versionHistory.whatChanged')"></button>
+                    </div>
+                    <div class="vh-legend"><del v-text="t('versionHistory.removed')"></del><ins v-text="t('versionHistory.added')"></ins></div>
+                </div>
+                <p class="vh-when"><span v-text="versionTime(versionHistory.selected)"></span> · <span dir="auto" v-text="versionReason(versionHistory.selected).text"></span></p>
+                <div v-if="versionHistory.viewLoading" class="vh-state"><i class="fas fa-spinner fa-spin"></i> <span v-text="t('common.loading')"></span></div>
+                <div v-else-if="versionHistory.viewError" class="vh-state" v-text="versionHistory.viewError"></div>
+                <template v-else-if="versionHistory.view">
+                    <p v-if="!versionHistory.view.changes" class="vh-state" v-text="t('versionHistory.same')"></p>
+                    <div v-else data-vh-changes>
+                        <template v-for="(row, index) in versionHistory.view.rows" :key="index">
+                            <div v-if="row.skipped" class="vh-gap" v-text="tc('versionHistory.skipped', row.skipped)"></div>
+                            <div v-else class="vh-line" :class="{ 'vh-line--plain': row.time == null && !row.speaker.length }">
+                                <span v-if="row.time != null || row.speaker.length" class="vh-line__who">
+                                    <time v-if="row.time != null" v-text="formatTime(row.time)"></time>
+                                    <b dir="auto"><component v-for="(part, i) in row.speaker" :key="i" :is="{ '-': 'del', '+': 'ins' }[part[0]] || 'span'" v-text="part[1]"></component></b>
+                                </span>
+                                <span class="vh-line__text" dir="auto"><component v-for="(part, i) in row.text" :key="i" :is="{ '-': 'del', '+': 'ins' }[part[0]] || 'span'" v-text="part[1]"></component></span>
+                            </div>
+                        </template>
+                        <p v-if="versionHistory.view.cut" class="vh-state" v-text="t('versionHistory.cut')"></p>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <div class="modal-footer modal-footer--between vh-footer">
+            <button type="button" class="btn btn--ghost vh-list-only" :disabled="versionHistory.loading" @click="deleteVersionHistory" data-vh-delete v-text="t('versionHistory.delete')"></button>
+            <div class="flex gap-2 vh-footer__main">
+                <button type="button" class="btn btn--ghost vh-wide-only" @click="closeVersionHistory" v-text="t('buttons.close')"></button>
+                <button v-if="versionHistory.selected" type="button" class="btn btn--primary" data-vh-restore
+                        :disabled="versionHistory.restoring || !versionHistory.view || (versionHistory.compare === 'restore' && !versionHistory.view.changes)"
+                        @click="restoreVersion" v-text="t('versionHistory.restore')"></button>
+            </div>
+        </div>
+    </div>
+</div>

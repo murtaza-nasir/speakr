@@ -1,0 +1,165 @@
+/**
+ * Version history of the open recording: the earlier versions of its
+ * transcript, summary and notes, what a restore would change, what each edit
+ * changed, Restore with Undo, and Delete history
+ * (src/api/version_history.py). For the owner, while the history is on.
+ */
+
+import { createApiClient } from '../utils/api.js';
+import { confirmDialog } from '../utils/dialogs.js';
+import { getPageConfig } from '../utils/page-config.js';
+import { saveError, saveOnVersion, versionOf } from '../utils/text-conflict.js';
+import { byDay, clock, replacedBy } from '../utils/version-rows.js';
+
+const UNDO_MS = 10000;
+const COLUMNS = { transcript: 'transcription', summary: 'summary', notes: 'notes' };
+
+export function useVersionHistory(state, { t, showToast }) {
+    const { selectedRecording, recordings, csrfToken } = state;
+    const { computed, reactive } = Vue;
+    const api = createApiClient(csrfToken);
+
+    const versionHistory = reactive({
+        open: false, recordingId: null, title: '', field: 'transcript',
+        loading: false, error: '', versions: [], currentSince: null,
+        selected: null, compare: 'restore', view: null, viewLoading: false, viewError: '',
+        restoring: false,
+    });
+    const versionHistoryAvailable = computed(() => {
+        const recording = selectedRecording.value;
+        return !!getPageConfig().versionHistory && !!recording && !!recording.is_owner && !recording.incognito
+            && recording.id !== 'incognito';
+    });
+    const locale = () => window.i18n?.getIntlLocale?.();
+    const versionDays = computed(() => byDay(versionHistory.versions, { t, locale: locale() }));
+    const versionTime = (version) => clock(version.replaced_at, locale());
+    const versionReason = (version) => replacedBy(version, t);
+
+    const base = () => `/api/recordings/${versionHistory.recordingId}/versions`;
+    const read = async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw saveError(data, t('errors.requestFailed', { status: response.status }));
+        return data;
+    };
+
+    const loadVersion = async () => {
+        const version = versionHistory.selected;
+        if (!version) return;
+        const { compare } = versionHistory;
+        const asked = () => versionHistory.selected === version && versionHistory.compare === compare;
+        versionHistory.view = null;
+        versionHistory.viewError = '';
+        versionHistory.viewLoading = true;
+        try {
+            const view = await read(await api.get(`${base()}/${version.id}${compare === 'edit' ? '?compare=edit' : ''}`));
+            if (asked()) versionHistory.view = view;
+        } catch (error) {
+            if (asked()) versionHistory.viewError = error.message;
+        } finally {
+            if (asked()) versionHistory.viewLoading = false;
+        }
+    };
+    const selectVersion = (version) => {
+        versionHistory.selected = version;
+        versionHistory.compare = 'restore';
+        return loadVersion();
+    };
+    const compareVersion = (compare) => {
+        if (versionHistory.compare === compare) return;
+        versionHistory.compare = compare;
+        loadVersion();
+    };
+    /** On a phone the list and one version are two screens. */
+    const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
+
+    const showVersionsOf = async (field) => {
+        Object.assign(versionHistory, { field, versions: [], selected: null, view: null, error: '', loading: true });
+        const asked = () => versionHistory.field === field;
+        try {
+            const { versions } = await read(await api.get(`${base()}?field=${field}`));
+            if (!asked()) return;
+            versionHistory.versions = versions;
+            versionHistory.loading = false;
+            if (versions.length && !isPhone()) await selectVersion(versions[0]);
+        } catch (error) {
+            if (asked()) Object.assign(versionHistory, { error: error.message, loading: false });
+        }
+    };
+    const openVersionHistory = (field = 'transcript') => {
+        const recording = selectedRecording.value;
+        if (!versionHistoryAvailable.value) return undefined;
+        Object.assign(versionHistory, { open: true, recordingId: recording.id, title: recording.title || '' });
+        return showVersionsOf(field);
+    };
+    const closeVersionHistory = () => { versionHistory.open = false; };
+
+    // The page shows the recording of a reply
+    const show = (recording) => {
+        if (selectedRecording.value && selectedRecording.value.id === recording.id) selectedRecording.value = recording;
+        const index = recordings.value.findIndex((r) => r.id === recording.id);
+        if (index !== -1) recordings.value[index] = { ...recordings.value[index], ...recording };
+    };
+
+    // Resolves to the reply, or to null when the text changed meanwhile and
+    // the user did not replace it.
+    const putBack = async (recordingId, versionId, field, undo) => {
+        const column = COLUMNS[field];
+        const shown = selectedRecording.value?.id === recordingId ? versionOf(selectedRecording.value, column) : undefined;
+        const { outcome, data } = await saveOnVersion(column, shown, async (on) => read(await api.post(
+            `/api/recordings/${recordingId}/versions/${versionId}/restore`,
+            { ...(undo ? { undo: true } : {}), ...(on ? { base_versions: { [column]: on } } : {}) })));
+        if (outcome !== 'saved') return null;
+        show(data.recording);
+        return data;
+    };
+
+    const undoRestore = async (recordingId, versionId, field) => {
+        try {
+            if (await putBack(recordingId, versionId, field, true)) showToast(t('versionHistory.undone'), 'fa-undo', 3000, 'success');
+        } catch (error) {
+            showToast(error.message, 'fa-exclamation-circle', 5000, 'error');
+        }
+    };
+
+    const restoreVersion = async () => {
+        const { selected, field, recordingId } = versionHistory;
+        if (!selected || versionHistory.restoring) return;
+        versionHistory.restoring = true;
+        try {
+            const data = await putBack(recordingId, selected.id, field, false);
+            if (!data) return;
+            closeVersionHistory();
+            const message = t('versionHistory.restored');
+            if (data.undo) {
+                showToast({ text: message, actionLabel: t('versionHistory.undo') }, 'fa-check-circle', UNDO_MS, 'success',
+                    () => undoRestore(recordingId, data.undo, field));
+            } else {
+                showToast(message, 'fa-check-circle', 3000, 'success');
+            }
+        } catch (error) {
+            showToast(error.message, 'fa-exclamation-circle', 5000, 'error');
+        } finally {
+            versionHistory.restoring = false;
+        }
+    };
+
+    const deleteVersionHistory = async () => {
+        const agreed = await confirmDialog({
+            title: t('versionHistory.deleteTitle'), message: t('versionHistory.deleteMessage'),
+            confirmLabel: t('versionHistory.delete'), danger: true,
+        });
+        if (agreed !== true) return;
+        try {
+            await read(await api.delete(base()));
+            Object.assign(versionHistory, { versions: [], selected: null, view: null });
+        } catch (error) {
+            showToast(error.message, 'fa-exclamation-circle', 5000, 'error');
+        }
+    };
+
+    return {
+        versionHistory, versionHistoryAvailable, versionDays, versionTime, versionReason,
+        openVersionHistory, closeVersionHistory, showVersionsOf, selectVersion, compareVersion,
+        restoreVersion, deleteVersionHistory,
+    };
+}

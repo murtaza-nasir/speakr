@@ -593,7 +593,11 @@
       "meetingCalendarEnabledDesc": "允许可发送会议机器人的用户连接其 Outlook 日历，机器人会自动加入他们的会议。需要 Microsoft 应用注册（MS_CALENDAR_*）。",
       "meetingCalendarLeadSecondsDesc": "日历会议开始前多少秒发送机器人（0 到 600）。",
       "liveTextDesc": "在浏览器中录音时显示所说内容的草稿。录音会分成短片段转录，并在上传后再完整转录一次，因此转录服务的用量大约会翻倍。",
-      "liveTextAsTranscriptDesc": "将实时文本用作浏览器录音的转录文本，录音不再进行第二次转录。上传后只转录没有实时文本的部分。如果需要说话人标签，则需要能够单独标注说话人的 WhisperX ASR 服务；使用其他服务时，录音会被完整转录。"
+      "liveTextAsTranscriptDesc": "将实时文本用作浏览器录音的转录文本，录音不再进行第二次转录。上传后只转录没有实时文本的部分。如果需要说话人标签，则需要能够单独标注说话人的 WhisperX ASR 服务；使用其他服务时，录音会被完整转录。",
+      "versionHistoryDesc": "保留转录、摘要和笔记的早期版本，以便录音的所有者比较和恢复。每位用户都可以为自己的录音关闭此功能。默认关闭。",
+      "versionHistoryDaysDesc": "早期版本在多少天后被删除。0 表示没有时间限制。",
+      "versionHistoryMaxVersionsDesc": "每份转录、摘要和笔记保留的早期版本数量。最旧的版本最先删除。",
+      "versionHistoryMaxKbDesc": "一段录音的早期版本可用的空间，以数据库 KB 为单位。最旧的版本最先删除。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -3057,7 +3061,13 @@
     "meetingBotName": "默认机器人名称",
     "meetingBotNameHelp": "录制会议时表单默认使用的名称，必须包含“录音”等词。留空则使用管理员设置的名称。",
     "meetingBotNotice": "在会议聊天中发布通知",
-    "meetingBotNoticeHelp": "在平台允许的情况下，机器人会在聊天中说明正在为您录制会议。默认开启。"
+    "meetingBotNoticeHelp": "在平台允许的情况下，机器人会在聊天中说明正在为您录制会议。默认开启。",
+    "keepVersionHistory": "保留版本历史",
+    "keepVersionHistoryHelp": "您的转录、摘要和笔记的早期版本会保留 {{days}} 天，以便您恢复。关闭此选项后，已存储的版本会被删除。",
+    "keepVersionHistoryHelpNoLimit": "您的转录、摘要和笔记的早期版本会被保留，以便您恢复。关闭此选项后，已存储的版本会被删除。",
+    "versionHistoryOffTitle": "关闭版本历史？",
+    "versionHistoryOffMessage": "保存后，您的转录、摘要和笔记的所有早期版本都将被删除。当前文本会保留。",
+    "versionHistoryOffConfirm": "关闭"
   },
   "preview": {
     "placeholderLegend": "占位符图例：",
@@ -5376,6 +5386,41 @@
     "message": "您打开此文本后，保存了另一个版本：可能来自其他标签页、其他人，或新的转录或摘要。如果保存您的版本，该版本将被替换。如果加载较新的版本，您的更改将被丢弃。",
     "replace": "保存我的版本",
     "load": "加载较新版本",
-    "keepEditing": "继续编辑"
+    "keepEditing": "继续编辑",
+    "whileEditing": "您正在编辑的文本已在别处更改。保存时会询问您。",
+    "updated": "此录音已在别处更改，现已更新。"
+  },
+  "versionHistory": {
+    "title": "版本历史",
+    "empty": "暂无早期版本",
+    "emptyHint": "当此文本被更改或替换时，会保留一个版本。",
+    "compare": "比较",
+    "ifRestored": "恢复后的变化",
+    "whatChanged": "更改了什么",
+    "removed": "已删除",
+    "added": "已添加",
+    "same": "此版本与当前文本相同。",
+    "cut": "仅显示前面的变化。",
+    "restore": "恢复此版本",
+    "restored": "已恢复早期版本",
+    "undo": "撤销",
+    "undone": "已撤销恢复",
+    "delete": "删除历史",
+    "deleteTitle": "删除版本历史？",
+    "deleteMessage": "此录音的转录、摘要和笔记的所有早期版本都将被删除。当前文本会保留。",
+    "today": "今天",
+    "yesterday": "昨天",
+    "skipped": "{{count}} 行无变化",
+    "skippedPlural": "{{count}} 行无变化",
+    "before": {
+      "mine": "您编辑之前",
+      "edit": "{{name}} 编辑之前",
+      "unknown": "编辑之前",
+      "token": "使用令牌“{{name}}”更改之前",
+      "speakers": "重命名说话人之前",
+      "transcribe": "重新转录之前",
+      "summarize": "生成新摘要之前",
+      "restore": "恢复之前"
+    }
   }
 }

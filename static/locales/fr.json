@@ -593,7 +593,11 @@
       "meetingCalendarEnabledDesc": "Les utilisateurs autorisés à envoyer des bots de réunion peuvent connecter leur calendrier Outlook, pour que le bot rejoigne leurs réunions de lui-même. Nécessite l’inscription d’application Microsoft (MS_CALENDAR_*).",
       "meetingCalendarLeadSecondsDesc": "Secondes avant le début d’une réunion du calendrier auxquelles son bot est envoyé (0 à 600).",
       "liveTextDesc": "Afficher un brouillon du texte parlé pendant un enregistrement dans le navigateur. L'enregistrement est transcrit par courts extraits, puis une nouvelle fois en entier après l'envoi. L'utilisation du service de transcription est donc à peu près doublée.",
-      "liveTextAsTranscriptDesc": "Utiliser le texte en direct comme transcription d'un enregistrement fait dans le navigateur, afin que l'enregistrement ne soit pas transcrit une seconde fois. Après l'envoi, seules les parties sans texte en direct sont transcrites. Si les locuteurs doivent être identifiés, un service WhisperX ASR capable de les identifier séparément est nécessaire ; avec tout autre service, l'enregistrement est transcrit en entier."
+      "liveTextAsTranscriptDesc": "Utiliser le texte en direct comme transcription d'un enregistrement fait dans le navigateur, afin que l'enregistrement ne soit pas transcrit une seconde fois. Après l'envoi, seules les parties sans texte en direct sont transcrites. Si les locuteurs doivent être identifiés, un service WhisperX ASR capable de les identifier séparément est nécessaire ; avec tout autre service, l'enregistrement est transcrit en entier.",
+      "versionHistoryDesc": "Conserver les versions antérieures des transcriptions, résumés et notes afin que le propriétaire d'un enregistrement puisse les comparer et les restaurer. Chaque utilisateur peut désactiver cette option pour ses propres enregistrements. Désactivé par défaut.",
+      "versionHistoryDaysDesc": "Nombre de jours après lequel une version antérieure est supprimée. Avec 0, il n’y a pas de limite de temps.",
+      "versionHistoryMaxVersionsDesc": "Versions antérieures conservées pour chaque transcription, résumé et notes. Les plus anciennes sont supprimées en premier.",
+      "versionHistoryMaxKbDesc": "Espace pour les versions antérieures d'un enregistrement, en Ko de la base de données. Les plus anciennes sont supprimées en premier."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -3057,7 +3061,13 @@
     "meetingBotName": "Nom du bot par défaut",
     "meetingBotNameHelp": "Le nom proposé par le formulaire quand vous enregistrez une réunion. Il doit contenir un mot comme « enregistreur ». Vide signifie le nom fixé par votre administrateur.",
     "meetingBotNotice": "Publier un avis dans le chat de la réunion",
-    "meetingBotNoticeHelp": "Là où la plateforme le permet, le bot écrit dans le chat qu'il enregistre la réunion pour vous. Activé par défaut."
+    "meetingBotNoticeHelp": "Là où la plateforme le permet, le bot écrit dans le chat qu'il enregistre la réunion pour vous. Activé par défaut.",
+    "keepVersionHistory": "Conserver l'historique des versions",
+    "keepVersionHistoryHelp": "Les versions antérieures de vos transcriptions, résumés et notes sont conservées pendant {{days}} jours afin que vous puissiez les restaurer. Si vous désactivez cette option, les versions enregistrées sont supprimées.",
+    "keepVersionHistoryHelpNoLimit": "Les versions antérieures de vos transcriptions, résumés et notes sont conservées afin que vous puissiez les restaurer. Si vous désactivez cette option, les versions enregistrées sont supprimées.",
+    "versionHistoryOffTitle": "Désactiver l'historique des versions ?",
+    "versionHistoryOffMessage": "À l'enregistrement, toutes les versions antérieures de vos transcriptions, résumés et notes sont supprimées. Les textes actuels sont conservés.",
+    "versionHistoryOffConfirm": "Désactiver"
   },
   "preview": {
     "placeholderLegend": "Légende des espaces réservés :",
@@ -5376,6 +5386,41 @@
     "message": "Une autre version a été enregistrée après l'ouverture de ce texte : dans un autre onglet, par une autre personne ou par une nouvelle transcription ou un nouveau résumé. Si vous enregistrez la vôtre, cette version est remplacée. Si vous chargez la version plus récente, vos modifications sont abandonnées.",
     "replace": "Enregistrer la mienne",
     "load": "Charger la plus récente",
-    "keepEditing": "Continuer la modification"
+    "keepEditing": "Continuer la modification",
+    "whileEditing": "Le texte que vous modifiez a été changé ailleurs. Une question vous sera posée à l'enregistrement.",
+    "updated": "Cet enregistrement a été changé ailleurs et vient d’être mis à jour."
+  },
+  "versionHistory": {
+    "title": "Historique des versions",
+    "empty": "Aucune version antérieure pour l'instant",
+    "emptyHint": "Une version est conservée lorsque ce texte est modifié ou remplacé.",
+    "compare": "Comparaison",
+    "ifRestored": "Changements en cas de restauration",
+    "whatChanged": "Ce qui a été modifié",
+    "removed": "supprimé",
+    "added": "ajouté",
+    "same": "Cette version est identique au texte actuel.",
+    "cut": "Seuls les premiers changements sont affichés.",
+    "restore": "Restaurer cette version",
+    "restored": "Version antérieure restaurée",
+    "undo": "Annuler",
+    "undone": "Restauration annulée",
+    "delete": "Supprimer l'historique",
+    "deleteTitle": "Supprimer l'historique des versions ?",
+    "deleteMessage": "Toutes les versions antérieures de la transcription, du résumé et des notes de cet enregistrement sont supprimées. Les textes actuels sont conservés.",
+    "today": "Aujourd'hui",
+    "yesterday": "Hier",
+    "skipped": "{{count}} ligne sans changement",
+    "skippedPlural": "{{count}} lignes sans changement",
+    "before": {
+      "mine": "Avant votre modification",
+      "edit": "Avant une modification par {{name}}",
+      "unknown": "Avant une modification",
+      "token": "Avant un changement avec le jeton « {{name}} »",
+      "speakers": "Avant le changement de nom des intervenants",
+      "transcribe": "Avant une nouvelle transcription",
+      "summarize": "Avant un nouveau résumé",
+      "restore": "Avant une restauration"
+    }
   }
 }

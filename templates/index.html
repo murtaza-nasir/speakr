@@ -144,6 +144,7 @@
         {% include 'modals/text-editor-modal.html' %}
         {% include 'modals/asr-editor-modal.html' %}
         {% include 'modals/regenerate-summary-modal.html' %}
+        {% if version_history %}{% include 'modals/version-history-modal.html' %}{% endif %}
         {% include 'modals/edit-participants-modal.html' %}
         {% include 'modals/color-scheme-modal.html' %}
         {% include 'modals/system-audio-help-modal.html' %}
@@ -190,6 +191,7 @@
         'defaultRecordingSort': (current_user.default_recording_sort or 'created_at') if current_user.is_authenticated else 'created_at',
         'serverRecordingChunks': server_recording_chunks_enabled,
         'liveText': live_text_enabled,
+        'versionHistory': version_history,
         'liveTextWorklet': url_for('static', filename='js/live-text-worklet.js', v=app_version),
         'microphoneDisabled': microphone_disabled,
         'recordingMaxHours': recording_max_hours,

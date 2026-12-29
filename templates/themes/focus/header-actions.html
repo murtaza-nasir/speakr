@@ -121,7 +121,7 @@
             </button>
             <div class="hidden md:block w-px h-5 bg-[var(--border-primary)] mx-0.5"></div>
             <!-- More menu: the destructive actions, kept one click further away. -->
-            <div v-if="canDeleteRecording(selectedRecording)"
+            <div v-if="canDeleteRecording(selectedRecording) || versionHistoryAvailable"
                  class="relative hidden md:inline-flex" data-header-more-menu>
                 <button @click.stop="showHeaderMoreMenu = !showHeaderMoreMenu; showHeaderReprocessMenu = false"
                         class="btn btn--icon" :aria-expanded="showHeaderMoreMenu" aria-haspopup="menu"
@@ -129,6 +129,13 @@
                     <i class="fas fa-ellipsis-vertical"></i>
                 </button>
                 <div v-if="showHeaderMoreMenu" role="menu" class="absolute right-0 top-full mt-2 min-w-[15rem] surface-raised z-50 py-1">
+                    <button v-if="versionHistoryAvailable" role="menuitem" @click="showHeaderMoreMenu = false; openVersionHistory()" data-open-version-history
+                            class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
+                        <i class="fas fa-clock-rotate-left w-4 text-center text-[var(--text-muted)]"></i>
+                        <span v-text="t('versionHistory.title')"></span>
+                    </button>
+                    <div v-if="versionHistoryAvailable && canDeleteRecording(selectedRecording)" class="my-1 border-t border-[var(--border-primary)]"></div>
+                    <template v-if="canDeleteRecording(selectedRecording)">
                     <button v-if="canDeleteAudio(selectedRecording)"
                             role="menuitem" @click="showHeaderMoreMenu = false; confirmDeleteAudio(selectedRecording)"
                             class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
@@ -142,6 +149,7 @@
                         <i class="fas fa-trash w-4 text-center"></i>
                         <span v-text="t('headerActions.deleteRecording')" data-i18n="headerActions.deleteRecording"></span>
                     </button>
+                    </template>
                 </div>
             </div>
                 </div>

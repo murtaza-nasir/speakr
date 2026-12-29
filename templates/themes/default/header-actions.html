@@ -114,11 +114,11 @@
                     :title="t('buttons.shareRecording')">
                 <i class="fas fa-share-alt"></i>
             </button>
-            <!-- More menu: the destructive actions, kept one click further away. -->
-            <!-- From 1024px the menu holds only the deletes; without delete rights
+            <!-- More menu: the version history and the destructive actions, kept one click further away. -->
+            <!-- From 1024px the menu holds only these; without them
                  it is shown below 1024px only, for the actions the row leaves out. -->
             <div class="relative hidden md:inline-flex" data-header-more-menu
-                 :class="canDeleteRecording(selectedRecording) ? '' : 'lg:hidden'">
+                 :class="canDeleteRecording(selectedRecording) || versionHistoryAvailable ? '' : 'lg:hidden'">
                 <button @click.stop="showHeaderMoreMenu = !showHeaderMoreMenu; showHeaderReprocessMenu = false"
                         class="btn btn--icon" :aria-expanded="showHeaderMoreMenu" aria-haspopup="menu"
                         :title="t('headerActions.more')" :aria-label="t('headerActions.more')">
@@ -177,6 +177,12 @@
                         <i class="fas fa-user-tag w-4 text-center text-[var(--text-muted)]"></i>
                         <span v-text="t('buttons.identifySpeakers')"></span>
                     </button>
+                    <button v-if="versionHistoryAvailable" role="menuitem" @click="showHeaderMoreMenu = false; openVersionHistory()" data-open-version-history
+                            class="w-full flex items-center gap-2 px-3 py-2 text-left text-sm hover:bg-[var(--bg-tertiary)] transition-colors whitespace-nowrap">
+                        <i class="fas fa-clock-rotate-left w-4 text-center text-[var(--text-muted)]"></i>
+                        <span v-text="t('versionHistory.title')"></span>
+                    </button>
+                    <div v-if="versionHistoryAvailable && canDeleteRecording(selectedRecording)" class="hidden lg:block my-1 border-t border-[var(--border-primary)]"></div>
                     <template v-if="canDeleteRecording(selectedRecording)">
                     <div class="lg:hidden my-1 border-t border-[var(--border-primary)]"></div>
                     <button v-if="canDeleteAudio(selectedRecording)"

@@ -204,6 +204,21 @@ def test_the_job_cuts_the_audio_and_keeps_its_codec(world, fmt):
 
 
 @needs_ffmpeg
+def test_the_earlier_transcripts_go_with_the_removed_part(world, monkeypatch):
+    from src.models import TextVersion
+    from src.services import version_history
+    monkeypatch.setattr(version_history, 'allowed', lambda: True)
+    rec = world['recording']('wav')
+    for field in ('transcript', 'notes'):
+        db.session.add(TextVersion(recording_id=rec.id, field=field, reason='edit', size=1, data=version_history._pack('x')))
+    db.session.commit()
+    with patch('src.api.recordings.reindex_recording_chunks_async'):
+        trim.run_trim_job(rec, {'start': START, 'end': END, 'source_audio_path': rec.audio_path})
+    assert [v.field for v in TextVersion.query.filter_by(recording_id=rec.id)] == ['notes']
+
+
+
+@needs_ffmpeg
 def test_what_depends_on_the_audio_and_the_transcript_follows(world):
     from src.services import waveform_peaks
     rec = world['recording']('wav')

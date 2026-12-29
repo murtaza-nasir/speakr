@@ -127,6 +127,20 @@ The ASR editor includes several quality-of-life features for working through lon
 
 **Double-Click to Edit**: Double-clicking any segment in the simple transcript view opens the ASR editor and scrolls directly to that segment. The target row is briefly highlighted so it stands out among the others.
 
+## Version history
+
+When your administrator has allowed the version history, the earlier versions of the transcript, the summary and the notes of your recordings are kept. A version is kept when a text is edited, when speakers are renamed, and when a new transcription or summary replaces the text. Several changes by the same person within a few minutes are kept as one version.
+
+To see the versions, open the menu with the three dots on a recording and choose **Version history**. On a phone, the entry is in the **More** menu.
+
+1. Choose **Transcript**, **Summary** or **Notes**, and then a version. The list shows when each version was replaced, and by what.
+2. **Changes if restored** shows the differences between the current text and the version. **What was changed** shows the edit that replaced the version.
+3. Choose **Restore this version** to put the text back. The current text is kept as a version, and **Undo** in the message reverses the restore.
+
+Only the owner of a recording can see its version history. People with access to a shared recording cannot see it, including those who can edit.
+
+Versions are kept for 90 days unless your administrator has set another period, and the number of versions is limited. **Delete history** removes all earlier versions of one recording. Trimming a recording also removes the earlier versions of its transcript, because they contain the text of the removed parts. To stop keeping versions, turn off **Keep version history** under **Account → Preferences**. The stored versions of all your recordings are then deleted.
+
 ## View Options
 
 The transcription panel offers two display modes to suit different preferences:

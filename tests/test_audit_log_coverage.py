@@ -53,6 +53,9 @@ AUDITED = {
     'attachments.download_attachment': DOWNLOADED,
     'attachments.upload_attachment': EDITED,
     'attachments.delete_attachment': EDITED,
+    'version_history.show_version': {'recording.content.read'},
+    'version_history.restore_version': EDITED,
+    'version_history.delete_versions': EDITED,
     'events.download_all_events_ics': DOWNLOADED,
     'recordings.update_speakers': EDITED,
     'recordings.update_transcript': EDITED,
@@ -129,6 +132,7 @@ NOT_AUDITED = {
     'recordings.save_summary_prompt_route': 'the prompt of the owner, not the recording',
     'recordings.reset_status': 'resets a stuck status',
     'recordings.trim_recording_status': 'status of a trim, no content',
+    'version_history.list_versions': 'times of the earlier versions, no content',
     'recordings.process_recording_chunks_endpoint': 'rebuilds the search index',
     'speakers.get_speaker_suggestions': 'names of saved speakers for the dialog',
     # Later phase: questions to a model about a recording

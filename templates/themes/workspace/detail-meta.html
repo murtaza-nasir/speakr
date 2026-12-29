@@ -114,7 +114,7 @@
                         class="ws-tb" :title="t('buttons.shareRecording')">
                     <i class="fas fa-share-alt"></i><span class="ws-tb__label" v-text="t('workspace.share')"></span>
                 </button>
-                <div v-if="canDeleteRecording(selectedRecording)"
+                <div v-if="canDeleteRecording(selectedRecording) || versionHistoryAvailable"
                      class="relative inline-flex" data-header-more-menu>
                     <button @click.stop="showHeaderMoreMenu = !showHeaderMoreMenu; showHeaderReprocessMenu = false"
                             class="ws-tb ws-tb--icon" :class="{ 'is-on': showHeaderMoreMenu }"
@@ -123,6 +123,13 @@
                         <i class="fas fa-ellipsis-vertical"></i>
                     </button>
                     <div v-if="showHeaderMoreMenu" role="menu" class="ws-menu absolute right-0 top-full mt-1 min-w-[15rem] z-50">
+                        <button v-if="versionHistoryAvailable" role="menuitem" @click="showHeaderMoreMenu = false; openVersionHistory()" data-open-version-history
+                                class="ws-menu__item whitespace-nowrap">
+                            <i class="fas fa-clock-rotate-left w-4 text-center text-[var(--text-muted)]"></i>
+                            <span v-text="t('versionHistory.title')"></span>
+                        </button>
+                        <div v-if="versionHistoryAvailable && canDeleteRecording(selectedRecording)" class="ws-menu__sep"></div>
+                        <template v-if="canDeleteRecording(selectedRecording)">
                         <button v-if="canDeleteAudio(selectedRecording)"
                                 role="menuitem" @click="showHeaderMoreMenu = false; confirmDeleteAudio(selectedRecording)"
                                 class="ws-menu__item whitespace-nowrap">
@@ -136,6 +143,7 @@
                             <i class="fas fa-trash w-4 text-center"></i>
                             <span v-text="t('headerActions.deleteRecording')" data-i18n="headerActions.deleteRecording"></span>
                         </button>
+                        </template>
                     </div>
                 </div>
             </div>
