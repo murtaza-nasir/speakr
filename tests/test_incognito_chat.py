@@ -7,6 +7,7 @@ request, and no Recording row is written.
 SHARED-DB: the user is removed afterwards.
 """
 
+import json
 import os
 import sys
 import uuid
@@ -19,6 +20,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
 from src.models import Recording, User
+from src.services.assistant_events import parse_sse
 
 app.config["WTF_CSRF_ENABLED"] = False
 
@@ -124,3 +126,93 @@ def test_incognito_chat_requires_login():
     with patch("src.api.recordings.ENABLE_INCOGNITO_MODE", True):
         r = app.test_client().post(URL, json={"transcription": "Text.", "message": "Q?"})
     assert r.status_code in (302, 401)
+
+
+# ---------------------------------------------------------------------------
+# Incognito stream contract
+# ---------------------------------------------------------------------------
+
+SEGMENTS = [
+    {"speaker": "Dana", "sentence": "Welcome back.", "start_time": 0.0, "end_time": 3.0},
+    {"speaker": "Omar", "sentence": "So the budget freeze applies to travel only.",
+     "start_time": 754.2, "end_time": 761.0},
+]
+
+
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e) if isinstance(e, dict) else e}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+def _reply_chunks(parts):
+    return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=part), finish_reason=None)],
+                            usage=None) for part in parts]
+
+
+def _post_chat(client, *, transcription="The budget is 12.", chunks=None, error=None, history=None):
+    def fake(*args, **kwargs):
+        if error is not None:
+            raise error
+        return _reply_chunks(chunks or ["pong"])
+
+    with patch("src.api.recordings.ENABLE_INCOGNITO_MODE", True), \
+         patch("src.services.llm_config.is_configured", return_value=True), \
+         patch("src.api.recordings.call_chat_completion", side_effect=fake):
+        r = client.post(URL, json={"transcription": transcription, "message": "What is the budget?",
+                                   "message_history": history or []})
+        return r, r.get_data(as_text=True)
+
+
+def test_incognito_contract_pins_citation_events_and_done_marker(client):
+    marker = '[S1 "budget freeze applies to travel"]'
+    _, body = _post_chat(client, transcription=json.dumps(SEGMENTS), chunks=["Travel only ", marker + "."])
+    expected = [
+        {"delta": "Travel only "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 1, "start_time": 754.2,
+                    "end_time": 761.0, "speaker": "Omar",
+                    "quote": "budget freeze applies to travel", "verified": True}},
+        {"delta": marker + "."},
+        {"end_of_stream": True},
+        "[DONE]",
+    ]
+    assert parse_sse(body) == expected
+    assert body == _wire(expected)
+
+
+def test_incognito_contract_puts_the_history_notice_first(client):
+    _, body = _post_chat(client, chunks=["Answer"], history=_long_history())
+    expected = [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+        "[DONE]",
+    ]
+    assert parse_sse(body) == expected
+    assert body == _wire(expected)
+
+
+def test_incognito_contract_pins_budget_error_without_done(client):
+    from src.services.llm import TokenBudgetExceeded
+    _, body = _post_chat(client, error=TokenBudgetExceeded("monthly token budget exceeded"))
+    expected = [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert parse_sse(body) == expected
+    assert body == _wire(expected)
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "The budget is 12."'),
+     {"error": "An error occurred during chat", "code": "chat_error"}),
+])
+def test_incognito_contract_pins_provider_error_payloads_without_done(client, error, expected):
+    _, body = _post_chat(client, error=error)
+    assert parse_sse(body) == [expected]
+    assert body == _wire([expected])
+    assert "The budget is 12." not in body

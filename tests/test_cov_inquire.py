@@ -807,6 +807,147 @@ def test_chat_token_budget_exceeded(client):
 
 
 # --------------------------------------------------------------------------- #
+# Ask page stream contract
+# --------------------------------------------------------------------------- #
+
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+def _fixed_chunks(*parts):
+    out = []
+    for part in parts:
+        ch = MagicMock()
+        ch.choices = [MagicMock()]
+        ch.choices[0].delta.content = part
+        ch.choices[0].finish_reason = None
+        ch.usage = None
+        out.append(ch)
+    return iter(out)
+
+
+def _step(number, stage, icon, label, status):
+    return {"agent_step": {"id": f"stage-{number}", "name": stage, "tool": stage,
+                           "icon": icon, "label": label, "status": status}}
+
+
+def _ask_contract(client, user_id, payload, llm):
+    with _login(client, user_id), \
+         patch.dict(os.environ, {"ENABLE_INQUIRE_AGENT": "false"}), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
+         patch('src.api.inquire.call_chat_completion', side_effect=llm):
+        resp = client.post('/api/inquire/chat', json=payload)
+        body = resp.get_data(as_text=True)
+        try:
+            resp.close()
+        except Exception:
+            pass
+    return resp, body
+
+
+def _rag_stage_events():
+    return [
+        {"status": "processing", "message": "Reading the question"},
+        _step(1, "processing", "fa-comment-dots", "Reading the question", "running"),
+        _step(1, "processing", "fa-comment-dots", "Reading the question", "done"),
+        {"status": "enriching", "message": "Refining the search"},
+        _step(2, "enriching", "fa-wand-magic-sparkles", "Refining the search", "running"),
+        _step(2, "enriching", "fa-wand-magic-sparkles", "Refining the search", "done"),
+        {"status": "searching", "message": "Searching your recordings"},
+        _step(3, "searching", "fa-magnifying-glass", "Searching your recordings", "running"),
+        _step(3, "searching", "fa-magnifying-glass", "Searching your recordings", "done"),
+        {"status": "requerying", "message": "Widening the search"},
+        _step(4, "requerying", "fa-arrows-left-right", "Widening the search", "running"),
+        _step(4, "requerying", "fa-arrows-left-right", "Widening the search", "done"),
+        {"status": "contextualizing", "message": "Reading the best matches"},
+        _step(5, "contextualizing", "fa-layer-group", "Reading the best matches", "running"),
+        _step(5, "contextualizing", "fa-layer-group", "Reading the best matches", "done"),
+        {"status": "responding", "message": "Writing the answer"},
+        _step(6, "responding", "fa-pen", "Writing the answer", "running"),
+    ]
+
+
+def test_ask_page_contract_pins_direct_stage_sequence_notice_and_termination(client):
+    user_id = _make_user()
+
+    def llm(messages, **kwargs):
+        if kwargs.get("operation_type") == "query_routing":
+            return _llm_msg("DIRECT")
+        return _fixed_chunks("Here is ", "the [link](https://example.test) answer.")
+
+    resp, body = _ask_contract(
+        client, user_id,
+        {"message": "format this", "message_history": _long_history()}, llm)
+    expected = [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"status": "processing", "message": "Reading the question"},
+        _step(1, "processing", "fa-comment-dots", "Reading the question", "running"),
+        _step(1, "processing", "fa-comment-dots", "Reading the question", "done"),
+        {"status": "responding", "message": "Writing the answer"},
+        _step(2, "responding", "fa-pen", "Writing the answer", "running"),
+        _step(2, "responding", "fa-pen", "Writing the answer", "done"),
+        {"delta": "Here is "},
+        {"delta": "the [link](https://example.test) answer."},
+        {"end_of_stream": True},
+    ]
+    assert resp.status_code == 200
+    assert body == _wire(expected)
+    assert "[DONE]" not in body and '"source"' not in body
+
+
+def test_ask_page_contract_pins_budget_error_payload(client):
+    from src.api.inquire import TokenBudgetExceeded
+    user_id = _make_user()
+
+    def llm(messages, **kwargs):
+        op = kwargs.get("operation_type")
+        if op == "query_routing":
+            return _llm_msg("RAG")
+        if op == "query_enrichment":
+            return _llm_msg('["term"]')
+        raise TokenBudgetExceeded("monthly token budget exceeded")
+
+    resp, body = _ask_contract(client, user_id, {"message": "q"}, llm)
+    expected = _rag_stage_events() + [
+        _step(6, "responding", "fa-pen", "Writing the answer", "done"),
+        {"error": "monthly token budget exceeded", "budget_exceeded": True},
+    ]
+    assert resp.status_code == 200
+    assert body == _wire(expected)
+    assert "[DONE]" not in body
+
+
+def test_ask_page_contract_pins_redacted_provider_error_payload(client):
+    user_id = _make_user()
+
+    def llm(messages, **kwargs):
+        op = kwargs.get("operation_type")
+        if op == "query_routing":
+            return _llm_msg("RAG")
+        if op == "query_enrichment":
+            return _llm_msg('["term"]')
+        raise RuntimeError('provider rejected "format this"')
+
+    resp, body = _ask_contract(client, user_id, {"message": "format this"}, llm)
+    expected = _rag_stage_events() + [
+        _step(6, "responding", "fa-pen", "Writing the answer", "done"),
+        {"error": 'provider rejected "[content removed]"'},
+    ]
+    assert resp.status_code == 200
+    assert body == _wire(expected)
+    assert "format this" not in body and "[DONE]" not in body
+
+
+# --------------------------------------------------------------------------- #
 # RAG generator internals: dedup, sort, speaker post-filter (mutation-targeted)
 #
 # These drive the streaming chat generator and inspect either the system prompt
