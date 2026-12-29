@@ -353,6 +353,10 @@ def _legacy_detail(viewer_id, recording_id):
         visible_tags = recording.get_display_tags(current_user)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
+        # The versions an edit in the browser is made on (test_text_edit_conflicts.py)
+        from src.services.edit_conflicts import version_of
+        rec_dict['text_versions'] = {field: version_of(rec_dict[field]) for field in (
+            'transcription', 'transcription_translation', 'summary', 'notes')}
         return json.loads(json.dumps(rec_dict))
 
 
