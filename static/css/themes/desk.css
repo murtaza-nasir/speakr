@@ -975,7 +975,7 @@ html[data-ui-theme="desk"] {
     --ph-tab-pill: transparent;
 }
 /* Dense bars; every control keeps its 44px touch target */
-html[data-ui-theme="desk"] .ph-bar { min-height: 48px; padding-block: 2px; }
+html[data-ui-theme="desk"] .ph-bar { min-height: 48px; padding-block: calc(2px + var(--ph-safe-t)) 2px; }
 html[data-ui-theme="desk"] .ph-bar__title { font-weight: 700; }
 html[data-ui-theme="desk"] .ph-details__line,
 html[data-ui-theme="desk"] .ph-details__people { font-size: 12px; }

@@ -1490,6 +1490,23 @@ html.dark .modal-overlay {
         max-height: none;
         border-radius: 0;
         border-width: 0;
+        padding-top: env(safe-area-inset-top, 0px);
+    }
+    /* Dialogs at the bottom edge end above the home indicator */
+    .modal-panel--phone-full,
+    .modal-panel--bottom-sheet,
+    html[data-ui-theme="cards"] .modal-panel,
+    html[data-ui-theme="focus"] .modal-overlay .modal-panel {
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    /* The bar of buttons covers that space with its own background, which is
+       also drawn under a transparent border */
+    .modal-panel--phone-full > .modal-footer:last-child,
+    .modal-panel--bottom-sheet > .modal-footer:last-child,
+    html[data-ui-theme="cards"] .modal-panel > .modal-footer:last-child,
+    html[data-ui-theme="focus"] .modal-overlay .modal-panel > .modal-footer:last-child {
+        margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+        border-bottom: env(safe-area-inset-bottom, 0px) solid transparent;
     }
     .modal-panel--phone-full .modal-header,
     .modal-panel--phone-full .modal-body,
