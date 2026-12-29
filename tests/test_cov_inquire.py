@@ -532,14 +532,14 @@ def test_chat_direct_path(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                return_value=_llm_msg("DIRECT")), \
-         patch('src.api.inquire.process_streaming_with_thinking',
+         patch('src.services.ambrose_answer.legacy.process_streaming_with_thinking',
                return_value=iter([
                    {'delta': 'Here is a formatted answer.'},
                    {'end_of_stream': True},
                ])) as pst, \
-         patch('src.api.inquire.semantic_search_chunks_many') as search:
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
         assert resp.status_code == 200
         events = _sse_events(resp)
@@ -569,10 +569,10 @@ def test_chat_rag_path_with_results(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.8)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["Alice ", "proposed ", "a timeline."])))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
         assert resp.status_code == 200
@@ -594,9 +594,9 @@ def test_chat_rag_no_results(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', return_value=[]), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["No relevant info found."])))):
         resp = client.post('/api/inquire/chat', json={'message': 'anything?'})
         assert resp.status_code == 200
@@ -619,10 +619,10 @@ def test_chat_router_failure_falls_back_to_rag(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["answer"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -650,9 +650,9 @@ def test_chat_enrichment_failure_uses_original_query(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_side_effect), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_side_effect), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(["ok"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -681,10 +681,10 @@ def test_chat_thinking_tags_split_out(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(streamed)))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -713,12 +713,12 @@ def test_chat_full_transcript_request(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=first_stream))), \
-         patch('src.api.inquire.process_streaming_with_thinking',
+         patch('src.services.ambrose_answer.legacy.process_streaming_with_thinking',
                return_value=iter([
                    {'delta': 'full-transcript answer'},
                ])) as pst:
@@ -748,10 +748,10 @@ def test_chat_full_transcript_request_wrong_owner(client):
     with _login(client, other), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(my_chunk, 0.7)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=first_stream))):
         resp = client.post('/api/inquire/chat', json={'message': 'show it'})
         assert resp.status_code == 200
@@ -773,9 +773,9 @@ def test_chat_generation_error_emits_error_event(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', return_value=[]), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=RuntimeError("kaboom")))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -785,7 +785,7 @@ def test_chat_generation_error_emits_error_event(client):
 
 def test_chat_token_budget_exceeded(client):
     """TokenBudgetExceeded inside the generator is reported with budget_exceeded."""
-    from src.api.inquire import TokenBudgetExceeded
+    from src.services.ambrose_answer.legacy import TokenBudgetExceeded
     user_id = _make_user()
 
     def llm_side_effect(messages, **kwargs):
@@ -796,9 +796,9 @@ def test_chat_token_budget_exceeded(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', return_value=[]), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=TokenBudgetExceeded("over budget")))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -839,10 +839,10 @@ def _ask_contract(client, user_id, payload, llm):
     with _login(client, user_id), \
          patch.dict(os.environ, {"ENABLE_INQUIRE_AGENT": "false"}), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
-         patch('src.api.inquire.call_chat_completion', side_effect=llm):
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', return_value=[]), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=llm):
         resp = client.post('/api/inquire/chat', json=payload)
         body = resp.get_data(as_text=True)
         try:
@@ -905,7 +905,7 @@ def test_ask_page_contract_pins_direct_stage_sequence_notice_and_termination(cli
 
 
 def test_ask_page_contract_pins_budget_error_payload(client):
-    from src.api.inquire import TokenBudgetExceeded
+    from src.services.ambrose_answer.legacy import TokenBudgetExceeded
     user_id = _make_user()
 
     def llm(messages, **kwargs):
@@ -980,9 +980,9 @@ def test_chat_rag_dedups_repeated_chunks(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'tell me about the topic'})
         assert resp.status_code == 200
@@ -1012,9 +1012,9 @@ def test_chat_rag_sorts_by_similarity_desc(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat',
                            json={'message': 'budget', 'context_chunks': 1})
@@ -1065,9 +1065,9 @@ def test_chat_rag_speaker_postfilter(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
         assert resp.status_code == 200
@@ -1100,9 +1100,9 @@ def test_chat_rag_uses_enriched_terms(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('["alphaterm"]')), MagicMock(return_value=_stream_chunks(["answer"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'orig query'})
         assert resp.status_code == 200
@@ -1112,7 +1112,7 @@ def test_chat_rag_uses_enriched_terms(client):
 
 
 def test_deduped_search_queries_drops_blanks_and_case_duplicates():
-    from src.api.inquire import _deduped_search_queries
+    from src.services.ambrose_answer.legacy import _deduped_search_queries
 
     # A blank term and a term repeating the question are dropped.
     assert _deduped_search_queries('Budget', ['  ', 'budget ', 'Budget Deadline']) == [
@@ -1137,9 +1137,9 @@ def test_chat_searches_each_distinct_term_once(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(
                    MagicMock(side_effect=_rag_router_then('["deadline", "budget", "DEADLINE"]')),
                    MagicMock(return_value=_stream_chunks(["answer"])))):
@@ -1176,10 +1176,10 @@ def test_chat_direct_path_passes_stream_true(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.call_chat_completion', router), \
-         patch('src.api.inquire.process_streaming_with_thinking',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion', router), \
+         patch('src.services.ambrose_answer.legacy.process_streaming_with_thinking',
                return_value=iter([{'end_of_stream': True}])), \
-         patch('src.api.inquire.semantic_search_chunks_many') as search:
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many') as search:
         resp = client.post('/api/inquire/chat', json={'message': 'format this'})
         assert resp.status_code == 200
         _sse_events(resp)
@@ -1207,11 +1207,11 @@ def test_chat_empty_router_falls_back_to_rag(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
-         patch('src.api.inquire.process_streaming_with_thinking') as pst, \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.process_streaming_with_thinking') as pst, \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_se), MagicMock(return_value=_stream_chunks(["rag answer"])))):
         resp = client.post('/api/inquire/chat', json={'message': 'who said what?'})
         assert resp.status_code == 200
@@ -1299,9 +1299,9 @@ def test_chat_rag_present_speaker_not_auto_filtered(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search_se), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')), MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json={'message': 'what did Alice say?'})
         assert resp.status_code == 200
@@ -1352,10 +1352,10 @@ def test_chat_thinking_tags_split_across_chunks(client):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.7)]]), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(return_value=_stream_chunks(streamed)))):
         resp = client.post('/api/inquire/chat', json={'message': 'q'})
         assert resp.status_code == 200
@@ -1418,9 +1418,9 @@ def _rag_chat(client, user_id, search, prompts):
     with _login(client, user_id), \
          patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
          patch('src.services.llm_config.is_configured', return_value=True), \
-         patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-         patch('src.api.inquire.semantic_search_chunks_many', side_effect=search), \
-         patch('src.api.inquire.call_chat_completion',
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
                side_effect=_by_operation(MagicMock(side_effect=llm_side_effect), MagicMock(side_effect=answer))):
         resp = client.post('/api/inquire/chat', json={'message': 'what was planned?'})
         assert resp.status_code == 200

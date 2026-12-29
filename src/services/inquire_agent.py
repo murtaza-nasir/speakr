@@ -255,7 +255,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             if legacy_fallback is not None:
                 yield from legacy_fallback()
                 return
-            yield {'error': str(e)}
+            yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
             return
 
         # Filter description for the prompt

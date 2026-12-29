@@ -10,12 +10,13 @@ class SurfaceContract:
     engine: str
     history_notice_before_answer: bool
     terminator: Optional[str]
-    connection_error_code: str
+    connection_error_code: Optional[str]
     failure_error_code: Optional[str]
     panel_history: bool
     library_agent: bool = False
     transcript_max_tokens: bool = False
     failure_echo_sources: bool = False
+    library_stage_events: bool = False
 
 
 INCOGNITO = SurfaceContract(
@@ -51,10 +52,23 @@ RECORDING_PANEL = SurfaceContract(
     failure_echo_sources=True,
 )
 
+ASK = SurfaceContract(
+    surface='ask',
+    engine='library',
+    history_notice_before_answer=True,
+    terminator=None,
+    connection_error_code=None,
+    failure_error_code=None,
+    panel_history=False,
+    failure_echo_sources=True,
+    library_stage_events=True,
+)
+
 SURFACES = {
     INCOGNITO.surface: INCOGNITO,
     LIVE_TEXT.surface: LIVE_TEXT,
     RECORDING_PANEL.surface: RECORDING_PANEL,
+    ASK.surface: ASK,
 }
 
 

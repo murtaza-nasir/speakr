@@ -126,9 +126,9 @@ def _ask(world, body, answer, router=None):
     with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
             patch.dict(os.environ, {"ENABLE_INQUIRE_AGENT": "false"}), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-            patch("src.api.inquire.semantic_search_chunks_many", return_value=[]), \
-            patch("src.api.inquire.call_chat_completion", side_effect=_by_operation(router, answer)):
+            patch("src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE", True), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=_by_operation(router, answer)):
         resp = _web(world).post("/api/inquire/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text, router
@@ -142,7 +142,7 @@ def _v1_inquire(world, body):
         return iter([{'delta': 'ok'}, {'end_of_stream': True}])
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
-            patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
+            patch("src.services.ambrose_answer.legacy.inquire_stream", side_effect=fake_stream):
         resp = app.test_client().post("/api/v1/inquire", json=body, headers=_bearer(world))
     return resp, seen
 
@@ -257,7 +257,7 @@ def test_the_refusal_is_in_the_interface_language(world):
     answer = _Answer()
     with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.inquire.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/api/inquire/chat", json={"message": "x" * (MAX_QUESTION_CHARS + 1)})
     assert resp.status_code == 400
     body = resp.get_json()

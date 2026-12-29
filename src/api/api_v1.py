@@ -3291,7 +3291,7 @@ def inquire_v1():
     """
     import re as _re
     from flask import Response, stream_with_context
-    from src.api.inquire import inquire_stream
+    from src.services.ambrose_answer.legacy import inquire_stream
     from src.services.inquire_agent import agent_enabled
     from src.services.recording_scope import scope_condition
     if not settings_spec.ENABLE_INQUIRE_MODE.read():
