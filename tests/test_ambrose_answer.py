@@ -854,3 +854,30 @@ def test_prestream_failures_follow_the_surface_contract_and_redact_echoes():
         RuntimeError('provider rejected "What is the budget?"'), "ask",
         question="What is the budget?") == (
         {"error": 'provider rejected "[content removed]"'}, 500)
+
+
+def test_recording_panel_prestream_failure_redacts_prompt_hotwords_and_filename_stem():
+    from src.services.ambrose_answer.errors import failure_response
+    target = SimpleNamespace(
+        transcription="The budget is 12.",
+        resolved_initial_prompt="initial-prompt-secret",
+        resolved_hotwords="okapi, other-hotword",
+        original_filename="notes-secret.wav",
+    )
+    question = "What is the budget?"
+    error = RuntimeError(
+        'provider rejected "initial-prompt-secret" and "The budget is 12." '
+        'and okapi and notes-secret and "What is the budget?"')
+    payload, status = failure_response(
+        error, "recording_panel", target=target, question=question)
+    assert payload == {"error": (
+        'provider rejected "[content removed]" and "[content removed]" '
+        'and [content removed] and [content removed] and "[content removed]"')}
+    assert status == 500
+    assert failure_response(
+        RuntimeError('provider rejected "What is the budget?"'), "ask",
+        question=question) == (
+        {"error": 'provider rejected "[content removed]"'}, 500)
+    assert failure_response(
+        RuntimeError('provider rejected "What is the budget?"'), "incognito") == (
+        {"error": "An error occurred during chat", "code": "chat_error"}, 500)

@@ -3,7 +3,7 @@
 from enum import Enum
 
 from src.services.budget import TokenBudgetExceeded
-from src.utils.error_text import user_error_text
+from src.utils.error_text import recording_sources, user_error_text
 from src.utils.localization import api_error
 
 from .contract import contract_for
@@ -41,11 +41,8 @@ def error_event(kind, error, contract, language, echo_sources=()):
 
 def echo_sources(target, question):
     """The request content a provider could repeat in an error."""
-    return tuple(value for value in (
-        getattr(target, 'transcription', None), getattr(target, 'summary', None),
-        getattr(target, 'notes', None), getattr(target, 'title', None),
-        getattr(target, 'participants', None), getattr(target, 'original_filename', None),
-        question) if isinstance(value, str))
+    extra = (question,) if isinstance(question, str) else ()
+    return tuple(recording_sources(target, extra))
 
 
 def failure_response(error, surface, *, target=None, question=None):
