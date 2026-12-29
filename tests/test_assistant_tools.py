@@ -119,7 +119,8 @@ def world():
 
 def _post(uid, url, body, fake):
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=fake):
+            patch("src.api.recordings.call_chat_completion", side_effect=fake), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         c = app.test_client()
         with c.session_transaction() as sess:
             sess["_user_id"] = str(uid)

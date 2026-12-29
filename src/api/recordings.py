@@ -2736,81 +2736,35 @@ def chat_incognito():
         if message_error:
             return jsonify(message_error), 400
         raw_history = message_history
-        message_history, bad_history = checked_history(message_history)
+        _, bad_history = checked_history(message_history)
         if bad_history:
             return jsonify(bad_history), 400
-        from src.utils.localization import request_language as _request_language
-        history_notice = history_trimmed_event(raw_history, message_history, _request_language())
 
         # Check if a chat model is available
         if not _chat_model_configured():
             return jsonify(api_error('chat_client_not_configured')), 503
 
-        # Same prompt as API v1 chat (src/services/recording_chat.py). An
-        # incognito recording has no database row: the transcript, participants
-        # and notes come from this request (#527).
-        from src.services.assistant_events import recording_events, serialize_event
-        from src.services.recording_chat import IncognitoTranscript, build_chat_messages
+        # An incognito recording has no database row: the transcript,
+        # participants and notes come from this request.
+        from src.services.ambrose_answer import AnswerRequest, answer_events
+        from src.services.ambrose_answer.errors import ErrorKind, classify_error
+        from src.services.assistant_events import serialize_event
+        from src.services.recording_chat import IncognitoTranscript
         transcript = IncognitoTranscript(transcription, participants, notes)
-        messages, segments = build_chat_messages(transcript, current_user, user_message, message_history,
-                                                 with_sources=True)
+        events = answer_events(AnswerRequest(
+            surface='incognito', target=transcript, question=user_message,
+            history=raw_history, filters=None, mode=None, user=current_user))
 
-        user_id = current_user.id
-        app = current_app._get_current_object()
-
-        incognito_log.info(f"[Incognito Chat] User {user_id} sending message "
-                           f"({len(user_message)} characters, transcript {len(transcription)} characters, "
-                           f"{len(message_history)} earlier messages)")
-
-        # Resolved here, in the request context, before the response streams.
-        chat_temperature = get_temperature('chat')
-
-        def generate():
-            """Stream the chat response."""
-            # The budget check and the usage row need the database while the
-            # answer streams, as in the recording panel's /chat.
-            ctx = app.app_context()
-            ctx.push()
-            try:
-                # Counted against the user's monthly token budget: the usage
-                # row holds numbers and the model name only. The same events
-                # as the recording panel's /chat; [DONE] stays last for a tab
-                # loaded before this change.
-                response = call_chat_completion(messages, temperature=chat_temperature, stream=True,
-                                                user_id=user_id, operation_type='chat')
-                stream = process_streaming_with_thinking(
-                    response, user_id=user_id, operation_type='chat',
-                    model_name=get_chat_config()['model_name'], app=app)
-                if history_notice:
-                    yield serialize_event(history_notice)
-                for event in recording_events(stream, segments):
+        def response_body():
+            with closing(events):
+                for event in events:
                     yield serialize_event(event)
 
-                yield serialize_event('[DONE]')
-
-            except TokenBudgetExceeded as e:
-                incognito_log.warning(f"[Incognito Chat] Token budget exceeded for user {user_id}")
-                yield serialize_event({'error': str(e), 'budget_exceeded': True})
-            except Exception as e:
-                incognito_log.error(f"[Incognito Chat] Error during streaming: {describe_error(e)}")
-                # Provide more helpful error message for connection issues
-                error_msg = str(e).lower()
-                if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield serialize_event(api_error('llm_connection_failed'))
-                else:
-                    # The provider's text can quote the transcript or the
-                    # message: the answer is a fixed message.
-                    yield serialize_event(api_error('chat_error'))
-            finally:
-                ctx.pop()
-
-        return Response(generate(), mimetype='text/event-stream')
+        return Response(response_body(), mimetype='text/event-stream')
 
     except Exception as e:
         incognito_log.error(f"[Incognito Chat] Error: {describe_error(e)}")
-        # Provide more helpful error message for connection issues
-        error_msg = str(e).lower()
-        if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
+        if classify_error(e) is ErrorKind.CONNECTION:
             return jsonify(api_error('llm_connection_failed')), 503
         return jsonify(api_error('chat_error')), 500
 

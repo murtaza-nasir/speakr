@@ -167,7 +167,7 @@ def _incognito(world, body, answer):
     body = dict({"transcription": "Dana: the budget is frozen."}, **body)
     with patch("src.api.recordings.ENABLE_INCOGNITO_MODE", True), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/api/recordings/incognito/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text

@@ -1,0 +1,177 @@
+"""The shared Ambrose answer stream, exercised below the HTTP routes."""
+
+import json
+import uuid
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+from flask import has_app_context
+
+from src.app import app, db
+from src.models import User
+from src.services.ambrose_answer import AnswerRequest, answer_events
+from src.services.recording_chat import IncognitoTranscript
+
+SEGMENTS = [
+    {"speaker": "Dana", "sentence": "Welcome back.", "start_time": 0.0, "end_time": 3.0},
+    {"speaker": "Omar", "sentence": "So the budget freeze applies to travel only.",
+     "start_time": 754.2, "end_time": 761.0},
+]
+
+
+@pytest.fixture
+def user_id():
+    with app.app_context():
+        suffix = uuid.uuid4().hex[:8]
+        user = User(username=f"amb_{suffix}", email=f"amb_{suffix}@local.test", password="x")
+        db.session.add(user)
+        db.session.commit()
+        uid = user.id
+    yield uid
+    with app.app_context():
+        db.session.delete(db.session.get(User, uid))
+        db.session.commit()
+
+
+def _chunk(text, finish_reason=None):
+    return SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=text),
+                                                    finish_reason=finish_reason)], usage=None)
+
+
+def _reply(parts, closed=None):
+    def chunks():
+        try:
+            for part in parts:
+                yield _chunk(part)
+        finally:
+            if closed is not None:
+                closed.append(True)
+    return chunks()
+
+
+def _stream(user_id, *, transcription="The budget is 12.", history=None, parts=("pong",),
+            error=None, closed=None, at_call=None):
+    def fake(*args, **kwargs):
+        if at_call is not None:
+            at_call(args, kwargs)
+        if error is not None:
+            raise error
+        return _reply(parts, closed=closed)
+
+    with app.test_request_context("/api/recordings/incognito/chat", method="POST"):
+        user = db.session.get(User, user_id)
+        target = IncognitoTranscript(transcription, "", "")
+        request = AnswerRequest(surface="incognito", target=target, question="What is the budget?",
+                                history=history, filters=None, mode=None, user=user)
+        stream = answer_events(request)
+    return stream, fake
+
+
+def test_a_normal_finish_streams_citations_and_closes_the_context_and_stream(user_id):
+    seen, closed, calls = [], [], []
+
+    def at_call(args, kwargs):
+        seen.append(has_app_context())
+        calls.append((args[0], kwargs))
+
+    marker = '[S1 "budget freeze applies to travel"]'
+    stream, fake = _stream(user_id, transcription=json.dumps(SEGMENTS),
+                           parts=("Travel only ", marker + "."), closed=closed, at_call=at_call)
+    assert not has_app_context()
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [
+        {"delta": "Travel only "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 1, "start_time": 754.2,
+                    "end_time": 761.0, "speaker": "Omar",
+                    "quote": "budget freeze applies to travel", "verified": True}},
+        {"delta": marker + "."},
+        {"end_of_stream": True},
+        "[DONE]",
+    ]
+    assert seen == [True]
+    assert closed == [True]
+    assert not has_app_context()
+    messages, kwargs = calls[0]
+    assert kwargs["temperature"] == 0.7 and kwargs["stream"] is True and kwargs["operation_type"] == "chat"
+    assert messages[-1] == {"role": "user", "content": "What is the budget?"}
+
+
+def test_the_history_notice_comes_first_and_the_trimmed_history_reaches_the_prompt(user_id):
+    history = [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(60)]
+    calls = []
+
+    def at_call(args, kwargs):
+        calls.append(args[0])
+
+    stream, fake = _stream(user_id, history=history, parts=("Answer",), at_call=at_call)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+        "[DONE]",
+    ]
+    assert [m["content"] for m in calls[0][1:-1]] == [f"turn {i}" for i in range(20, 60)]
+
+
+def test_a_budget_failure_yields_the_budget_event_without_done_and_cleans_up(user_id):
+    from src.services.llm import TokenBudgetExceeded
+    stream, fake = _stream(user_id, error=TokenBudgetExceeded("monthly token budget exceeded"))
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert not has_app_context()
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "The budget is 12."'),
+     {"error": "An error occurred during chat", "code": "chat_error"}),
+])
+def test_provider_failures_map_to_fixed_events_without_done_and_clean_up(user_id, error, expected):
+    stream, fake = _stream(user_id, error=error)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        events = list(stream)
+    assert events == [expected]
+    assert "The budget is 12." not in json.dumps(events)
+    assert not has_app_context()
+
+
+def test_an_error_during_the_stream_closes_the_stream_and_the_context(user_id):
+    def failing_chunks():
+        try:
+            yield _chunk("Partial")
+            raise RuntimeError("Connection refused")
+        finally:
+            closed.append(True)
+
+    closed = []
+    stream, _ = _stream(user_id)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion",
+               side_effect=lambda *a, **k: failing_chunks()):
+        events = list(stream)
+    assert events == [
+        {"delta": "Partial"},
+        {"error": "Couldn't reach the language model. Check that its service is running.",
+         "code": "llm_connection_failed"},
+    ]
+    assert closed == [True]
+    assert not has_app_context()
+
+
+def test_closing_the_consumer_early_closes_the_stream_and_pops_the_context(user_id):
+    closed = []
+    stream, fake = _stream(user_id, parts=("One ", "Two ", "Three."), closed=closed)
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        assert next(stream) == {"delta": "One "}
+        assert has_app_context()
+        stream.close()
+    assert closed == [True]
+    assert not has_app_context()
