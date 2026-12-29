@@ -11,8 +11,11 @@ class SurfaceContract:
     history_notice_before_answer: bool
     terminator: Optional[str]
     connection_error_code: str
-    failure_error_code: str
+    failure_error_code: Optional[str]
     panel_history: bool
+    library_agent: bool = False
+    transcript_max_tokens: bool = False
+    failure_echo_sources: bool = False
 
 
 INCOGNITO = SurfaceContract(
@@ -35,9 +38,23 @@ LIVE_TEXT = SurfaceContract(
     panel_history=True,
 )
 
+RECORDING_PANEL = SurfaceContract(
+    surface='recording_panel',
+    engine='recording_agent',
+    history_notice_before_answer=True,
+    terminator=None,
+    connection_error_code='llm_connection_failed',
+    failure_error_code=None,
+    panel_history=True,
+    library_agent=True,
+    transcript_max_tokens=True,
+    failure_echo_sources=True,
+)
+
 SURFACES = {
     INCOGNITO.surface: INCOGNITO,
     LIVE_TEXT.surface: LIVE_TEXT,
+    RECORDING_PANEL.surface: RECORDING_PANEL,
 }
 
 

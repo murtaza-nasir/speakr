@@ -156,8 +156,8 @@ def _v1_chat(world, body, answer):
 def _panel(world, body, answer):
     body = dict({"recording_id": world["rec"]}, **body)
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings._assistant_library_tools", return_value=False), \
-            patch("src.api.recordings.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text

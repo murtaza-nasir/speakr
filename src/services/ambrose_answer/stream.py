@@ -1,18 +1,31 @@
 """Capture the request-time answer inputs and stream the answer events."""
 
+import os
+
 from flask import current_app
 
-from src.services.assistant_events import panel_history, recording_events
+from src.config import settings_spec
+from src.models import SystemSetting
+from src.services.assistant_events import (agent_user_context, panel_history, recording_events,
+                                           tools_for_surface)
+from src.services.inquire_agent import run_inquire_agent
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking
 from src.services.llm_settings import get_temperature
-from src.services.recording_chat import build_chat_messages
+from src.services.recording_chat import build_chat_messages, transcript_cut
 from src.utils.assistant_limits import bounded_history, history_trimmed_event
-from src.utils.error_text import describe_error
+from src.utils.error_text import describe_error, log_failure, user_error_text
 from src.utils.incognito_logging import incognito_log
 from src.utils.localization import request_language
 
 from .contract import contract_for
 from .errors import ErrorKind, classify_error, error_event
+
+ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
+
+
+def _assistant_library_tools():
+    from src.services.inquire_agent import agent_enabled
+    return bool(ENABLE_INQUIRE_MODE and agent_enabled())
 
 
 def _close(stream, contract, app):
@@ -24,8 +37,18 @@ def _close(stream, contract, app):
     except Exception as error:
         if contract.surface == 'incognito':
             incognito_log.error(f"[Incognito Chat] Error closing stream: {describe_error(error)}")
-        else:
+        elif contract.surface == 'live_text':
             app.logger.error(f"Live text chat failed to close its stream: {describe_error(error)}")
+        else:
+            app.logger.error(f"Recording chat failed to close its stream: {describe_error(error)}")
+
+
+def _echo_sources(target, question):
+    return tuple(value for value in (
+        getattr(target, 'transcription', None), getattr(target, 'summary', None),
+        getattr(target, 'notes', None), getattr(target, 'title', None),
+        getattr(target, 'participants', None), getattr(target, 'original_filename', None),
+        question) if isinstance(value, str))
 
 
 def answer_events(request):
@@ -51,34 +74,78 @@ def answer_events(request):
         notice = history_trimmed_event(raw_history, history, language)
     prompt_history = panel_history(history) if contract.panel_history else history
 
+    target = request.target
+    question = request.question
     messages, segments = build_chat_messages(
-        request.target, user, request.question, prompt_history, with_sources=True)
+        target, user, question, prompt_history, with_sources=True)
+    echo_sources = _echo_sources(target, question) if contract.failure_echo_sources else ()
+    recording_id = getattr(target, 'id', None)
+
+    recording_scope = None
+    user_ctx = None
+    if contract.library_agent and _assistant_library_tools():
+        limit = SystemSetting.get_setting('transcript_length_limit', 30000)
+        recording_scope = {
+            'messages': messages,
+            'recording_id': recording_id,
+            'markers': bool(segments),
+            'cut': transcript_cut(target, segments, limit),
+        }
+        user_ctx = agent_user_context(user, language)
 
     if contract.surface == 'incognito':
         incognito_log.info(
             f"[Incognito Chat] User {user_id} sending message "
-            f"({len(request.question)} characters, transcript "
-            f"{len(request.target.transcription)} characters, "
+            f"({len(question)} characters, transcript "
+            f"{len(target.transcription)} characters, "
             f"{len(history)} earlier messages)")
+
+    call_options = {
+        'stream': True,
+        'user_id': user_id,
+        'operation_type': 'chat',
+    }
+    if contract.transcript_max_tokens:
+        call_options['max_tokens'] = int(os.environ.get('CHAT_MAX_TOKENS', '2000'))
+
+    def transcript_events():
+        if contract.surface == 'recording_panel':
+            raw = call_chat_completion(
+                messages=messages, temperature=chat_temperature, **call_options)
+        else:
+            raw = call_chat_completion(messages, temperature=chat_temperature, **call_options)
+        try:
+            yield from process_streaming_with_thinking(
+                raw, user_id=user_id, operation_type='chat',
+                model_name=model_name, app=app)
+        finally:
+            _close(raw, contract, app)
 
     def generate():
         ctx = app.app_context()
         ctx.push()
-        raw_stream = None
         engine_stream = None
         shaped_stream = None
         try:
-            raw_stream = call_chat_completion(
-                messages, temperature=chat_temperature, stream=True,
-                user_id=user_id, operation_type='chat')
-            engine_stream = process_streaming_with_thinking(
-                raw_stream, user_id=user_id, operation_type='chat',
-                model_name=model_name, app=app)
+            if recording_scope is None:
+                engine_stream = transcript_events()
+            else:
+                engine_stream = run_inquire_agent(
+                    app, user_id, user_ctx, question, [], None, {},
+                    legacy_fallback=transcript_events, llm_call=call_chat_completion,
+                    tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
+                    operation_type='chat')
             shaped_stream = recording_events(engine_stream, segments)
 
             if notice:
                 yield notice
             for event in shaped_stream:
+                if (contract.failure_echo_sources and isinstance(event, dict)
+                        and 'error' in event and 'code' not in event
+                        and not event.get('budget_exceeded')):
+                    error = RuntimeError(str(event['error']))
+                    kind = classify_error(error)
+                    event = error_event(kind, error, contract, language, echo_sources=echo_sources)
                 yield event
             if contract.terminator is not None:
                 yield contract.terminator
@@ -91,13 +158,18 @@ def answer_events(request):
                 else:
                     incognito_log.error(
                         f"[Incognito Chat] Error during streaming: {describe_error(error)}")
-            elif kind is not ErrorKind.BUDGET:
-                app.logger.error(f"Live text chat failed: {describe_error(error)}")
-            yield error_event(kind, error, contract, language)
+            elif contract.surface == 'live_text':
+                if kind is not ErrorKind.BUDGET:
+                    app.logger.error(f"Live text chat failed: {describe_error(error)}")
+            elif kind is ErrorKind.BUDGET:
+                app.logger.warning(f"Token budget exceeded for user {user_id}: {error}")
+            else:
+                log_failure(app.logger, 'error',
+                            f"Error during chat stream generation for recording {recording_id}", error)
+            yield error_event(kind, error, contract, language, echo_sources=echo_sources)
         finally:
             _close(shaped_stream, contract, app)
             _close(engine_stream, contract, app)
-            _close(raw_stream, contract, app)
             ctx.pop()
 
     return generate()

@@ -30,9 +30,9 @@ def test_the_chat_ends_without_an_error_when_the_reader_leaves(world, library_to
                 closed.append(True)
         return chunks()
 
-    with patch("src.api.recordings._assistant_library_tools", return_value=library_tools), \
+    with patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=library_tools), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=model):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=model):
         answer = _web(world).post("/chat", json={"recording_id": world["rec"], "message": "What was decided?"})
         assert answer.status_code == 200
         stream = iter(answer.response)

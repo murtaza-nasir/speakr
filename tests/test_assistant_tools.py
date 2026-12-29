@@ -74,7 +74,7 @@ def agent_on(monkeypatch):
     monkeypatch.setenv("INQUIRE_AGENT_TOOL_MODE", "auto")
     monkeypatch.delenv("INQUIRE_DEFAULT_ALLOW_NOTES", raising=False)
     monkeypatch.delenv("INQUIRE_DEFAULT_ALLOW_SUMMARIES", raising=False)
-    monkeypatch.setattr("src.api.recordings.ENABLE_INQUIRE_MODE", True)
+    monkeypatch.setattr("src.services.ambrose_answer.stream.ENABLE_INQUIRE_MODE", True)
     ia._NATIVE_TOOLS_SUPPORTED.clear()
     yield
     ia._NATIVE_TOOLS_SUPPORTED.clear()
@@ -119,7 +119,6 @@ def world():
 
 def _post(uid, url, body, fake):
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=fake), \
             patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         c = app.test_client()
         with c.session_transaction() as sess:
@@ -182,7 +181,7 @@ def test_the_open_recording_offers_the_library_tools_and_keeps_its_prompt(world,
 
 def test_with_the_agent_off_the_panel_has_no_tools(world, monkeypatch):
     monkeypatch.delenv("ENABLE_INQUIRE_AGENT", raising=False)
-    monkeypatch.setattr("src.api.recordings.ENABLE_INQUIRE_MODE", True)
+    monkeypatch.setattr("src.services.ambrose_answer.stream.ENABLE_INQUIRE_MODE", True)
     fake = FakeLLM(_text('Plain answer.'))
     _, events = _panel(world, fake)
     assert fake.calls[0]['tools'] is None and 'tools' not in {k for k, v in fake.calls[0].items() if v}
