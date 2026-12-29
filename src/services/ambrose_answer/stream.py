@@ -2,7 +2,7 @@
 
 from flask import current_app
 
-from src.services.assistant_events import recording_events
+from src.services.assistant_events import panel_history, recording_events
 from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking
 from src.services.llm_settings import get_temperature
 from src.services.recording_chat import build_chat_messages
@@ -15,14 +15,17 @@ from .contract import contract_for
 from .errors import ErrorKind, classify_error, error_event
 
 
-def _close(stream):
+def _close(stream, contract, app):
     close = getattr(stream, 'close', None)
     if close is None:
         return
     try:
         close()
     except Exception as error:
-        incognito_log.error(f"[Incognito Chat] Error closing stream: {describe_error(error)}")
+        if contract.surface == 'incognito':
+            incognito_log.error(f"[Incognito Chat] Error closing stream: {describe_error(error)}")
+        else:
+            app.logger.error(f"Live text chat failed to close its stream: {describe_error(error)}")
 
 
 def answer_events(request):
@@ -46,15 +49,17 @@ def answer_events(request):
     notice = None
     if contract.history_notice_before_answer:
         notice = history_trimmed_event(raw_history, history, language)
+    prompt_history = panel_history(history) if contract.panel_history else history
 
     messages, segments = build_chat_messages(
-        request.target, user, request.question, history, with_sources=True)
+        request.target, user, request.question, prompt_history, with_sources=True)
 
-    incognito_log.info(
-        f"[Incognito Chat] User {user_id} sending message "
-        f"({len(request.question)} characters, transcript "
-        f"{len(request.target.transcription)} characters, "
-        f"{len(history)} earlier messages)")
+    if contract.surface == 'incognito':
+        incognito_log.info(
+            f"[Incognito Chat] User {user_id} sending message "
+            f"({len(request.question)} characters, transcript "
+            f"{len(request.target.transcription)} characters, "
+            f"{len(history)} earlier messages)")
 
     def generate():
         ctx = app.app_context()
@@ -79,17 +84,20 @@ def answer_events(request):
                 yield contract.terminator
         except Exception as error:
             kind = classify_error(error)
-            if kind is ErrorKind.BUDGET:
-                incognito_log.warning(
-                    f"[Incognito Chat] Token budget exceeded for user {user_id}")
-            else:
-                incognito_log.error(
-                    f"[Incognito Chat] Error during streaming: {describe_error(error)}")
+            if contract.surface == 'incognito':
+                if kind is ErrorKind.BUDGET:
+                    incognito_log.warning(
+                        f"[Incognito Chat] Token budget exceeded for user {user_id}")
+                else:
+                    incognito_log.error(
+                        f"[Incognito Chat] Error during streaming: {describe_error(error)}")
+            elif kind is not ErrorKind.BUDGET:
+                app.logger.error(f"Live text chat failed: {describe_error(error)}")
             yield error_event(kind, error, contract, language)
         finally:
-            _close(shaped_stream)
-            _close(engine_stream)
-            _close(raw_stream)
+            _close(shaped_stream, contract, app)
+            _close(engine_stream, contract, app)
+            _close(raw_stream, contract, app)
             ctx.pop()
 
     return generate()

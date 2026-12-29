@@ -12,6 +12,7 @@ class SurfaceContract:
     terminator: Optional[str]
     connection_error_code: str
     failure_error_code: str
+    panel_history: bool
 
 
 INCOGNITO = SurfaceContract(
@@ -21,10 +22,22 @@ INCOGNITO = SurfaceContract(
     terminator='[DONE]',
     connection_error_code='llm_connection_failed',
     failure_error_code='chat_error',
+    panel_history=False,
+)
+
+LIVE_TEXT = SurfaceContract(
+    surface='live_text',
+    engine='transcript_only',
+    history_notice_before_answer=True,
+    terminator=None,
+    connection_error_code='llm_connection_failed',
+    failure_error_code='chat_error',
+    panel_history=True,
 )
 
 SURFACES = {
     INCOGNITO.surface: INCOGNITO,
+    LIVE_TEXT.surface: LIVE_TEXT,
 }
 
 
