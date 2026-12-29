@@ -163,6 +163,9 @@ class User(db.Model, UserMixin):
     # On unless the user turns them off; NULL (an account from before the
     # column) means on.
     keyboard_shortcuts = db.Column(db.Boolean, default=True)
+    # Keep the replaced texts of the user's own recordings while the administrator
+    # allows it (src/services/version_history.py). NULL means on.
+    keep_version_history = db.Column(db.Boolean, default=True)
     # The recording page. Speaker stats (the fold docked in the Summary tab
     # and the sheet on a phone) are shown unless the user turns them off; NULL
     # means shown. The files of a recording are docked at the bottom ('below')

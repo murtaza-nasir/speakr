@@ -44,6 +44,7 @@ from .processing_job import ProcessingJob
 from .meeting_bot import MeetingBot, MeetingBotRequest
 from .meeting_calendar import CalendarConnection, CalendarMeeting, CalendarSeries
 from .live_text import LiveText, LiveTextSegment
+from .text_version import TextVersion
 from .recording_session import RecordingSession, RECORDING_SESSION_KINDS, RECORDING_SESSION_STATUSES
 from .upload_join import UploadJoinPart
 from .client_upload import ClientUpload
@@ -109,6 +110,7 @@ __all__ = [
     'RecordingSession',
     'LiveText',
     'LiveTextSegment',
+    'TextVersion',
     'UploadJoinPart',
     'ClientUpload',
     'RECORDING_SESSION_KINDS',

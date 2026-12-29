@@ -1,0 +1,154 @@
+"""The version history of a recording's texts, for its owner in the browser
+(src/services/version_history.py)."""
+
+import json
+
+from flask import Blueprint, current_app, jsonify, request
+from flask_login import current_user, login_required
+
+from src.database import db
+from src.models import TextVersion
+from src.services import audit, version_history
+from src.services.edit_conflicts import newer_text_refusal
+from src.api.access_http import authorized_response
+from src.services.recording_access import EDIT, VIEW, is_owner
+from src.services.recording_changes import iso_z
+from src.services.text_compare import compare
+from src.utils.localization import api_error
+
+version_history_bp = Blueprint('version_history', __name__)
+
+VERSIONS = '/api/recordings/<int:recording_id>/versions'
+
+
+def _own(recording_id, effect):
+    """The recording, or the refusal. Only the owner sees that there is a
+    history: an earlier version can hold a text that was removed before the
+    recording was shared."""
+    recording, error = authorized_response(recording_id, current_user, VIEW)
+    if error:
+        return None, error
+    if not is_owner(recording, current_user) or not version_history.is_on(current_user):
+        return None, (jsonify(api_error('not_found')), 404)
+    return (recording, None) if effect == VIEW else authorized_response(recording_id, current_user, effect)
+
+
+def _version(recording, version_id):
+    version = TextVersion.query.filter_by(recording_id=recording.id, id=version_id).first()
+    return version, None if version else (jsonify(api_error('not_found')), 404)
+
+
+def _row(version):
+    who = version.user
+    return {'id': version.id, 'replaced_at': iso_z(version.replaced_at), 'reason': version.reason,
+            'token': version.token_name, 'by_me': version.user_id == current_user.id,
+            'by': (who.name or who.username) if who else None}
+
+
+@version_history_bp.get(VERSIONS)
+@login_required
+def list_versions(recording_id):
+    recording, error = _own(recording_id, VIEW)
+    if error:
+        return error
+    field = request.args.get('field', 'transcript')
+    if field not in version_history.COLUMNS:
+        return jsonify(api_error('not_found')), 404
+    return jsonify({'field': field, 'versions': [_row(v) for v in version_history.versions_of(recording, field)]})
+
+
+@version_history_bp.get(VERSIONS + '/<int:version_id>')
+@login_required
+@audit.access('recording.content.read', details={'part': 'version'})
+def show_version(recording_id, version_id):
+    """What a restore would change, or with ?compare=edit what replaced the version."""
+    recording, error = _own(recording_id, VIEW)
+    if error:
+        return error
+    version, error = _version(recording, version_id)
+    if error:
+        return error
+    text, after = version_history.texts_from(recording, version.field, version.id)
+    if request.args.get('compare') == 'edit':
+        return jsonify({**_row(version), **compare(text, after)})
+    current = getattr(recording, version_history.COLUMNS[version.field])
+    return jsonify({**_row(version), **compare(current, text)})
+
+
+@version_history_bp.post(VERSIONS + '/<int:version_id>/restore')
+@login_required
+@audit.emits('recording.edited')
+def restore_version(recording_id, version_id):
+    """Put a version back. The text it replaces is kept as a version, whose id
+    is returned; with {"undo": true} that version is put back and removed."""
+    try:
+        recording, error = _own(recording_id, EDIT)
+        if error:
+            return error
+        version, error = _version(recording, version_id)
+        if error:
+            return error
+        from src.utils.request_body import json_object_body
+        data, body_error = json_object_body(optional=True)
+        if body_error:
+            return body_error
+        field, column = version.field, version_history.COLUMNS[version.field]
+        if field == 'transcript':
+            from src.services.reprocessing import transcript_edit_error
+            refused = transcript_edit_error(recording)
+            if refused:
+                return jsonify(api_error(refused)), 400
+        text, _after = version_history.texts_from(recording, field, version.id)
+        stored = getattr(recording, column)
+        refusal = newer_text_refusal(data.get('base_versions'), {column: stored}, {column: text})
+        if refusal:
+            return refusal
+
+        undone = data.get('undo') is True and version_history.drop_if_newest(recording, version)
+        version_history.because(recording, None if undone else 'restore')
+        _put_back(recording, column, text)
+        audit.edited(recording, [field])
+        db.session.commit()
+
+        from src.file_exporter import export_recording
+        if field == 'transcript':
+            from src.api.recordings import reindex_recording_chunks_async
+            reindex_recording_chunks_async(recording.id)
+        export_recording(recording.id)
+        from src.api.recordings import _web_recording
+        newest = next(iter(version_history.versions_of(recording, field)), None)
+        kept = newest.id if newest is not None and not undone and newest.reason == 'restore' else None
+        return jsonify({'success': True, 'recording': _web_recording(recording), 'undo': kept})
+    except Exception as e:
+        db.session.rollback()
+        current_app.logger.error(f"Error restoring a version of recording {recording_id}: {type(e).__name__}")
+        return jsonify(api_error('unexpected_error')), 500
+
+
+def _put_back(recording, column, text):
+    if column == 'transcription':
+        try:
+            segments = json.loads(text)
+        except ValueError:
+            segments = None
+        if isinstance(segments, list):
+            from src.services.speaker import participants_from_segments
+            text = json.dumps(segments, ensure_ascii=False)
+            recording.participants = participants_from_segments(segments) or recording.participants
+    elif column == 'summary':
+        # The prompt stored with the summary made the text that is replaced
+        recording.clear_summary_prompt_used()
+    setattr(recording, column, text)
+
+
+@version_history_bp.delete(VERSIONS)
+@login_required
+@audit.emits('recording.edited')
+def delete_versions(recording_id):
+    recording, error = _own(recording_id, EDIT)
+    if error:
+        return error
+    version_history.forget([recording.id])
+    audit.edited(recording, ['history'])
+    db.session.commit()
+    return jsonify({'success': True})

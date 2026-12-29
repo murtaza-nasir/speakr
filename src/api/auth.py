@@ -1190,6 +1190,15 @@ def account():
             # form without it cannot turn them off.
             if 'keyboard_shortcuts_shown' in request.form:
                 current_user.keyboard_shortcuts = 'keyboard_shortcuts' in request.form
+            # Version history: only while the administrator allows it. Turning
+            # it off deletes the stored versions.
+            if 'keep_version_history_shown' in request.form:
+                from src.services import version_history
+                keep = 'keep_version_history' in request.form
+                if version_history.allowed() and keep != (current_user.keep_version_history is not False):
+                    current_user.keep_version_history = keep
+                    if not keep:
+                        version_history.forget_of_user(current_user)
             # Speaker stats on the recording page: the same rule, so a form
             # without the checkbox cannot turn them off.
             if 'show_speaker_stats_shown' in request.form:
@@ -1514,6 +1523,7 @@ def account():
     # Get user's UI language preference
     user_language = current_user.ui_language if current_user.ui_language else 'en'
 
+    from src.services.version_history import allowed as version_history_allowed
     from src.services.inquire_agent import get_availability as _get_inquire_availability
     _inquire_availability = _get_inquire_availability(current_user)
 
@@ -1552,6 +1562,8 @@ def account():
                            admin_disabled_auto_summarization=admin_disabled_auto_summarization,
                            auto_translation_available=auto_translation_available,
                            attachments_enabled=bool(system_settings.get('enable_attachments')),
+                           version_history_allowed=version_history_allowed(),
+                           version_history_days=system_settings.get('version_history_days'),
                            auto_summarization=current_user.auto_summarization if current_user.auto_summarization is not None else True,
                            inquire_allow_summaries=_inquire_availability['summaries'],
                            inquire_allow_notes=_inquire_availability['notes'],

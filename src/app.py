@@ -1138,6 +1138,7 @@ import src.services.notice_conditions  # noqa: F401,E402
 from src.api.api_v1 import api_v1_bp, init_api_v1_helpers
 from src.api.recording_sessions import recording_sessions_bp
 from src.api.live_text import live_text_bp
+from src.api.version_history import version_history_bp
 from src.api.webhooks import webhooks_bp
 from src.api.meeting_bots import meeting_bots_bp
 from src.api.meeting_calendar import meeting_calendar_bp
@@ -1210,6 +1211,7 @@ csrf.exempt(api_v1_bp)  # token clients only; browser sessions still need CSRF (
 # the token, so no exemption is needed here.
 app.register_blueprint(recording_sessions_bp)
 app.register_blueprint(live_text_bp)
+app.register_blueprint(version_history_bp)
 
 # Webhooks (#275): under /api/v1, CSRF-exempt so API-token clients can
 # manage their endpoints programmatically. SPA callers still attach the

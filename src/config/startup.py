@@ -326,6 +326,12 @@ def initialize_recording_session_cleanup(app):
                     pruned = prune_tombstones()
                 if pruned:
                     app.logger.info(f"Pruned {pruned} recording tombstone(s)")
+                # Earlier versions of texts past version_history_days.
+                with app.app_context():
+                    from src.services.version_history import prune as prune_versions
+                    pruned_versions = prune_versions()
+                if pruned_versions:
+                    app.logger.info(f"Pruned {pruned_versions} earlier version(s) of texts")
                 # Live text of recordings that ended or stopped a day ago.
                 with app.app_context():
                     from src.services.live_text import cleanup as cleanup_live_text

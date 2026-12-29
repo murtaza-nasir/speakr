@@ -1,0 +1,408 @@
+"""Version history (src/services/version_history.py, src/api/version_history.py)."""
+
+import json
+import random
+import secrets
+from datetime import datetime, timedelta
+
+import pytest
+
+from src.app import app
+from src.database import db
+from src.models import APIToken, InternalShare, Recording, SystemSetting, TextVersion, User
+from src.services import version_history as vh
+from src.services.text_compare import compare
+from src.utils import system_settings
+from src.utils.token_auth import hash_token
+
+SETTINGS = ('enable_version_history', 'version_history_days', 'version_history_max_versions', 'version_history_max_kb')
+
+
+def _segments(*lines):
+    return json.dumps([{'speaker': speaker, 'sentence': text, 'start_time': i * 10.0, 'end_time': i * 10.0 + 8}
+                       for i, (speaker, text) in enumerate(lines)])
+
+
+FIRST = _segments(('Dana', 'The budget goes up by fifty percent.'), ('Lee', 'That is a lot.'), ('Dana', 'Yes.'),
+                  ('Lee', 'I will send the numbers.'), ('Dana', 'Thank you.'), ('Lee', 'Goodbye everyone.'))
+
+
+@pytest.fixture
+def case(monkeypatch):
+    app.config['WTF_CSRF_ENABLED'] = False
+    monkeypatch.setattr('src.app.ENABLE_INTERNAL_SHARING', True, raising=False)
+    with app.app_context():
+        before = {key: getattr(SystemSetting.query.filter_by(key=key).first(), 'value', None) for key in SETTINGS}
+        system_settings.save('enable_version_history', 'true')
+        s = secrets.token_hex(4)
+        users = [User(username=f'vh_{n}_{s}', email=f'vh_{n}_{s}@local.test', password='x', name=name)
+                 for n, name in (('o', 'Olive Owner'), ('e', 'Eddie Editor'), ('x', 'Xena'))]
+        db.session.add_all(users)
+        db.session.flush()
+        rec = Recording(user_id=users[0].id, title='Meeting', status='COMPLETED', participants='Dana, Lee',
+                        transcription=FIRST, summary='First summary', notes='First notes',
+                        meeting_date=datetime(2026, 9, 1))
+        db.session.add(rec)
+        db.session.flush()
+        db.session.add(InternalShare(recording_id=rec.id, owner_id=users[0].id, shared_with_user_id=users[1].id,
+                                     can_edit=True))
+        db.session.commit()
+        rid, uids = rec.id, [u.id for u in users]
+    clients = []
+    for uid in uids:
+        client = app.test_client()
+        with client.session_transaction() as session:
+            session['_user_id'], session['_fresh'] = str(uid), True
+        clients.append(client)
+    yield rid, *clients, uids
+    with app.app_context():
+        for key, value in before.items():
+            system_settings.save(key, value)
+        rec = db.session.get(Recording, rid)
+        InternalShare.query.filter_by(recording_id=rid).delete()
+        APIToken.query.filter(APIToken.user_id.in_(uids)).delete()
+        db.session.commit()
+        if rec is not None:
+            db.session.delete(rec)
+            db.session.commit()
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+        for uid in uids:
+            db.session.delete(db.session.get(User, uid))
+        db.session.commit()
+
+
+def _save(client, rid, **fields):
+    reply = client.post('/save', json={'id': rid, **fields})
+    assert reply.status_code == 200, reply.get_json()
+
+
+def _transcript(client, rid, text):
+    reply = client.post(f'/recording/{rid}/update_transcription', json={'transcription': text})
+    assert reply.status_code == 200, reply.get_json()
+
+
+def _versions(client, rid, field='transcript'):
+    reply = client.get(f'/api/recordings/{rid}/versions?field={field}')
+    assert reply.status_code == 200, reply.get_json()
+    return reply.get_json()['versions']
+
+
+def _texts(rid, field):
+    """All stored versions, newest first, as text."""
+    with app.app_context():
+        rec = db.session.get(Recording, rid)
+        return [vh.texts_from(rec, field, v.id)[0] for v in vh.versions_of(rec, field)]
+
+
+def _pause(rid, minutes=11):
+    """The editing session is over."""
+    with app.app_context():
+        for row in TextVersion.query.filter_by(recording_id=rid):
+            row.replaced_at -= timedelta(minutes=minutes)
+            row.last_at -= timedelta(minutes=minutes)
+        db.session.commit()
+
+
+def _edited(index, text, source=FIRST):
+    data = json.loads(source)
+    data[index]['sentence'] = text
+    return json.dumps(data, separators=(',', ':'))   # as the browser sends it
+
+
+# ---- what is kept --------------------------------------------------------------
+
+def test_the_autosaves_of_one_session_make_one_version(case):
+    rid, owner, editor, _x, uids = case
+    for text in ('One', 'One two', 'One two three'):
+        _save(owner, rid, summary=text)
+    assert _texts(rid, 'summary') == ['First summary']
+    _pause(rid)
+    _save(owner, rid, summary='Later')
+    assert _texts(rid, 'summary') == ['One two three', 'First summary']
+    # Another person makes a version of their own at once
+    _save(editor, rid, summary='By the editor')
+    rows = _versions(owner, rid, 'summary')
+    assert [(r['by'], r['by_me'], r['reason']) for r in rows] == [
+        ('Eddie Editor', False, 'edit'), ('Olive Owner', True, 'edit'), ('Olive Owner', True, 'edit')]
+    # Notes and the title are not the summary
+    assert _versions(owner, rid, 'notes') == [] and _versions(owner, rid) == []
+
+
+def test_every_version_is_read_back_exactly(case):
+    rid, owner, *_ = case
+    rng = random.Random(7)
+    expected, text = [], FIRST
+    for step in range(12):
+        expected.insert(0, vh.canonical(text))
+        data = json.loads(text)
+        for _ in range(rng.randint(1, 3)):
+            index = rng.randrange(len(data))
+            kind = rng.choice(('text', 'speaker', 'drop', 'add'))
+            if kind == 'text':
+                data[index]['sentence'] += f' word{step} "quoted", {{braces}} é预算\\'
+            elif kind == 'speaker':
+                data[index]['speaker'] = f'Person {step}'
+            elif kind == 'drop' and len(data) > 3:
+                del data[index]
+            else:
+                data.insert(index, {'speaker': 'New', 'sentence': f'Line {step}\nwith a break', 'start_time': step + .5,
+                                    'end_time': step + 1.0})
+        text = json.dumps(data, ensure_ascii=bool(step % 2))
+        _transcript(owner, rid, text)
+        _pause(rid)
+    assert _texts(rid, 'transcript') == expected
+    with app.app_context():
+        whole = [v.is_whole for v in TextVersion.query.filter_by(recording_id=rid).order_by(TextVersion.id.desc())]
+    assert whole[0] is True and not all(whole)
+
+
+def test_a_correction_in_a_long_transcript_takes_little_space(case):
+    rid, owner, *_ = case
+    rng = random.Random(1)
+    words = 'budget review plan team number travel meeting before after nothing every person'.split()
+    long = _segments(*[(f'Speaker {i % 4}', ' '.join(rng.choices(words, k=14))) for i in range(4000)])
+    with app.app_context():
+        db.session.get(Recording, rid).transcription = long
+        db.session.commit()
+    _transcript(owner, rid, _edited(2000, 'Corrected.', long))
+    _pause(rid)
+    renamed = json.dumps([{**s, 'speaker': 'Dana' if s['speaker'] == 'Speaker 1' else s['speaker']}
+                          for s in json.loads(_edited(2000, 'Corrected.', long))])
+    _transcript(owner, rid, renamed)
+    _pause(rid)
+    _transcript(owner, rid, _edited(10, 'Again.', renamed))
+    with app.app_context():
+        rows = TextVersion.query.filter_by(recording_id=rid).order_by(TextVersion.id).all()
+        assert [r.reason for r in rows] == ['edit', 'speakers', 'edit']
+        assert rows[0].size < 600 and rows[1].size < 12000 and rows[2].is_whole
+        # The rows never hold a copy more than once
+        assert sum(r.size for r in rows) < len(long) / 4
+
+
+def test_the_same_transcript_in_other_json_is_no_version(case):
+    rid, owner, *_ = case
+    _transcript(owner, rid, json.dumps(json.loads(FIRST), separators=(',', ':')).replace('10.0', '10'))
+    linked = [{**seg, 'speaker_id': 5} for seg in json.loads(FIRST)]
+    _transcript(owner, rid, json.dumps(linked))
+    assert _versions(owner, rid) == []
+
+
+def test_errors_and_the_work_of_the_server_are_not_kept(case):
+    rid, owner, *_ = case
+    with app.app_context():
+        rec = db.session.get(Recording, rid)
+        rec.transcription = _edited(0, 'The worker labels speakers')   # no request: processing
+        db.session.commit()
+        rec.summary = 'A new summary of the worker'
+        db.session.commit()
+        rec.summary = '[Summary skipped due to short transcription]'
+        db.session.commit()
+        rec.summary = 'And one after the note'
+        db.session.commit()
+    assert _versions(owner, rid) == []
+    assert _texts(rid, 'summary') == ['A new summary of the worker', 'First summary']
+    assert {r['reason'] for r in _versions(owner, rid, 'summary')} == {'summarize'}
+
+
+def test_a_canceled_run_leaves_no_version(case):
+    rid, owner, *_ = case
+    _transcript(owner, rid, _edited(0, 'An edit'))
+    before = _texts(rid, 'transcript')
+    with app.app_context():
+        rec = db.session.get(Recording, rid)
+        text = rec.transcription
+        vh.because(rec, 'transcribe')
+        rec.transcription = None
+        db.session.commit()
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 2
+        rec.transcription = text
+        db.session.commit()
+    assert _texts(rid, 'transcript') == before
+
+
+def test_a_token_is_named_to_its_own_user_only(case):
+    rid, owner, _editor, _x, uids = case
+    with app.app_context():
+        for uid, name in ((uids[0], 'Archive'), (uids[1], 'Secret name')):
+            db.session.add(APIToken(user_id=uid, name=name, token_hash=hash_token(f'vh-{rid}-{uid}'), scopes=json.dumps(['read', 'write'])))
+        db.session.commit()
+    for uid, text in ((uids[0], 'By my token'), (uids[1], 'By their token')):
+        reply = app.test_client().patch(f'/api/v1/recordings/{rid}', json={'summary': text},
+                                        headers={'Authorization': f'Bearer vh-{rid}-{uid}'})
+        assert reply.status_code == 200, reply.get_json()
+    rows = _versions(owner, rid, 'summary')
+    assert [(r['by'], r['token']) for r in rows] == [('Eddie Editor', None), ('Olive Owner', 'Archive')]
+
+
+# ---- on and off ----------------------------------------------------------------
+
+def test_off_by_default_and_for_a_user(case):
+    rid, owner, editor, _x, uids = case
+    assert system_settings.setting('enable_version_history').default is False
+    _save(owner, rid, summary='Kept')
+    with app.app_context():
+        system_settings.save('enable_version_history', 'false')
+    _save(owner, rid, notes='Not kept')
+    assert owner.get(f'/api/recordings/{rid}/versions').status_code == 404
+    with app.app_context():
+        system_settings.save('enable_version_history', 'true')
+    assert _versions(owner, rid, 'notes') == [] and len(_versions(owner, rid, 'summary')) == 1
+    # The form without the checkbox leaves the choice alone
+    owner.post('/account', data={'preferences_form': '1', 'ui_language': 'en'})
+    assert len(_versions(owner, rid, 'summary')) == 1
+    # Turning it off deletes what is stored; an editor's changes are not kept either
+    owner.post('/account', data={'preferences_form': '1', 'ui_language': 'en', 'keep_version_history_shown': '1'})
+    with app.app_context():
+        assert db.session.get(User, uids[0]).keep_version_history is False
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+    _save(editor, rid, summary='By the editor')
+    assert owner.get(f'/api/recordings/{rid}/versions').status_code == 404
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+
+
+def test_the_limits_remove_the_oldest(case):
+    rid, owner, *_ = case
+    with app.app_context():
+        system_settings.save('version_history_max_versions', '3')
+    for i in range(6):
+        _save(owner, rid, summary=f'Summary {i}')
+        _pause(rid)
+    assert _texts(rid, 'summary') == ['Summary 4', 'Summary 3', 'Summary 2']
+    with app.app_context():
+        system_settings.save('version_history_max_kb', '4')
+    noise = [''.join(random.Random(i).choices('abcdefghijklmnopqrstuvwxyz0123456789', k=2500)) for i in range(4)]
+    for text in noise:
+        _save(owner, rid, notes=text)
+        _pause(rid)
+    with app.app_context():
+        assert sum(r.size for r in TextVersion.query.filter_by(recording_id=rid)) <= 4 * 1024
+    assert _texts(rid, 'notes') == noise[2:0:-1] and _versions(owner, rid, 'summary') == []
+
+
+def test_old_versions_are_hidden_and_removed(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    _pause(rid, 60 * 24 * 60)
+    _save(owner, rid, summary='Third')
+    _pause(rid, 60 * 24 * 40)
+    assert _texts(rid, 'summary') == ['Second']
+    with app.app_context():
+        assert vh.prune() >= 1
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 1
+    assert _texts(rid, 'summary') == ['Second']
+
+
+# ---- reading and restoring -------------------------------------------------------
+
+def test_only_the_owner_sees_the_history(case):
+    rid, owner, editor, stranger, _uids = case
+    _save(owner, rid, summary='Second')
+    vid = _versions(owner, rid, 'summary')[0]['id']
+    base = f'/api/recordings/{rid}/versions'
+    for client in (editor, stranger, app.test_client()):
+        for call in (client.get(base), client.get(f'{base}/{vid}'), client.post(f'{base}/{vid}/restore'),
+                     client.delete(base)):
+            assert call.status_code in (302, 401, 404), call.status_code
+            assert b'First summary' not in call.data
+    assert len(_versions(owner, rid, 'summary')) == 1
+    # A version is found only under its own recording
+    with app.app_context():
+        other = Recording(user_id=_uids[0], title='Other', status='COMPLETED', summary='x')
+        db.session.add(other)
+        db.session.commit()
+        oid = other.id
+    assert owner.get(f'/api/recordings/{oid}/versions/{vid}').status_code == 404
+    assert owner.post(f'/api/recordings/{oid}/versions/{vid}/restore').status_code == 404
+    assert owner.get(f'{base}?field=title').status_code == 404
+    with app.app_context():
+        db.session.delete(db.session.get(Recording, oid))
+        db.session.commit()
+
+
+def test_a_version_compared_with_the_current_text_and_with_its_edit(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='The first line\nis better')
+    _pause(rid)
+    _save(owner, rid, summary='The first line\nis best')
+    newest, oldest = _versions(owner, rid, 'summary')
+    url = f'/api/recordings/{rid}/versions/'
+    restore = owner.get(f"{url}{oldest['id']}").get_json()
+    assert ''.join(t for r in restore['rows'] for k, t in r['text'] if k != '-') == 'First summary'
+    edit = owner.get(f"{url}{newest['id']}?compare=edit").get_json()
+    assert edit['rows'][1]['text'] == [['=', 'is '], ['-', 'better'], ['+', 'best']] and edit['changes'] == 1
+
+
+def test_restore_and_undo(case):
+    rid, owner, *_ = case
+    changed = _edited(0, 'The budget goes up by fifteen percent.')
+    changed = json.dumps([{**s, 'speaker': 'Leigh' if s['speaker'] == 'Lee' else s['speaker']} for s in json.loads(changed)])
+    _transcript(owner, rid, changed)
+    _pause(rid)
+    vid = _versions(owner, rid)[0]['id']
+    reply = owner.post(f'/api/recordings/{rid}/versions/{vid}/restore').get_json()
+    assert vh.canonical(reply['recording']['transcription']) == vh.canonical(FIRST)
+    assert reply['recording']['participants'] == 'Dana, Lee'
+    rows = _versions(owner, rid)
+    assert [r['reason'] for r in rows] == ['restore', 'edit'] and reply['undo'] == rows[0]['id']
+    undone = owner.post(f"/api/recordings/{rid}/versions/{reply['undo']}/restore", json={'undo': True}).get_json()
+    assert vh.canonical(undone['recording']['transcription']) == vh.canonical(changed) and undone['undo'] is None
+    assert [r['id'] for r in _versions(owner, rid)] == [vid]
+    assert _texts(rid, 'transcript') == [vh.canonical(FIRST)]
+
+
+def test_a_restore_does_not_replace_a_newer_text_unnoticed(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    vid = _versions(owner, rid, 'summary')[0]['id']
+    base = owner.get(f'/api/recordings/{rid}').get_json()['text_versions']
+    _save(owner, rid, summary='Third')
+    url = f'/api/recordings/{rid}/versions/{vid}/restore'
+    refused = owner.post(url, json={'base_versions': base})
+    assert refused.status_code == 409 and refused.get_json()['code'] == 'text_changed'
+    assert owner.post(url, json={'base_versions': refused.get_json()['versions']}).status_code == 200
+
+
+def test_no_restore_of_a_transcript_while_it_is_made(case):
+    rid, owner, *_ = case
+    _transcript(owner, rid, _edited(0, 'Changed'))
+    vid = _versions(owner, rid)[0]['id']
+    with app.app_context():
+        db.session.get(Recording, rid).status = 'PROCESSING'
+        db.session.commit()
+    assert owner.post(f'/api/recordings/{rid}/versions/{vid}/restore').status_code == 400
+
+
+def test_the_history_can_be_deleted(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second', notes='Second notes')
+    assert owner.delete(f'/api/recordings/{rid}/versions').status_code == 200
+    assert _versions(owner, rid, 'summary') == [] and _versions(owner, rid, 'notes') == []
+
+
+# ---- the comparison ---------------------------------------------------------------
+
+def test_compare_shows_the_lines_around_a_change():
+    old = _segments(*[('Dana', f'Line number {i}.') for i in range(40)])
+    data = json.loads(old)
+    data[20]['sentence'] = 'Line number twenty.'
+    data[30]['speaker'] = 'Lee'
+    found = compare(old, json.dumps(data))
+    assert found['changes'] == 2 and found['cut'] is False
+    assert [r.get('skipped') for r in found['rows']] == [19, None, None, None, 7, None, None, None, 8]
+    assert found['rows'][2]['text'] == [['=', 'Line number '], ['-', '20'], ['+', 'twenty'], ['=', '.']]
+    assert found['rows'][6]['speaker'] == [['-', 'Dana'], ['+', 'Lee']] and found['rows'][2]['time'] == 200.0
+
+
+def test_compare_of_two_different_transcripts_is_cut():
+    old = _segments(*[('A', f'alpha {i} {"x" * (i % 7)}') for i in range(3000)])
+    new = _segments(*[('B', f'other words {i}') for i in range(2500)])
+    found = compare(old, new)
+    assert found['cut'] is True and len(found['rows']) == 400 and found['changes'] == 3000
+
+
+@pytest.mark.parametrize('old, new', [('', 'Text'), ('Text', ''), (None, 'a\nb'), ('a\r\nb', 'a\nb'), ('预算很高', '预算很低')])
+def test_compare_of_short_texts(old, new):
+    rows = compare(old, new)['rows']
+    lines = [''.join(t for k, t in r['text'] if k != '-') for r in rows if 'text' in r]
+    assert '\n'.join(lines).strip() == new

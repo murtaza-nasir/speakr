@@ -145,6 +145,7 @@ def _reconcile_translation(session, recording):
 
 def _before_flush(session, flush_context, instances):
     from src.models import InternalShare, Recording
+    from src.services.version_history import keep_replaced
     now = datetime.utcnow()
     changes = session.info.setdefault('recording_changes', {})
 
@@ -158,6 +159,7 @@ def _before_flush(session, flush_context, instances):
     for obj in session.dirty:
         if isinstance(obj, Recording) and session.is_modified(obj, include_collections=False):
             _reconcile_translation(session, obj)
+            keep_replaced(session, obj, now)
             fields = _changed_fields(session, obj)
             if fields:
                 obj.updated_at = now
@@ -210,6 +212,8 @@ def _after_flush(session, flush_context):
     the commit the objects are expired and the session cannot query."""
     from sqlalchemy.orm.util import identity_key
     from src.models import Recording
+    from src.services.version_history import apply_limits
+    apply_limits(session)
     changes = session.info.get('recording_changes')
     if not changes:
         return
@@ -221,6 +225,7 @@ def _after_flush(session, flush_context):
 
 
 def _after_commit(session):
+    session.info.pop('version_reasons', None)
     changes = session.info.pop('recording_changes', None) or {}
     facts = session.info.pop('recording_change_facts', None) or {}
     events = []
@@ -248,6 +253,8 @@ def _after_commit(session):
 
 
 def _after_rollback(session):
+    session.info.pop('version_reasons', None)
+    session.info.pop('version_limits', None)
     session.info.pop('recording_changes', None)
     session.info.pop('recording_change_facts', None)
 

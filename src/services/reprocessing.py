@@ -164,6 +164,8 @@ def queue_transcription_reprocess(recording, user, overrides=None):
     from src.services.job_cancel import snapshot_for_reprocess
     restore_state = snapshot_for_reprocess(recording, 'transcription')
 
+    from src.services.version_history import because
+    because(recording, 'transcribe')
     recording.transcription = None
     recording.summary = None
     recording.clear_summary_prompt_used()
@@ -322,6 +324,8 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
     from src.services.job_cancel import snapshot_for_reprocess
     restore_state = snapshot_for_reprocess(recording, 'summary')
 
+    from src.services.version_history import because
+    because(recording, 'summarize')
     recording.summary = None
     recording.clear_summary_prompt_used()
     clear_deferred_follow_up_summary(recording)

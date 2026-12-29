@@ -72,6 +72,7 @@ from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
 from src.services.live_text import enabled as live_text_enabled
+from src.services.version_history import is_on as version_history_on
 from src.services.recording_filters import (
     needs_transcription_condition,
     needs_summary_condition,
@@ -90,6 +91,7 @@ from src.utils.metadata_limits import metadata_error
 _STATUS_PROJECTION = (
     Recording.id, Recording.user_id, Recording.status, Recording.audio_path,
     Recording.audio_deleted_at, Recording.file_size, Recording.mime_type,
+    Recording.created_at, Recording.updated_at,
 )
 _BATCH_STATUS_PROJECTION = (Recording.id, Recording.user_id, Recording.status)
 
@@ -1350,6 +1352,7 @@ def index(recording_id=None, label_name=None):
                          is_team_admin=is_team_admin,
                          server_recording_chunks_enabled=server_recording_chunks_enabled,
                          live_text_enabled=live_text_enabled(),
+                         version_history=version_history_on(current_user),
                          microphone_disabled=microphone_disabled,
                          recording_max_hours=recording_max_hours,
                          # How long the offline recorder's note lasts after
@@ -3058,6 +3061,8 @@ def get_recording_status_only(recording_id):
             'status': recording.status,
             'audio_ready': bool(recording.audio_path) and recording.audio_deleted_at is None,
             'audio_revision': recording.audio_revision,
+            # An open page loads the recording again when this moved on
+            'updated_at': recording.updated_at_z(),
         })
     except Exception as e:
         current_app.logger.error(f"Error fetching status for recording {recording_id}: {e}", exc_info=True)
