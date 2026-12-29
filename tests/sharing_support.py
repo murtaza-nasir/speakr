@@ -149,7 +149,9 @@ def call(people, who, method, url, body=None, whole=False):  # noqa: F811
     storage.exists.return_value = True
     completion = MagicMock()
     completion.choices = [MagicMock(message=MagicMock(content="The budget."))]
-    with patch("src.services.llm.call_chat_completion", return_value=completion), \
+    with patch("src.services.ambrose_answer.collect.call_chat_completion", return_value=completion), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", return_value=completion), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", return_value=completion), \
             patch("src.services.storage.get_storage_service", return_value=storage), \
             patch("src.services.llm_config.is_configured", return_value=True), \
             patch("src.services.titling.needs_ai_title", return_value=False), \
