@@ -677,6 +677,63 @@ def test_deadline_mid_stream_cuts_the_answer_and_closes_normally(data, monkeypat
     assert len(fake.calls) == 1
 
 
+def _tracked_provider(chunks, closed):
+    def stream():
+        try:
+            for chunk in chunks:
+                yield chunk
+        finally:
+            closed.append(True)
+    return stream()
+
+
+def test_agent_closes_the_provider_stream_on_early_close(data):
+    from flask.ctx import _cv_app
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
+    closed, held = [], []
+    outer_ctx = _cv_app.get()
+
+    def llm_call(messages=None, **kwargs):
+        raw = _tracked_provider([text_chunk('A partial answer long enough to stream live to the user. ' * 6)], closed)
+        held.append(raw)
+        return raw
+
+    gen = ia.run_inquire_agent(app, data['owner'], USER_CTX, 'what happened?', [], None, {},
+                               llm_call=llm_call)
+    first = next(event for event in gen if 'delta' in event)
+    assert first['delta'].startswith('A partial answer long enough')
+    assert closed == []
+    gen.close()
+    assert closed == [True]
+    assert _cv_app.get() is outer_ctx
+
+
+def test_agent_closes_the_provider_stream_on_error_while_suspended(data):
+    from flask.ctx import _cv_app
+    os.environ['INQUIRE_AGENT_TOOL_MODE'] = 'native'
+    closed, held = [], []
+    outer_ctx = _cv_app.get()
+
+    class ExplodingChunk:
+        usage = None
+
+        @property
+        def choices(self):
+            raise RuntimeError('provider read failed')
+
+    def llm_call(messages=None, **kwargs):
+        raw = _tracked_provider([ExplodingChunk()], closed)
+        held.append(raw)
+        return raw
+
+    gen = ia.run_inquire_agent(app, data['owner'], USER_CTX, 'what happened?', [], None, {},
+                               llm_call=llm_call)
+    events = parse_events(list(gen))
+    assert events[-1] == {'error': 'provider read failed'}
+    assert closed == [True]
+    assert _cv_app.get() is outer_ctx
+
+
 def test_prompt_mode_answers_once_without_tools_after_the_deadline(data, monkeypatch):
     """Once the budget is spent, prompt mode makes one forced-final call that
     answers from the evidence already gathered; no further tool runs."""

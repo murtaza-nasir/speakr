@@ -82,6 +82,15 @@ def _env_bool(name, default):
     return str(raw).strip().lower() in ('true', '1', 'yes')
 
 
+def _close_stream(stream):
+    close = getattr(stream, 'close', None)
+    if close is not None:
+        try:
+            close()
+        except Exception:
+            pass
+
+
 def agent_enabled():
     return _env_bool('ENABLE_INQUIRE_AGENT', False)
 
@@ -242,6 +251,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
     ctx = app.app_context()
     ctx.push()
     produced_answer = False
+    stream = None
     try:
         try:
             user = db.session.get(User, user_id)
@@ -589,19 +599,13 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                                 if thinking:
                                     yield {'thinking': thinking}
 
+                _close_stream(stream)
+                stream = None
                 record_stream_usage(stream_usage)
 
                 if timed_out_mid_stream:
-                    # Release the provider stream (a generator accepts close;
-                    # an already-exhausted iterator ignores it) and finish the
-                    # same way a completed answer does: flush the filter,
-                    # append the notice, then the normal closing events.
-                    close = getattr(stream, 'close', None)
-                    if close is not None:
-                        try:
-                            close()
-                        except Exception:
-                            pass
+                    # Finish the same way a completed answer does: flush the
+                    # filter, append the notice, then the normal closing events.
                     if calls and content_buffer.strip():
                         # Text that came before tool deltas is thinking, as
                         # on the completed-stream path.
@@ -726,8 +730,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             yield ev
 
     except TokenBudgetExceeded as e:
+        _close_stream(stream)
+        stream = None
         yield {'error': str(e), 'budget_exceeded': True}
     except Exception as e:
+        _close_stream(stream)
+        stream = None
         log_failure(app.logger, 'error', f"Inquire agent failed for user {user_id}", e, traceback=True)
         if not produced_answer and legacy_fallback is not None:
             app.logger.info("Falling back to the single-shot Inquire pipeline")
@@ -738,4 +746,5 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                 log_failure(app.logger, 'error', "Legacy fallback also failed", fe)
         yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
     finally:
+        _close_stream(stream)
         ctx.pop()

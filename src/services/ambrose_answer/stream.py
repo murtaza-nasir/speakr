@@ -19,7 +19,7 @@ from src.utils.localization import request_language
 
 from .contract import contract_for
 from .errors import ErrorKind, classify_error, echo_sources, error_event
-from .legacy import _LegacyInquireContext, _legacy_inquire_chat
+from .legacy import LegacyInquireContext, legacy_inquire_chat
 
 ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
@@ -29,6 +29,10 @@ def _assistant_library_tools():
     return bool(ENABLE_INQUIRE_MODE and agent_enabled())
 
 
+def _log_target(contract, app):
+    return incognito_log if contract.private_log else app.logger
+
+
 def _close(stream, contract, app):
     close = getattr(stream, 'close', None)
     if close is None:
@@ -36,14 +40,8 @@ def _close(stream, contract, app):
     try:
         close()
     except Exception as error:
-        if contract.surface == 'incognito':
-            incognito_log.error(f"[Incognito Chat] Error closing stream: {describe_error(error)}")
-        elif contract.surface == 'live_text':
-            app.logger.error(f"Live text chat failed to close its stream: {describe_error(error)}")
-        elif contract.engine == 'library':
-            app.logger.error(f"Inquire chat failed to close its stream: {describe_error(error)}")
-        else:
-            app.logger.error(f"Recording chat failed to close its stream: {describe_error(error)}")
+        _log_target(contract, app).error(
+            contract.close_error_log.format(detail=describe_error(error)))
 
 
 def answer_events(request):
@@ -88,7 +86,7 @@ def answer_events(request):
         app.logger.debug(f"Inquire chat query of user {user_id}: '{question}'")
         user_ctx = agent_user_context(user, language)
         from src.utils.assistant_name import assistant_identity
-        ask_context = _LegacyInquireContext(
+        ask_context = LegacyInquireContext(
             app=app, user_id=user_id,
             user_name=user_ctx['name'], user_title=user_ctx['title'],
             user_company=user_ctx['company'],
@@ -114,12 +112,10 @@ def answer_events(request):
         }
         user_ctx = agent_user_context(user, language)
 
-    if contract.surface == 'incognito':
-        incognito_log.info(
-            f"[Incognito Chat] User {user_id} sending message "
-            f"({len(question)} characters, transcript "
-            f"{len(target.transcription)} characters, "
-            f"{len(history)} earlier messages)")
+    if contract.info_log is not None:
+        _log_target(contract, app).info(contract.info_log.format(
+            user_id=user_id, question_length=len(question),
+            transcript_length=len(target.transcription), history_count=len(history)))
 
     call_options = {
         'stream': True,
@@ -129,18 +125,19 @@ def answer_events(request):
     if contract.transcript_max_tokens:
         call_options['max_tokens'] = int(os.environ.get('CHAT_MAX_TOKENS', '2000'))
 
+    raw_stream = None
+
+    def open_transcript_stream():
+        nonlocal raw_stream
+        raw_stream = call_chat_completion(
+            messages=messages, temperature=chat_temperature, **call_options)
+        return raw_stream
+
     def transcript_events():
-        if contract.surface == 'recording_panel':
-            raw = call_chat_completion(
-                messages=messages, temperature=chat_temperature, **call_options)
-        else:
-            raw = call_chat_completion(messages, temperature=chat_temperature, **call_options)
-        try:
-            yield from process_streaming_with_thinking(
-                raw, user_id=user_id, operation_type='chat',
-                model_name=model_name, app=app)
-        finally:
-            _close(raw, contract, app)
+        raw = raw_stream if raw_stream is not None else open_transcript_stream()
+        yield from process_streaming_with_thinking(
+            raw, user_id=user_id, operation_type='chat',
+            model_name=model_name, app=app)
 
     def generate():
         ctx = app.app_context()
@@ -155,15 +152,17 @@ def answer_events(request):
                     engine_stream = run_inquire_agent(
                         app, user_id, user_ctx, question, history,
                         ask_data.get('conversation_memory'), ask_filters,
-                        legacy_fallback=lambda: _legacy_inquire_chat(ask_context),
+                        legacy_fallback=lambda: legacy_inquire_chat(ask_context),
                         tool_names=tools_for_surface('ask'))
                 else:
-                    engine_stream = _legacy_inquire_chat(ask_context)
+                    engine_stream = legacy_inquire_chat(ask_context)
                 if contract.library_stage_events:
                     shaped_stream = library_events(engine_stream, language)
                 else:
                     shaped_stream = engine_stream
             elif recording_scope is None:
+                if contract.provider_setup_before_notice:
+                    open_transcript_stream()
                 engine_stream = transcript_events()
                 shaped_stream = recording_events(engine_stream, segments)
             else:
@@ -182,34 +181,30 @@ def answer_events(request):
                         and not event.get('budget_exceeded')):
                     error = RuntimeError(str(event['error']))
                     kind = classify_error(error)
-                    event = error_event(kind, error, contract, language, echo_sources=redaction_sources)
+                    event = error_event(kind, error, contract, language, extra_sources=redaction_sources)
                 yield event
             if contract.terminator is not None:
                 yield contract.terminator
         except Exception as error:
             kind = classify_error(error)
-            if contract.surface == 'incognito':
-                if kind is ErrorKind.BUDGET:
-                    incognito_log.warning(
-                        f"[Incognito Chat] Token budget exceeded for user {user_id}")
-                else:
-                    incognito_log.error(
-                        f"[Incognito Chat] Error during streaming: {describe_error(error)}")
-            elif contract.surface == 'live_text':
-                if kind is not ErrorKind.BUDGET:
-                    app.logger.error(f"Live text chat failed: {describe_error(error)}")
-            elif kind is ErrorKind.BUDGET:
-                app.logger.warning(f"Token budget exceeded for user {user_id}: {error}")
-            elif library:
-                log_failure(app.logger, 'error', f"Inquire chat failed for user {user_id}", error)
+            if kind is ErrorKind.BUDGET:
+                if contract.budget_log is not None:
+                    _log_target(contract, app).warning(contract.budget_log.format(
+                        user_id=user_id, error=error))
             else:
-                log_failure(app.logger, 'error',
-                            f"Error during chat stream generation for recording {recording_id}", error)
-            yield error_event(kind, error, contract, language, echo_sources=redaction_sources)
+                message = contract.stream_error_log.format(
+                    user_id=user_id, recording_id=recording_id)
+                if contract.debug_stream_error:
+                    log_failure(app.logger, 'error', message, error)
+                else:
+                    _log_target(contract, app).error(f"{message}: {describe_error(error)}")
+            yield error_event(kind, error, contract, language, extra_sources=redaction_sources)
         finally:
             _close(shaped_stream, contract, app)
             if engine_stream is not shaped_stream:
                 _close(engine_stream, contract, app)
+            if raw_stream is not None:
+                _close(raw_stream, contract, app)
             ctx.pop()
 
     return generate()

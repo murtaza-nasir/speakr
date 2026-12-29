@@ -20,3 +20,4 @@ class AnswerRequest:
     filters: Optional[dict] = None
     mode: Optional[str] = None
     user: Any = None
+    with_sources: bool = False

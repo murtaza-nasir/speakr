@@ -7,6 +7,7 @@ The engine and its retrieval-specific helpers live behind the shared
 import json
 import os
 import re
+from contextlib import ExitStack
 
 from src.database import db
 from src.models import Recording, SystemSetting
@@ -21,6 +22,16 @@ from src.services.thinking_filter import ThinkingFilter
 from src.utils.error_text import log_failure, user_error_text
 from src.utils.speaker_labels import real_speaker_names
 from src.utils.timezones import to_local
+
+
+def _close_stream(stream):
+    close = getattr(stream, 'close', None)
+    if close is not None:
+        try:
+            close()
+        except Exception:
+            pass
+
 
 def _quoted_prompt_value(text):
     """A value quoted as JSON for a prompt field: the embedded quotes,
@@ -64,7 +75,7 @@ def _deduped_search_queries(user_message, enriched_terms, limit=3):
     return queries
 
 
-class _LegacyInquireContext:
+class LegacyInquireContext:
     """What the shared answer stream captures from the request for the legacy
     single-shot pipeline, which runs as a generator after the request
     context is gone: the app, the user, the question, the history and
@@ -89,7 +100,7 @@ class _LegacyInquireContext:
         self.assistant_identity = assistant_identity
 
 
-def _legacy_inquire_chat(context):
+def legacy_inquire_chat(context):
     """The single-shot RAG pipeline for one question, as a generator.
 
     Formerly a nested generator; the values it captured from the request
@@ -118,6 +129,7 @@ def _legacy_inquire_chat(context):
 
     ctx = app.app_context()
     ctx.push()
+    closers = ExitStack()
 
     try:
         # Send initial status
@@ -186,8 +198,15 @@ Use proper markdown formatting including headings (##), bold (**text**), bullet 
                 )
 
                 # Use helper function to process streaming with thinking tag support
-                for response in process_streaming_with_thinking(stream, user_id=user_id, operation_type='chat', model_name=get_chat_config()['model_name']):
-                    yield response
+                responses = process_streaming_with_thinking(
+                    stream, user_id=user_id, operation_type='chat',
+                    model_name=get_chat_config()['model_name'])
+                try:
+                    for response in responses:
+                        yield response
+                finally:
+                    _close_stream(responses)
+                    _close_stream(stream)
                 return
 
         except Exception as e:
@@ -624,6 +643,7 @@ Order your response with notes from the most recent meetings first. Always use p
             user_id=user_id,
             operation_type='chat'
         )
+        closers.callback(_close_stream, stream)
 
         # Buffer content to detect full transcript requests
         response_buffer = ""
@@ -695,9 +715,14 @@ Order your response with notes from the most recent meetings first. Always use p
                                         user_id=user_id,
                                         operation_type='chat'
                                     )
+                                    closers.callback(_close_stream, new_stream)
 
                                     # Use helper function to process streaming with thinking tag support
-                                    for response in process_streaming_with_thinking(new_stream, user_id=user_id, operation_type='chat', model_name=get_chat_config()['model_name']):
+                                    responses = process_streaming_with_thinking(
+                                        new_stream, user_id=user_id, operation_type='chat',
+                                        model_name=get_chat_config()['model_name'])
+                                    closers.callback(_close_stream, responses)
+                                    for response in responses:
                                         yield response
                                     return
                                 else:
@@ -735,4 +760,5 @@ Order your response with notes from the most recent meetings first. Always use p
         log_failure(app.logger, 'error', f"Error in enhanced chat generation for user {user_id}", e)
         yield {'error': user_error_text(e, extra_sources=[user_message] if isinstance(user_message, str) else ())}
     finally:
+        closers.close()
         ctx.pop()

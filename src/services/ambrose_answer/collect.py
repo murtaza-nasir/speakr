@@ -13,9 +13,10 @@ from src.services.llm_settings import get_temperature
 from src.services.recording_chat import build_chat_messages
 from src.utils.assistant_limits import bounded_history
 from src.utils.error_text import log_failure
-from src.utils.localization import api_error, request_language
+from src.utils.localization import request_language
 
 from .contract import contract_for
+from .errors import failure_response
 from .stream import answer_events
 
 _RECORDING_LINK = re.compile(r'\[([^\]]+)\]\(/recordings/(\d+)(?:\?t=(\d+(?:\.\d+)?))?\)')
@@ -68,14 +69,14 @@ def _mode_used(request):
     return 'agent' if mode != 'rag' and agent_enabled() else 'rag'
 
 
-def _recording_chat_answer(request, contract):
+def _recording_chat_answer(request):
     app = current_app._get_current_object()
     language = request_language()
     user = request.user
     target = request.target
     question = request.question
     filters = request.filters if isinstance(request.filters, dict) else {}
-    with_sources = bool(filters.get('with_sources', False))
+    with_sources = request.with_sources or bool(filters.get('with_sources', False))
     raw_history = request.history
     history = bounded_history(raw_history) if isinstance(raw_history, list) else []
     messages, segments = build_chat_messages(
@@ -86,7 +87,8 @@ def _recording_chat_answer(request, contract):
         reply = completion.choices[0].message.content
     except Exception as error:
         log_failure(app.logger, 'error', f"Chat error for recording {getattr(target, 'id', None)}", error)
-        return api_error(contract.failure_error_code, language=language)
+        payload, _status = failure_response(error, request.surface, language=language)
+        return payload
     sources = []
     if with_sources and segments:
         reply, sources = parse_sources(reply, segments)
@@ -94,10 +96,14 @@ def _recording_chat_answer(request, contract):
 
 
 def collect_answer(request):
-    """Consume the answer stream and return the non-streaming API v1 result."""
+    """Return the non-streaming API v1 result for one answer request.
+
+    Recording Chat answers directly; library answers consume the shared
+    event stream and collect its answer, citations and metadata.
+    """
     contract = contract_for(request.surface)
     if contract.engine == 'recording_chat':
-        return _recording_chat_answer(request, contract)
+        return _recording_chat_answer(request)
     events = answer_events(request)
     answer, steps, error, keyword_search = [], 0, None, None
     with closing(events):
