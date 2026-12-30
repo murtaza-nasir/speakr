@@ -331,19 +331,21 @@ Ambrose is most reliable on factual questions about what was said in the recordi
 
 ### Exporting a conversation
 
-A conversation has three export options:
+A conversation has four export options:
 
-**Copy a response**: The copy button on a response copies that response to your clipboard as markdown.
+**Copy a response**: The copy button on a response copies that response to your clipboard as markdown, with a notice when the answer is incomplete.
 
-**Download the chat**: The download button in the panel header saves the whole conversation as a Microsoft Word (.docx) file named after the recording, such as `chat-Weekly-Sync.docx`.
+**Download the chat**: The download button in the panel header saves the whole conversation as a Microsoft Word (.docx) file named after the recording, such as `chat-Weekly-Sync.docx`. Model reasoning is included where the responses have it.
 
 **Download one response**: Each response has a download button beside its copy button. With it, that response and the question before it are saved as a Word file, such as `chat-Weekly-Sync-response.docx`. Model reasoning is included when the response has it, as in the chat download.
+
+**Save as note**: Use the note button in the panel header to save the whole chat, or the button beside Copy and the Word download button under a finished answer to save that answer with its question. The export goes to the Notes tab instead of a file: to your owner notes on a recording you own, or to your personal notes on a shared recording. Only you can see it. You choose whether to append it, add it at the beginning or replace the current notes. Unlike the Word downloads, model reasoning is deliberately left out, failed answers are omitted, and an incomplete answer carries a notice that it is not complete. See [Saving a chat as a note](ambrose.md#saving-a-chat-as-a-note).
 
 These exports are useful when you have used Ambrose to extract specific insights or conduct a detailed analysis of the recording, allowing you to preserve and share your findings without having to recreate the conversation.
 
 ## Adding and Managing Notes
 
-The Notes tab is your personal workspace for adding context and thoughts about the recording. These notes are **always private** - only you can see them, whether you own the recording or it's been shared with you. This is different from summaries, which are shared with all users who have access to the recording.
+The Notes tab is your personal workspace for adding context and thoughts about the recording, including chats and answers you save from Ambrose. These notes are **always private** - only you can see them, whether you own the recording or it's been shared with you. On a recording you own they are your owner notes; on a recording shared with you they are your personal notes on that recording. This is different from summaries, which are shared with all users who have access to the recording.
 
 **Important: Notes are Personal, Summaries are Shared**
 
