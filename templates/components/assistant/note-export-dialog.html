@@ -5,12 +5,12 @@
     <div class="modal-panel modal-panel--xl modal-panel--phone-full note-export-panel"
          :ref="noteExport.setPanel" tabindex="-1"
          role="dialog" aria-modal="true" aria-labelledby="note-export-title"
-         :aria-busy="noteExport.loading || noteExport.saving ? 'true' : 'false'"
+         :aria-busy="noteExport.loading || noteExport.controlsLocked ? 'true' : 'false'"
          @keydown="noteExport.onKeydown">
         <div class="modal-header ne-header">
             <h3 id="note-export-title" class="modal-title" v-text="t(noteExport.fromAnswer ? 'chatExport.dialogTitleAnswer' : 'chatExport.dialogTitleChat')"></h3>
             <button type="button" class="modal-close" @click="noteExport.close"
-                    :disabled="noteExport.saving"
+                    :disabled="noteExport.controlsLocked"
                     :title="t('chatExport.close')" :aria-label="t('chatExport.close')">
                 <i class="fas fa-times" aria-hidden="true"></i>
             </button>
@@ -45,13 +45,13 @@
                         <i class="fas fa-lock" aria-hidden="true"></i>
                         <div class="min-w-0">
                             <div class="ne-destination__label" v-text="t('chatExport.destinationLabel')"></div>
-                            <div class="ne-destination__value" dir="auto" v-text="t(noteExport.isOwner === true ? 'chatExport.destinationOwner' : 'chatExport.destinationPersonal')"></div>
+                            <div class="ne-destination__value" dir="auto" v-text="noteExport.isOwner === true ? t('chatExport.destinationOwner') : (noteExport.isOwner === false ? t('chatExport.destinationPersonal') : '')"></div>
                             <div class="ne-private" v-text="t('chatExport.privateHint')"></div>
                         </div>
                     </div>
                 </div>
 
-                <fieldset class="ne-fieldset" :disabled="noteExport.saving">
+                <fieldset class="ne-fieldset" :disabled="noteExport.controlsLocked">
                     <legend v-text="t('chatExport.sourceLegend')"></legend>
                     <label class="ne-radio" for="note-export-source-whole">
                         <input id="note-export-source-whole" type="radio" name="note-export-source" value="whole"
@@ -68,7 +68,7 @@
                     </label>
                 </fieldset>
 
-                <fieldset class="ne-fieldset" :disabled="noteExport.saving">
+                <fieldset class="ne-fieldset" :disabled="noteExport.controlsLocked">
                     <legend v-text="t('chatExport.modeLegend')"></legend>
                     <label class="ne-radio" for="note-export-mode-append">
                         <input id="note-export-mode-append" type="radio" name="note-export-mode" value="append"
@@ -116,12 +116,12 @@
                             <button type="button" class="ne-seg__item"
                                     :class="{ 'is-active': noteExport.previewView === 'result' }"
                                     :aria-pressed="noteExport.previewView === 'result' ? 'true' : 'false'"
-                                    :disabled="noteExport.saving"
+                                    :disabled="noteExport.controlsLocked"
                                     @click="noteExport.setPreviewView('result')" v-text="t('chatExport.previewResult')"></button>
                             <button type="button" class="ne-seg__item"
                                     :class="{ 'is-active': noteExport.previewView === 'block' }"
                                     :aria-pressed="noteExport.previewView === 'block' ? 'true' : 'false'"
-                                    :disabled="noteExport.saving"
+                                    :disabled="noteExport.controlsLocked"
                                     @click="noteExport.setPreviewView('block')" v-text="t('chatExport.previewBlock')"></button>
                         </div>
                     </div>
@@ -140,11 +140,11 @@
 
         <div class="modal-footer ne-footer">
             <button type="button" class="btn btn--ghost" @click="noteExport.close"
-                    :disabled="noteExport.saving"
+                    :disabled="noteExport.controlsLocked"
                     v-text="t(noteExport.unavailable ? 'chatExport.close' : 'chatExport.cancel')"></button>
             <button v-if="!noteExport.unavailable" type="button" class="btn btn--primary"
                     :disabled="!noteExport.canSave"
-                    :aria-describedby="noteExport.disabledReason ? 'note-export-disabled-reason' : null"
+                    :aria-describedby="noteExport.loaded && noteExport.disabledReason ? 'note-export-disabled-reason' : null"
                     @click="noteExport.save">
                 <i v-if="noteExport.saving" class="fas fa-spinner fa-spin" aria-hidden="true"></i>
                 <span v-text="noteExport.saving ? t('chatExport.saving') : t(noteExport.mode === 'replace' ? 'chatExport.replace' : 'chatExport.save')"></span>

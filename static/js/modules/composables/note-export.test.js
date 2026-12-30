@@ -432,6 +432,24 @@ describe('latest detail loading and failures', () => {
         expect(h.ctrl.canSave).toBe(true);
         expect(h.ctrl.previewText).toContain('The **budget** was approved.');
     });
+
+    it.each([
+        ['a missing is_owner', { title: 'Weekly sync', notes: 'Existing.', text_versions: { notes: 'v1' } }],
+        ['a non-boolean is_owner', { title: 'Weekly sync', notes: 'Existing.', is_owner: 'true', text_versions: { notes: 'v1' } }],
+    ])('treats detail with %s as a load failure', async (_name, detail) => {
+        const h = harness({
+            fetchDetail: async () => ({ ok: true, status: 200, data: detail }),
+        });
+        await h.ctrl.openChatAsNote();
+        expect(h.ctrl.open).toBe(true);
+        expect(h.ctrl.loading).toBe(false);
+        expect(h.ctrl.loaded).toBe(false);
+        expect(h.ctrl.loadFailed).toBe(true);
+        expect(h.ctrl.isOwner).toBe(null);
+        expect(h.ctrl.canSave).toBe(false);
+        expect(h.ctrl.disabledReason).toBe('chatExport.loadFailed');
+        expect(h.ctrl.previewText).toBe('');
+    });
 });
 
 describe('frozen snapshot, preview, controls, and warnings', () => {
@@ -812,14 +830,13 @@ describe('saving and replace confirmation', () => {
         ['owner with history off', true, { versionHistory: false }, 'chatExport.replaceNoHistoryHint'],
         ['owner with history missing', true, {}, 'chatExport.replaceHistoryUnknownHint'],
         ['owner with non-boolean history', true, { versionHistory: 'yes' }, 'chatExport.replaceHistoryUnknownHint'],
-        ['unknown owner', undefined, { versionHistory: true }, 'chatExport.replaceHistoryUnknownHint'],
     ])('uses the accurate Replace warning: %s', async (_name, isOwner, pageConfig, expectedHint) => {
         const detail = {
             title: 'Weekly sync',
             notes: 'Keep these notes.',
+            is_owner: isOwner,
             text_versions: { notes: 'v1' },
         };
-        if (isOwner !== undefined) detail.is_owner = isOwner;
         const h = harness({ detail, pageConfig });
         await h.ctrl.openChatAsNote();
         h.ctrl.setMode('replace');
@@ -976,6 +993,27 @@ describe('saving and replace confirmation', () => {
         expect(h.saveNote).toHaveBeenCalledTimes(1);
     });
 
+    it('fails a conflict reload whose detail is missing is_owner and keeps the old base', async () => {
+        let detailCount = 0;
+        const h = harness({
+            fetchDetail: async () => {
+                detailCount += 1;
+                if (detailCount === 1) {
+                    return { ok: true, status: 200, data: { title: 'Weekly sync', notes: 'Old notes.', is_owner: true, text_versions: { notes: 'v1' } } };
+                }
+                return { ok: true, status: 200, data: { title: 'Weekly sync', notes: 'New notes.', text_versions: { notes: 'v2' } } };
+            },
+            saveNote: async () => ({ ok: false, status: 409, data: { code: 'text_changed', versions: { notes: 'v2' } } }),
+        });
+        await h.ctrl.openChatAsNote();
+        await h.ctrl.save();
+        expect(h.ctrl.conflictReloadFailed).toBe(true);
+        expect(h.ctrl.canSave).toBe(false);
+        expect(h.ctrl.currentNotes).toBe('Old notes.');
+        expect(h.ctrl.baseVersion).toBe('v1');
+        expect(h.ctrl.isOwner).toBe(true);
+    });
+
     it('turns a 404 during save into the unavailable state and notifies the page', async () => {
         const h = harness({
             saveNote: async () => ({ ok: false, status: 404, data: { error: 'not found' } }),
@@ -1047,6 +1085,9 @@ describe('saving and replace confirmation', () => {
         ['500 JSON', { ok: false, status: 500, data: { error: 'boom' } }],
         ['non-JSON success response', { ok: true, status: 200, json: async () => { throw new SyntaxError('bad json'); } }],
         ['missing body object', { ok: true, status: 200, data: null }],
+        ['non-JSON 409', { ok: false, status: 409, json: async () => { throw new SyntaxError('bad json'); } }],
+        ['409 with no code', { ok: false, status: 409, data: {} }],
+        ['409 with another code', { ok: false, status: 409, data: { code: 'other_conflict' } }],
     ])('shows a generic save error for %s and keeps the draft', async (_name, response) => {
         const h = harness({
             saveNote: async () => response,
@@ -1059,8 +1100,67 @@ describe('saving and replace confirmation', () => {
         expect(h.ctrl.saveErrorText).toBe('chatExport.saveFailed');
         expect(h.ctrl.result).toBe(draft);
         expect(h.ctrl.canSave).toBe(true);
+        expect(h.ctrl.reloading).toBe(false);
+        expect(h.ctrl.conflictNotice).toBe('');
+        expect(h.fetchDetail).toHaveBeenCalledTimes(1);
         expect(h.updateRecording).not.toHaveBeenCalled();
         expect(h.calls.toast).toHaveLength(0);
+    });
+
+    it('locks all controls while a 409 conflict reload is pending and unlocks after it', async () => {
+        let reloadStartedResolve;
+        const reloadStarted = new Promise((resolve) => { reloadStartedResolve = resolve; });
+        const pendingDetail = deferred();
+        let detailCount = 0;
+        const h = harness({
+            fetchDetail: () => {
+                detailCount += 1;
+                if (detailCount === 1) {
+                    return Promise.resolve({
+                        ok: true,
+                        status: 200,
+                        data: { title: 'Weekly sync', notes: 'Old notes.', is_owner: true, text_versions: { notes: 'v1' } },
+                    });
+                }
+                reloadStartedResolve();
+                return pendingDetail.promise;
+            },
+            saveNote: async () => ({ ok: false, status: 409, data: { code: 'text_changed', versions: { notes: 'v2' } } }),
+        });
+        await h.ctrl.openChatAsNote();
+        const saving = h.ctrl.save();
+        await reloadStarted;
+
+        expect(h.ctrl.open).toBe(true);
+        expect(h.ctrl.saving).toBe(false);
+        expect(h.ctrl.reloading).toBe(true);
+        expect(h.ctrl.controlsLocked).toBe(true);
+        expect(h.ctrl.canSave).toBe(false);
+        h.ctrl.close();
+        expect(h.ctrl.open).toBe(true);
+        const escape = { key: 'Escape', preventDefault: vi.fn(), stopPropagation: vi.fn() };
+        h.ctrl.onKeydown(escape);
+        expect(escape.preventDefault).toHaveBeenCalled();
+        expect(h.ctrl.open).toBe(true);
+        h.ctrl.setMode('replace');
+        expect(h.ctrl.mode).toBe('append');
+        h.ctrl.setPreviewView('block');
+        expect(h.ctrl.previewView).toBe('result');
+        await h.ctrl.save();
+        expect(h.saveNote).toHaveBeenCalledTimes(1);
+
+        pendingDetail.resolve({
+            ok: true,
+            status: 200,
+            data: { title: 'Weekly sync', notes: 'New notes.', is_owner: true, text_versions: { notes: 'v2' } },
+        });
+        await saving;
+        expect(h.ctrl.open).toBe(true);
+        expect(h.ctrl.reloading).toBe(false);
+        expect(h.ctrl.controlsLocked).toBe(false);
+        expect(h.ctrl.canSave).toBe(true);
+        expect(h.ctrl.currentNotes).toBe('New notes.');
+        expect(h.ctrl.baseVersion).toBe('v2');
     });
 
     it('locks Save, Close, and Escape while a save is in flight', async () => {
@@ -1071,6 +1171,7 @@ describe('saving and replace confirmation', () => {
         await h.ctrl.openChatAsNote();
         const saving = h.ctrl.save();
         expect(h.ctrl.saving).toBe(true);
+        expect(h.ctrl.controlsLocked).toBe(true);
         expect(h.ctrl.canSave).toBe(false);
         expect(h.ctrl.close).toBeDefined();
         h.ctrl.close();

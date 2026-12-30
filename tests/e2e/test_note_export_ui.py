@@ -713,7 +713,7 @@ def test_warnings_partials_thinking_and_preview_safety(app):
     assert "> " in preview
     assert "![img](http://remote.invalid/a.png)" in preview
     assert '<img src="http://remote.invalid/raw.png" onerror="window.__xss=1">' in preview
-    assert "errorWithMessage" not in preview
+    assert "boom" not in preview
     assert remote_requests == [], f"preview loaded remote content: {remote_requests}"
 
     warnings = dialog.locator(".ne-warnings")
@@ -896,6 +896,41 @@ def test_dialog_accessibility_focus_and_escape(app):
     app.check("note export dialog accessibility")
 
 
+def test_unavailable_target_drops_thread_and_selects_neighbour(app):
+    _basic_chat(app, answer="Answer before it disappears.")
+    panel = app.page.locator(".floating-chat-panel")
+    rid = app.ids[TITLE]
+    has_chat = """(id) => {
+        const state = document.querySelector('#app')._vnode.component.setupState;
+        return state.chatThreads.hasChat(id);
+    }"""
+    assert app.page.evaluate(has_chat, rid) is True
+    path = f"/api/recordings/{rid}"
+    app.problems.expect(404, path)
+    app.page.route(
+        f"{BASE}{path}",
+        lambda route: route.fulfill(status=404, content_type="application/json",
+                                    body=json.dumps({"error": "not found"})),
+    )
+    panel.locator(f"button[aria-label='{en('chatExport.saveChatAsNote')}']").click()
+    dialog = app.page.locator(PANEL)
+    dialog.wait_for(state="visible", timeout=WAIT)
+    error = dialog.locator(".ne-state--error")
+    error.wait_for(state="visible", timeout=WAIT)
+    assert en("chatExport.recordingUnavailable") in error.inner_text()
+    assert dialog.locator(".ne-footer .btn--primary").count() == 0
+    app.page.unroute(f"{BASE}{path}")
+
+    assert app.page.evaluate(has_chat, rid) is False
+    selected = app.page.evaluate(
+        "() => document.querySelector('#app')._vnode.component.setupState.selectedRecording?.id"
+    )
+    assert selected is not None and int(selected) != rid
+    assert rid not in app.row_ids()
+    _cancel_dialog(dialog)
+    app.check("unavailable note export target")
+
+
 def test_phone_chat_action_row_and_full_sheet(phone_app):
     app = phone_app
     _save(app, TITLE, notes="Phone existing note.")
@@ -946,4 +981,45 @@ def test_phone_chat_action_row_and_full_sheet(phone_app):
     preview = _preview(dialog)
     _save_dialog(page, dialog)
     assert app.record(TITLE)["notes"] == preview
+
+    # The narrowest phone layout keeps the action row on one line and the
+    # dialog as a full sheet with its footer inside the viewport.
+    page.set_viewport_size({"width": 320, "height": 568})
+    page.wait_for_timeout(200)
+    actions = page.locator('[data-phone-acts="chat"]')
+    actions.wait_for(state="visible", timeout=WAIT)
+    narrow_sizes = actions.locator("button").evaluate_all(
+        "els => els.map((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height, r.top]; })"
+    )
+    assert len(narrow_sizes) == 3
+    assert all(width >= 44 and height >= 44 for width, height, _ in narrow_sizes), narrow_sizes
+    assert max(top for *_, top in narrow_sizes) - min(top for *_, top in narrow_sizes) < 2, (
+        f"the 320px action row wrapped: {narrow_sizes}")
+    narrow_overflow = page.evaluate(
+        "() => { const el = document.querySelector('[data-phone-acts=\"chat\"]');"
+        " return [el.scrollWidth, el.clientWidth]; }"
+    )
+    assert narrow_overflow[0] <= narrow_overflow[1] + 1, (
+        f"the 320px action row overflows: {narrow_overflow}")
+
+    actions.locator('[data-phone-note="chat"]').click()
+    dialog = page.locator(PANEL)
+    dialog.wait_for(state="visible", timeout=WAIT)
+    dialog.locator(PREVIEW).wait_for(state="visible", timeout=WAIT)
+    page.wait_for_function(
+        "(selector) => { const el = document.querySelector(selector);"
+        " return el && el.getAnimations().every((a) => a.playState === 'finished'); }",
+        arg=PANEL,
+        timeout=WAIT,
+    )
+    narrow_sheet = dialog.bounding_box()
+    assert narrow_sheet["width"] >= 320 - 1 and narrow_sheet["height"] >= 568 - 1, narrow_sheet
+    narrow_footer = dialog.locator(".ne-footer .btn--primary").bounding_box()
+    assert narrow_footer["y"] + narrow_footer["height"] <= 568 + 1, narrow_footer
+    assert narrow_footer["width"] >= 44 and narrow_footer["height"] >= 44
+    page_overflow = page.evaluate(
+        "() => [document.documentElement.scrollWidth, window.innerWidth]"
+    )
+    assert page_overflow[0] <= page_overflow[1] + 1, f"the 320px page overflows: {page_overflow}"
+    _cancel_dialog(dialog)
     app.check("phone chat note export")

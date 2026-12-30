@@ -117,6 +117,7 @@ function initialFields() {
         saveErrorKind: '',
         disabledReason: '',
         canSave: false,
+        controlsLocked: false,
         saving: false,
         announcement: '',
         maxChars: MAX_NOTE_CHARS,
@@ -342,11 +343,20 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         return '';
     }
 
-    function refreshDerived() {
-        s.disabledReason = computeDisabledReason();
-        s.canSave = !!(s.loaded && !s.loading && !s.unavailable && !s.loadFailed && !s.saving
+    function isLocked() {
+        return !!(s.saving || pendingSave || s.reloading);
+    }
+
+    function fieldsSubmittable() {
+        return !!(s.loaded && !s.loading && !s.unavailable && !s.loadFailed && !s.saving
             && !s.reloading && !s.conflictReloadFailed && !s.overLimit
             && s.includedCount > 0);
+    }
+
+    function refreshDerived() {
+        s.controlsLocked = isLocked();
+        s.disabledReason = computeDisabledReason();
+        s.canSave = !!(fieldsSubmittable() && !pendingSave);
     }
 
     function recompute({ announce = false } = {}) {
@@ -409,6 +419,10 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         s.saveErrorText = text;
         s.announcement = text;
         refreshDerived();
+    }
+
+    function hasValidDetail(data) {
+        return !!(data && typeof data === 'object' && typeof data.is_owner === 'boolean');
     }
 
     function applyDetail(detail, { initial = false } = {}) {
@@ -553,7 +567,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
             return;
         }
         s.loading = false;
-        if (res.networkError || !res.ok || res.invalidJson || !res.data || typeof res.data !== 'object') {
+        if (res.networkError || !res.ok || res.invalidJson || !hasValidDetail(res.data)) {
             s.loadFailed = true;
             s.announcement = safeT('chatExport.loadFailed');
             refreshDerived();
@@ -584,7 +598,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
             handleUnavailable(targetId);
             return;
         }
-        if (res.networkError || !res.ok || res.invalidJson || !res.data || typeof res.data !== 'object') {
+        if (res.networkError || !res.ok || res.invalidJson || !hasValidDetail(res.data)) {
             s.conflictReloadFailed = true;
             s.conflictNotice = safeT('chatExport.notesChangedReloadFailed');
             s.announcement = s.conflictNotice;
@@ -726,18 +740,18 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     async function retryLoad() {
-        if (!s.open || s.loading || s.unavailable || s.targetId == null) return;
+        if (!s.open || s.loading || s.unavailable || s.targetId == null || isLocked()) return;
         const token = ++loadToken;
         await loadInitial(token);
     }
 
     async function retryReload() {
-        if (!s.open || s.reloading || s.saving || pendingSave || !s.conflictReloadFailed) return;
+        if (!s.open || isLocked() || !s.conflictReloadFailed) return;
         await reloadAfterConflict(s.targetId);
     }
 
     function setScope(value) {
-        if (s.saving || pendingSave) return;
+        if (isLocked()) return;
         if (value !== 'whole' && value !== 'selected') return;
         if (value === 'selected' && !s.hasAnswerOption) return;
         if (s.scope === value) return;
@@ -747,7 +761,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     function setMode(value) {
-        if (s.saving || pendingSave) return;
+        if (isLocked()) return;
         if (value !== 'append' && value !== 'prepend' && value !== 'replace') return;
         if (s.mode === value) return;
         s.mode = value;
@@ -756,7 +770,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     function setPreviewView(value) {
-        if (s.saving || pendingSave) return;
+        if (isLocked()) return;
         if (value !== 'result' && value !== 'block') return;
         if (s.previewView === value) return;
         s.previewView = value;
@@ -778,7 +792,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     async function save() {
-        if (!s.open || s.saving || pendingSave || !s.canSave) return;
+        if (!s.open || isLocked() || !s.canSave) return;
         pendingSave = true;
         refreshDerived();
         try {
@@ -793,9 +807,9 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
                     focusCancel: true,
                 });
                 if (agreed !== true) return;
-                if (!s.open || !s.canSave) return;
+                if (!s.open || !fieldsSubmittable()) return;
             }
-            if (!s.open || !s.canSave) return;
+            if (!s.open || !fieldsSubmittable()) return;
 
             s.saving = true;
             s.saveErrorText = '';
@@ -820,11 +834,16 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
                     safeT(offline ? 'chatExport.offlineSave' : 'chatExport.unconfirmedSave'));
                 return;
             }
+            if (res.invalidJson) {
+                setSaveError('server', safeT('chatExport.saveFailed'));
+                return;
+            }
             if (res.status === 404) {
                 handleUnavailable(targetId);
                 return;
             }
-            if (res.status === 409 && (!res.data || res.data.code == null || res.data.code === 'text_changed')) {
+            if (res.status === 409 && res.data && typeof res.data === 'object'
+                && res.data.code === 'text_changed') {
                 await reloadAfterConflict(targetId);
                 return;
             }
@@ -836,7 +855,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
                 setSaveError('invalid', text);
                 return;
             }
-            if (!res.ok || res.invalidJson || !res.data || typeof res.data !== 'object') {
+            if (!res.ok || !res.data || typeof res.data !== 'object') {
                 setSaveError('server', safeT('chatExport.saveFailed'));
                 return;
             }
@@ -870,7 +889,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     function close() {
-        if (s.saving || pendingSave) return;
+        if (isLocked()) return;
         if (!s.open) return;
         closeInternal({ restoreFocus: true });
     }
@@ -880,7 +899,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         if (event.key === 'Escape' || event.key === 'Esc') {
             if (typeof event.preventDefault === 'function') event.preventDefault();
             if (typeof event.stopPropagation === 'function') event.stopPropagation();
-            if (s.saving || pendingSave) return;
+            if (isLocked()) return;
             close();
             return;
         }

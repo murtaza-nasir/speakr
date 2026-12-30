@@ -3268,10 +3268,43 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const handleNoteTargetUnavailable = (targetId) => {
                 if (targetId == null) return;
-                recordings.value = (recordings.value || []).filter((recording) => !recordingIdMatches(recording, targetId));
-                if (recordingIdMatches(selectedRecording.value, targetId)) {
-                    selectedRecording.value = null;
-                    if (currentView.value === 'detail') currentView.value = null;
+                const wasSelected = recordingIdMatches(selectedRecording.value, targetId);
+                const deletedIndex = (recordings.value || [])
+                    .findIndex((recording) => recordingIdMatches(recording, targetId));
+                const wasListed = deletedIndex !== -1;
+
+                recordings.value = (recordings.value || [])
+                    .filter((recording) => !recordingIdMatches(recording, targetId));
+                if (typeof utils.onRecordingsDeleted === 'function') {
+                    utils.onRecordingsDeleted([targetId]);
+                }
+                if (wasListed && (totalRecordings.value || 0) > 0) {
+                    totalRecordings.value--;
+                }
+                if (uploadQueue?.value) {
+                    uploadQueue.value = uploadQueue.value
+                        .filter((item) => !recordingIdMatches({ id: item.recordingId }, targetId));
+                }
+                if (allJobs?.value) {
+                    allJobs.value = allJobs.value
+                        .filter((job) => !recordingIdMatches({ id: job.recording_id }, targetId));
+                }
+
+                if (wasSelected) {
+                    const remaining = recordings.value;
+                    if (remaining.length > 0) {
+                        const next = remaining[Math.min(Math.max(deletedIndex, 0), remaining.length - 1)];
+                        if (typeof utils.selectRecording === 'function') {
+                            const result = utils.selectRecording(next);
+                            if (result && typeof result.catch === 'function') result.catch(() => {});
+                        } else {
+                            selectedRecording.value = next;
+                            currentView.value = 'detail';
+                        }
+                    } else {
+                        selectedRecording.value = null;
+                        if (currentView.value === 'detail') currentView.value = null;
+                    }
                 }
             };
 
