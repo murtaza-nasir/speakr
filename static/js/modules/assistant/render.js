@@ -10,11 +10,11 @@
  */
 
 import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceTitle } from './citations.js';
+import { SOURCES_HEADING_RE } from './sources-tail.js';
 
 const TS_RE = /\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]/g;
 // Notes about earlier answers that a model may echo back
 const LEAKED_NOTE_RE = /^\[(citations in this answer|citations were displayed|research performed|note about the assistant)/i;
-const SOURCES_HEADING_RE = /^(sources?|references?|quellen|fuentes|fontes|источники|来源)\s*:?$/i;
 
 const textNodes = (root, test) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
