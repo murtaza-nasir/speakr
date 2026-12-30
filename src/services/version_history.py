@@ -22,7 +22,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, inspect as sa_inspect, select
+from sqlalchemy import func, inspect as sa_inspect, select, text as sql_text
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.database import db
@@ -260,6 +260,18 @@ def _update(session, version, **values):
     session.execute(table.update().where(table.c.id == version.id).values(**values))
 
 
+def _lock(session, recording_id):
+    """Let no other save change this recording or its versions until the
+    commit. The versions are read and then written again; two saves at once
+    would otherwise leave changes that do not fit the text after them."""
+    from src.models import Recording
+    if session.get_bind().dialect.name == 'sqlite':
+        # A write takes the lock of the whole database; nothing is changed
+        session.execute(sql_text('UPDATE recording SET id = id WHERE id = :id'), {'id': recording_id})
+    else:
+        session.execute(select(Recording.id).where(Recording.id == recording_id).with_for_update(key_share=True))
+
+
 def keep_replaced(session, recording, now):
     """Keep the texts this flush replaces (the before_flush listener)."""
     reasons = session.info.get('version_reasons') or {}
@@ -274,11 +286,11 @@ def keep_replaced(session, recording, now):
         owner = session.get(User, recording.user_id) if recording.user_id else None
         if not is_on(owner):
             return
+        _lock(session, recording.id)
         for column in changed:
             # The stored text, not the one this request has read: another
             # request can have saved in between
-            old = session.execute(select(getattr(Recording, column)).where(
-                Recording.id == recording.id).with_for_update(key_share=True)).scalar()
+            old = session.execute(select(getattr(Recording, column)).where(Recording.id == recording.id)).scalar()
             read = sa_inspect(recording).attrs[column].history.deleted
             try:
                 _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now,
@@ -500,6 +512,7 @@ def texts_from(recording, field, version_id):
 
 def drop_if_newest(recording, version):
     """Delete the version when it is the newest of its text. The caller commits."""
+    _lock(db.session, recording.id)
     newest = _newest(db.session, recording.id, version.field)
     if newest is None or newest.id != version.id:
         return False

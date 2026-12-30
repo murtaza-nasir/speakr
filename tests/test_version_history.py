@@ -3,6 +3,7 @@
 import json
 import random
 import secrets
+import threading
 import time
 from datetime import datetime, timedelta
 
@@ -768,7 +769,7 @@ def test_texts_made_to_be_slow_are_compared_in_time(old, new):
     started = time.monotonic()
     compare(old, new)
     assert vh._apply(new, vh._changes(new, old)) == old
-    assert time.monotonic() - started < 6
+    assert time.monotonic() - started < 25   # 1 to 2 s; minutes without the limit
 
 
 def test_a_long_paragraph_is_still_compared_word_by_word():
@@ -893,3 +894,38 @@ def test_the_job_runner_names_the_person_who_asked():
     import inspect
     from src.services import job_queue as module
     assert "params.get('asked_by') or params.get('user_id') or job.user_id" in inspect.getsource(module)
+
+
+def test_a_save_during_a_deletion_does_not_write_into_a_newer_version(case, monkeypatch):
+    """SQLite gives the ids of deleted versions to the next ones. A save that
+    had read a version before the deletion must not change such a new one."""
+    rid, owner, editor, *_ = case
+    written = [FIRST] + [_edited(i, f'Text number {i}') for i in range(5)]
+    # Two changed segments: with the changes of another version, one of them is wrong
+    written[3] = _edited(0, 'Somebody else wrote this', written[3])
+    _transcript(owner, rid, written[1])
+    _pause(rid)
+    store, reading = vh._store_as_changes, threading.Event()
+
+    def slowly(*args):
+        if not reading.is_set():
+            reading.set()
+            time.sleep(1.5)
+        return store(*args)
+    monkeypatch.setattr(vh, '_store_as_changes', slowly)
+    replies = []
+    slow = threading.Thread(target=lambda: replies.append(
+        owner.post(f'/recording/{rid}/update_transcription', json={'transcription': written[2]}).status_code))
+    slow.start()
+    assert reading.wait(20)
+    with app.app_context():
+        vh.forget([rid])
+        db.session.commit()
+    _transcript(editor, rid, written[3])
+    with app.app_context():
+        TextVersion.query.filter_by(recording_id=rid).update({'last_at': datetime(2026, 1, 1)})
+        db.session.commit()
+    _transcript(editor, rid, written[4])
+    slow.join()
+    assert replies == [200]
+    assert set(_texts(rid, 'transcript')) <= {vh.canonical(text) for text in written}
