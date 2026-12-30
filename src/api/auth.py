@@ -1197,8 +1197,8 @@ def account():
                 keep = 'keep_version_history' in request.form
                 if version_history.allowed() and keep != (current_user.keep_version_history is not False):
                     current_user.keep_version_history = keep
-                    if not keep:
-                        version_history.forget_of_user(current_user)
+                    removed = 0 if keep else version_history.forget_of_user(current_user)
+                    audit.record_in_tx('auth.version_history.changed', details={'enabled': keep, 'count': removed})
             # Speaker stats on the recording page: the same rule, so a form
             # without the checkbox cannot turn them off.
             if 'show_speaker_stats_shown' in request.form:

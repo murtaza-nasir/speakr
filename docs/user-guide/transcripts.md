@@ -139,7 +139,7 @@ To see the versions, open the menu with the three dots on a recording and choose
 
 Only the owner of a recording can see its version history. The history is hidden from everyone with access to a shared recording, including people who can edit the recording.
 
-Versions are kept for 90 days unless your administrator has set another period, and the number of versions is limited. To remove all earlier versions of one recording, choose **Delete history**. When a recording is trimmed, the earlier versions of the transcript are also removed, because they contain the text of the removed parts. To stop keeping versions, turn off **Keep version history** under **Account → Preferences**. The stored versions of all your recordings are then deleted.
+Versions are kept for 90 days unless your administrator has set another period, and the number of versions is limited. To remove all earlier versions of one recording, choose **Delete history**. When a recording is trimmed, the earlier versions of the transcript are also removed, because they contain the text of the removed parts. When a new summary is also requested for the trim, the earlier versions of the summary are removed as soon as the new summary is finished. To stop keeping versions, turn off **Keep version history** under **Account → Preferences**. The stored versions of all your recordings are then deleted.
 
 ## View Options
 

@@ -3,17 +3,18 @@ the words in them. Nothing here knows what a version is."""
 
 import re
 from collections import Counter
-from difflib import SequenceMatcher
 from itertools import groupby
 
-from src.services.text_align import aligned, pairs_to_compare
+from src.services.text_align import aligned, limited_opcodes
 from src.services.transcript_segments import segments_of
 
 # Lines sent to the page. A new transcription differs in every line.
 MAX_ROWS = 400
-# The words of all shown lines that are compared, as pairs of equal words to
-# look at. Past that, a line is shown as replaced as a whole.
-MAX_PAIRS = 1000000
+# The steps for comparing the words of all shown lines, and of one line. Past
+# that, only the words that are once in both lines are matched, or the line is
+# shown as replaced as a whole.
+MAX_STEPS = 8000000
+MAX_STEPS_OF_LINE = 2000000
 # Unchanged lines shown before and after a change
 CONTEXT = 1
 
@@ -38,13 +39,15 @@ def _time(value):
 
 
 def _parts(old, new, budget):
-    """[[kind, text]] with the kinds '=', '-' and '+'. budget: [pairs left]."""
+    """[[kind, text]] with the kinds '=', '-' and '+'. budget: [steps left]."""
     if old == new:
         return [['=', new]] if new else []
     a, b = _WORDS.findall(old), _WORDS.findall(new)
-    budget[0] -= pairs_to_compare(a, b)
-    if budget[0] < 0:
+    if budget[0] <= 0:
         return [part for part in (['-', old], ['+', new]) if part[1]]
+    codes = limited_opcodes(a, b, budget, MAX_STEPS_OF_LINE)
+    if codes is None:
+        codes = aligned(a, b, budget)
     out = []
 
     def add(kind, words):
@@ -54,7 +57,7 @@ def _parts(old, new, budget):
         elif text:
             out.append([kind, text])
 
-    for tag, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+    for tag, i1, i2, j1, j2 in codes:
         if tag == 'equal':
             add('=', b[j1:j2])
         else:
@@ -120,7 +123,7 @@ def compare(old_text, new_text):
     lines that differ, and `cut` is true when not all of them are in `rows`."""
     old, new = lines_of(old_text), lines_of(new_text)
     codes = list(_with_times(aligned(*([line[:2] for line in lines] for lines in (old, new))), old, new))
-    budget = [MAX_PAIRS]
+    budget = [MAX_STEPS]
     rows, changes, cut = [], 0, False
     for index, (tag, i1, i2, j1, j2) in enumerate(codes):
         if len(rows) >= MAX_ROWS:

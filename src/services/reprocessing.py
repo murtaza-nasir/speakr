@@ -345,22 +345,25 @@ def queue_summary_reprocess(recording, user, custom_prompt=None, prompt_mode='re
                              restore_state=restore_state)
 
 
-def queue_follow_up_summary(recording, user):
+def queue_follow_up_summary(recording, user, after_trim=False):
     """Queue the summary that follows an edit of the transcript. Returns the job id.
 
     New speaker names, an edited transcript and a trim ask for it with
     regenerate_summary. The edit itself checks access; the summary keeps the
     form of the current one (follow_up_summary_params). A recording that is
     processing is refused with ReprocessError (recording_already_processing).
+    after_trim: the earlier summaries describe what was cut and are not kept.
     """
     from src.services.job_queue import job_queue
     if is_processing(recording):
         raise ReprocessError('recording_already_processing')
-    return job_queue.enqueue(user_id=user.id, recording_id=recording.id, job_type='summarize',
-                             params=follow_up_summary_params(recording, user))
+    params = follow_up_summary_params(recording, user)
+    if after_trim:
+        params['after_trim'] = True
+    return job_queue.enqueue(user_id=user.id, recording_id=recording.id, job_type='summarize', params=params)
 
 
-def follow_up_summary_after_edit(recording, user):
+def follow_up_summary_after_edit(recording, user, after_trim=False):
     """Queue the summary that follows a saved edit, or defer it.
 
     The edit is committed before this is called and stays saved either way.
@@ -371,7 +374,7 @@ def follow_up_summary_after_edit(recording, user):
     (summary_deferred).
     """
     try:
-        queue_follow_up_summary(recording, user)
+        queue_follow_up_summary(recording, user, after_trim)
     except ReprocessError:
         recording.follow_up_summary_user_id = user.id
         db.session.commit()

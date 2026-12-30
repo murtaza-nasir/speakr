@@ -749,3 +749,114 @@ def test_a_newer_text_that_is_saved_over_is_kept(case):
     _save(owner, rid, summary='From the second tab', base_versions={'summary': f'over:{newer}'})
     _save(owner, rid, summary='And one more word')
     assert _texts(rid, 'summary') == ['From the first tab', 'First summary']
+
+
+# ---- the findings of the review before v0.12.20 ---------------------------------
+
+def _words(first, count, second):
+    """Characters without spaces, every other one the same in two such texts."""
+    return ''.join(chr(first + i) + chr(second + i) for i in range(count))
+
+
+@pytest.mark.parametrize('old, new', [
+    (_words(0x3400, 6000, 0x5000), _words(0x3400, 6000, 0x7000)),              # all different, one line
+    ('a b ' * 40000, 'b a ' * 40000),
+    ('\n'.join(f'{i % 9000}' for i in range(40000)), '\n'.join(f'{i % 9000} x' if i % 2 else f'{i % 9000}' for i in range(40000))),
+    ('\n'.join('a b ' * 500 + str(i) for i in range(400)), '\n'.join('b a ' * 500 + str(i) for i in range(400))),
+])
+def test_texts_made_to_be_slow_are_compared_in_time(old, new):
+    started = time.monotonic()
+    compare(old, new)
+    assert vh._apply(new, vh._changes(new, old)) == old
+    assert time.monotonic() - started < 6
+
+
+def test_a_long_paragraph_is_still_compared_word_by_word():
+    words = [f'word{i % 700}' for i in range(6000)]
+    changed = words[:3000] + ['inserted'] + words[3001:]
+    row = compare(' '.join(words), ' '.join(changed))['rows'][0]
+    assert ['-', words[3000]] in row['text'] and ['+', 'inserted'] in row['text']
+
+
+@pytest.mark.parametrize('field', ['transcription', 'transcription_translation'])
+def test_a_transcript_must_be_text(case, field):
+    rid, _owner, editor, *_ = case
+    reply = editor.post(f'/recording/{rid}/update_transcription', json={field: 5})
+    assert reply.status_code == 400 and reply.get_json()['code'] == 'field_must_be_string'
+
+
+@pytest.mark.parametrize('text', ['[' * 200000, '[{"a":' * 50000, '[1]', '{}'])
+def test_no_text_keeps_the_replaced_transcript_out_of_the_history(case, text):
+    rid, _owner, editor, *_ = case
+    _transcript(editor, rid, text)
+    assert _texts(rid, 'transcript') == [vh.canonical(FIRST)]
+
+
+def test_a_damaged_version_does_not_lose_the_replaced_text(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    _pause(rid)
+    with app.app_context():
+        TextVersion.query.filter_by(recording_id=rid).update({'data': b'damaged'})
+        db.session.commit()
+    _save(owner, rid, summary='Third')
+    with app.app_context():
+        newest = TextVersion.query.filter_by(recording_id=rid).order_by(TextVersion.id.desc()).first()
+        assert vh._unpack(newest.data) == 'Second'
+
+
+def _new_summary(rid, user_id, text, **options):
+    """As a job writes it."""
+    with app.app_context(), vh.job_of(user_id, **options):
+        db.session.get(Recording, rid).summary = text
+        db.session.commit()
+
+
+def test_summaries_an_editor_asks_for_do_not_push_out_those_of_the_owner(case):
+    rid, owner, _editor, _x, uids = case
+    with app.app_context():
+        system_settings.save('version_history_max_versions', '3')
+    _save(owner, rid, summary='By the owner')
+    for i in range(6):
+        _new_summary(rid, uids[1], f'AI {i}')
+        _pause(rid, 61)
+    texts = _texts(rid, 'summary')
+    assert 'By the owner' in texts and 'First summary' in texts
+    newest = _versions(owner, rid, 'summary')[0]
+    assert newest['by'] == 'Eddie Editor' and newest['kinds'] == ['summarize']
+
+
+def test_a_new_summary_after_a_trim_removes_the_earlier_ones(case):
+    rid, owner, _editor, _x, uids = case
+    _save(owner, rid, summary='About the cut part')
+    _new_summary(rid, uids[0], '[Summary generation failed: timeout]', keep_summary=False)
+    assert 'About the cut part' in _texts(rid, 'summary')
+    _new_summary(rid, uids[0], 'About the rest', keep_summary=False)
+    assert _texts(rid, 'summary') == []
+
+
+def test_a_text_saved_by_another_request_meanwhile_is_kept(case):
+    rid, owner, _editor, _x, uids = case
+    with app.app_context():
+        rec = db.session.get(Recording, rid)
+        assert rec.summary == 'First summary'
+        with app.app_context():
+            other = db.session.get(Recording, rid)
+            other.summary = 'Saved meanwhile'
+            db.session.commit()
+        rec.summary = 'Third'
+        db.session.commit()
+    assert _texts(rid, 'summary') == ['Saved meanwhile', 'First summary']
+
+
+def test_turning_the_history_off_is_in_the_audit_log(case):
+    from src.models import AuditEvent
+    rid, owner, _editor, _x, uids = case
+    _save(owner, rid, summary='Second')
+    for keep in ({}, {'keep_version_history': 'on'}):
+        owner.post('/account', data={'preferences_form': '1', 'keep_version_history_shown': '1', **keep})
+    with app.app_context():
+        rows = AuditEvent.query.filter_by(event='auth.version_history.changed', actor_user_id=uids[0]).order_by(
+            AuditEvent.id).all()
+        details = [row.details if isinstance(row.details, dict) else json.loads(row.details) for row in rows]
+    assert details[-2:] == [{'enabled': False, 'count': 1}, {'enabled': True, 'count': 0}]

@@ -18,6 +18,8 @@ import json
 import logging
 import re
 import zlib
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from sqlalchemy import func, inspect as sa_inspect, select
@@ -68,17 +70,17 @@ def _number(value):
 def canonical(text, field='transcript'):
     """The text in one spelling. A transcript is stored by the server and by
     the browser as different JSON of the same segments (spaces, 1.0 and 1)."""
-    text = text or ''
+    text = str(text or '')
     if field != 'transcript' or not text.startswith('['):
         return text
     try:
         data = json.loads(text)
+        if not isinstance(data, list) or not all(isinstance(seg, dict) for seg in data):
+            return text
+        return json.dumps([{key: _number(value) for key, value in seg.items()} for seg in data],
+                          ensure_ascii=False, separators=(',', ':'))
     except (ValueError, RecursionError):
         return text
-    if not isinstance(data, list) or not all(isinstance(seg, dict) for seg in data):
-        return text
-    return json.dumps([{key: _number(value) for key, value in seg.items()} for seg in data],
-                      ensure_ascii=False, separators=(',', ':'))
 
 
 def _pieces(text):
@@ -162,11 +164,26 @@ def _is_kept_text(text, field):
     return field != 'summary' or not text.startswith(tuple(SUMMARY_NEEDS_PREFIXES))
 
 
+# (user id, whether replaced summaries are kept) of the job that runs
+_job = ContextVar('version_history_job', default=(None, True))
+
+
+@contextmanager
+def job_of(user_id, keep_summary=True):
+    """What a job writes was asked for by this user. With keep_summary False,
+    a new summary also removes the earlier ones: they describe what was cut."""
+    token = _job.set((user_id, keep_summary))
+    try:
+        yield
+    finally:
+        _job.reset(token)
+
+
 def _actor():
-    """(user id, name of the API token) of this request, None where there is none."""
+    """(user id, name of the API token) of this request, or of the job."""
     from flask import has_request_context
     if not has_request_context():
-        return None, None
+        return _job.get()[0], None
     from flask_login import current_user
     from src.utils.token_auth import current_api_token
     token = current_api_token()
@@ -176,9 +193,12 @@ def _actor():
 def _edits(old, new):
     """What a person changed in a transcript: the text, speaker names, times."""
     try:
-        a, b = json.loads(old), json.loads(new)
-    except ValueError:
+        return _edits_of(json.loads(old), json.loads(new))
+    except (ValueError, RecursionError):
         return {'edit'}
+
+
+def _edits_of(a, b):
     if not all(isinstance(segments, list) and all(isinstance(s, dict) for s in segments) for segments in (a, b)):
         return {'edit'}
 
@@ -250,11 +270,14 @@ def keep_replaced(session, recording, now):
         if not is_on(owner):
             return
         for column in changed:
-            history = sa_inspect(recording).attrs[column].history
-            old = history.deleted[0] if history.deleted else session.execute(
-                select(getattr(Recording, column)).where(Recording.id == recording.id)).scalar()
+            # The stored text, not the one this request has read: another
+            # request can have saved in between
+            old = session.execute(select(getattr(Recording, column)).where(
+                Recording.id == recording.id).with_for_update()).scalar()
+            read = sa_inspect(recording).attrs[column].history.deleted
             try:
-                _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now)
+                _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now,
+                      unseen=bool(read) and (read[0] or '') != (old or ''))
             except SQLAlchemyError:
                 raise
             except Exception as error:
@@ -269,13 +292,20 @@ def _is_mostly_removed(old, new):
     return bool(old.strip()) and (not new.strip() or len(old) - len(new) > max(200, len(old) / 2))
 
 
-def _keep(session, recording, owner, field, old, new, reason, now):
+def _keep(session, recording, owner, field, old, new, reason, now, unseen=False):
+    """unseen: the old text was saved by another request after this one began."""
     old, new = canonical(old, field), canonical(new, field)
     if _shown(old) == _shown(new):
         return
+    from flask import has_request_context
+    by_person = has_request_context()
     user_id, token_name = _actor()
+    if field == 'summary' and not by_person and not _job.get()[1] and _is_kept_text(new, field):
+        table = _table()
+        session.execute(table.delete().where(table.c.recording_id == recording.id, table.c.field == field))
+        return
     # Notes a person starts, and what a restore fills, can be made empty again
-    was_empty = not old.strip() and (reason == 'restore' or field == 'notes' and reason is None and user_id is not None)
+    was_empty = not old.strip() and (reason == 'restore' or field == 'notes' and reason is None and by_person)
     if not was_empty and not _is_kept_text(old, field):
         # A canceled run puts the text back: it is no earlier version then
         newest = _newest(session, recording.id, field) if new else None
@@ -283,9 +313,9 @@ def _keep(session, recording, owner, field, old, new, reason, now):
             _drop_newest(session, newest)
         return
     if reason is None:
-        if user_id is None and field != 'summary':
+        if not by_person and field != 'summary':
             return  # the processing finishes its own transcript
-        if user_id is None:
+        if not by_person:
             reason = 'summarize'
     if reason is not None:
         reasons = {reason}
@@ -296,13 +326,13 @@ def _keep(session, recording, owner, field, old, new, reason, now):
     newest = _newest(session, recording.id, field)
     from src.services.edit_conflicts import saved_over
     if (newest is not None and reasons <= EDITS and EDITS.issuperset(newest.reason.split(','))
-            and not saved_over(COLUMNS[field]) and not _is_mostly_removed(old, new)
+            and not unseen and not saved_over(COLUMNS[field]) and not _is_mostly_removed(old, new)
             and newest.user_id == user_id and newest.token_name == token_name
             and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
         _update(session, newest, last_at=now, reason=_stored(reasons, newest))
         return
     data = _pack(old)
-    by_other = newest is not None and newest.user_id not in (owner.id, None)
+    by_other = newest is not None and newest.user_id != owner.id
     if by_other and not _has_room(session, recording.id, field, len(data)):
         # The replaced text was written by somebody else. It never pushes out
         # what the owner had: the change is added to the newest version.
@@ -319,8 +349,14 @@ def _keep(session, recording, owner, field, old, new, reason, now):
 
 def _store_as_changes(session, version, newer_text):
     """Store the version, until now the newest, as the changes from the text after it."""
-    changes = _changes(newer_text, _unpack(version.data))
-    data = _pack(json.dumps(changes, ensure_ascii=False, separators=(',', ':')))
+    try:
+        changes = _changes(newer_text, _unpack(version.data))
+        data = _pack(json.dumps(changes, ensure_ascii=False, separators=(',', ':')))
+    except (ValueError, zlib.error) as error:
+        # It stays whole, and the replaced text is kept in any case
+        logger.error("A version of the %s of recording %s stays whole: %s",
+                     version.field, version.recording_id, type(error).__name__)
+        return
     if len(data) < version.size:
         _update(session, version, data=data, size=len(data), is_whole=False)
 

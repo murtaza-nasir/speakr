@@ -1957,6 +1957,9 @@ def apply_transcription_update(recording_id, new_transcription=None, new_transla
 
     if new_transcription is None and new_translation is None:
         return None, (jsonify(api_error('no_transcription_data')), 400)
+    for field, value in (('transcription', new_transcription), ('transcription_translation', new_translation)):
+        if value is not None and not isinstance(value, str):
+            return None, (jsonify(api_error('field_must_be_string', field=field)), 400)
 
     # The incoming data could be a JSON string (from ASR edit) or plain text
     if new_transcription is not None:
@@ -1990,6 +1993,10 @@ def update_transcription(recording_id):
             return error
         if (edit_err := transcript_edit_error(rec)):
             return jsonify(api_error(edit_err)), 400
+        from src.utils.request_body import clean_fields
+        invalid = clean_fields(data, {'transcription': ('str', None), 'transcription_translation': ('str', None)})
+        if invalid:
+            return invalid
         from src.services.edit_conflicts import newer_text_refusal
         refusal = newer_text_refusal(
             data.get('base_versions'),

@@ -495,7 +495,7 @@ def run_trim_job(recording, params):
         user = db.session.get(User, params.get('user_id') or recording.user_id)
         if user is not None:
             # The cut stays; on a processing recording the summary waits.
-            summary_queued, deferred = follow_up_summary_after_edit(recording, user)
+            summary_queued, deferred = follow_up_summary_after_edit(recording, user, after_trim=True)
             if deferred:
                 current_app.logger.info(f"Trim of recording {recording.id}: the recording is processing; "
                                         f"the summary is queued when the processing ends")

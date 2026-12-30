@@ -2,24 +2,55 @@
 
 difflib alone takes minutes for long texts with many repeated lines, and this
 runs while a text is saved. aligned() first matches the pieces that occur
-once in both texts, and gives only the short ranges between them to difflib,
-so its time grows with the length of the texts and not with its square.
+once in both texts, and gives only the ranges between them to difflib, with a
+limit of steps, so its time grows with the length of the texts and not with
+its square.
 """
 
 from bisect import bisect_left
 from collections import Counter
 from difflib import SequenceMatcher
+from itertools import accumulate
 
-# The largest range given to difflib, as pairs of equal pieces to look at, and
-# the most of all ranges together
-MAX_PAIRS = 4000
-MAX_PAIRS_IN_ALL = 200000
+# The steps of difflib for one range, and for all ranges of two texts together.
+# Two million steps take about a quarter of a second.
+MAX_STEPS = 200000
+MAX_STEPS_IN_ALL = 2000000
 
 
-def pairs_to_compare(a, b):
-    """How many pairs of equal pieces two lists have: the work of difflib."""
-    in_b = Counter(b)
-    return sum(count * in_b[piece] for piece, count in Counter(a).items())
+class TooManySteps(Exception):
+    pass
+
+
+class _Limited(SequenceMatcher):
+    """difflib, with TooManySteps when `steps` are used up. Every block it
+    finds costs a pass over the whole range that is left, once for each piece
+    and for each place of the piece in the other list."""
+
+    def __init__(self, a, b, steps):
+        super().__init__(None, a, b, autojunk=False)
+        self.steps = steps
+        places = Counter(b)
+        self.cost = list(accumulate((1 + places[piece] for piece in a), initial=0))
+
+    def find_longest_match(self, alo=0, ahi=None, blo=0, bhi=None):
+        self.steps -= self.cost[len(self.a) if ahi is None else ahi] - self.cost[alo]
+        if self.steps < 0:
+            raise TooManySteps
+        return super().find_longest_match(alo, ahi, blo, bhi)
+
+
+def limited_opcodes(a, b, budget, most=MAX_STEPS):
+    """The opcodes of difflib, or None when they take more than `most` steps
+    or more than are left in budget ([steps])."""
+    allowed = min(most, budget[0])
+    matcher = _Limited(a, b, allowed)
+    try:
+        return matcher.get_opcodes()
+    except TooManySteps:
+        return None
+    finally:
+        budget[0] -= allowed - max(matcher.steps, 0)
 
 
 def _unique_matches(a, b):
@@ -44,9 +75,10 @@ def _unique_matches(a, b):
     return run[::-1]
 
 
-def aligned(a, b):
-    """The opcodes of difflib for two lists: (tag, a from, a to, b from, b to)."""
-    codes, budget = [], [MAX_PAIRS_IN_ALL]
+def aligned(a, b, budget=None):
+    """The opcodes of difflib for two lists: (tag, a from, a to, b from, b to).
+    budget: [steps left], shared by several calls."""
+    codes, budget = [], [MAX_STEPS_IN_ALL] if budget is None else budget
 
     def add(tag, i1, i2, j1, j2):
         if i1 == i2 and j1 == j2:
@@ -67,10 +99,9 @@ def aligned(a, b):
         while i2 - end > i1 and j2 - end > j1 and a[i2 - end - 1] == b[j2 - end - 1]:
             end += 1
         old, new = a[i1:i2 - end], b[j1:j2 - end]
-        pairs = pairs_to_compare(old, new) if old and new else 0
-        budget[0] -= pairs
-        if old and new and pairs <= MAX_PAIRS and budget[0] >= 0:
-            for tag, x1, x2, y1, y2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
+        found = limited_opcodes(old, new, budget) if old and new and budget[0] > 0 else None
+        if found is not None:
+            for tag, x1, x2, y1, y2 in found:
                 add(tag, i1 + x1, i1 + x2, j1 + y1, j1 + y2)
         else:
             add('replace', i1, i2 - end, j1, j2 - end)
