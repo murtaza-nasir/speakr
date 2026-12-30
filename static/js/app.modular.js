@@ -5,7 +5,7 @@ import { useRecordings } from './modules/composables/recordings.js';
 import { isValidDateInput } from './modules/utils/date-filter.js';
 import { resolveInitialSort } from './modules/utils/sort-preference.js';
 import { keepSelectionAfterReconcile } from './modules/utils/reconcile-selection.js';
-import { releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
+import { notesToShow, releasesToShow, releaseVersion } from './modules/utils/whats-new.js';
 import { copySpanLabel } from './modules/utils/copy-span.js';
 import { isPipelineStatus, isSettledStatus } from './modules/utils/recording-status.js';
 import { useUpload } from './modules/composables/upload.js';
@@ -4921,7 +4921,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                                 const available = window.i18n.keys ? window.i18n.keys('whatsNew.releases') : [wn.release];
                                 const releases = releasesToShow(available, wn.release, wn.seen, undefined, wn.features)
                                     .map((key) => ({ key, version: releaseVersion(key),
-                                                     items: window.i18n.items('whatsNew.releases.' + key) }))
+                                                     items: notesToShow(key, window.i18n.items('whatsNew.releases.' + key), wn.features) }))
                                     .filter((release) => release.items.length);
                                 if (releases.length) {
                                     whatsNew.value = { show: true, releases, items: releases[0].items,

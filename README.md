@@ -3,7 +3,7 @@
   <h1>Speakr</h1>
   <p><strong>Self-hosted transcription, summaries and search for recordings</strong></p>
   <p>
-    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.19-brightgreen.svg"></a>
+    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.20-brightgreen.svg"></a>
     <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
     <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
     <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
@@ -146,14 +146,14 @@ The following apps are developed and maintained by members of the community. I h
 | [Mimio](https://github.com/i-iooi-i/Mimio) | Windows | Desktop client with a floating recorder, in English and Simplified Chinese |
 | [speakr-mcp](https://github.com/jjsmackay/speakr-mcp) | MCP server | Access to recordings for AI assistants such as Claude Code |
 
-## Latest Release (v0.12.19)
+## Latest Release (v0.12.20)
 
-- Security: with an API token with the `upload` scope but without the `share` scope, an upload could still be shared with a group of the user. The `share` scope is now always checked. Versions 0.10.11 to 0.12.18 are affected.
-- Default tags and a default folder for uploads can be set for each API token. In an upload request, tags and a folder can also be given by name.
-- Only the person who created a group tag or group folder can now turn it into a personal tag or folder.
-- Fixed: with OpenASR 0.2.10 or later, a recording is now transcribed when a speaker has too little clean speech for a voice embedding.
+- Version history: earlier versions of transcripts, summaries and notes can be kept, compared and restored by the owner of a recording. An administrator can turn on the version history with `ENABLE_VERSION_HISTORY=true`.
+- If a transcript, a summary or notes were changed elsewhere during an edit, a confirmation is now required before the newer text is replaced.
+- Questions to Ambrose about how often something was said are now answered with exact totals by speaker and by recording.
+- Fixed: on an iPhone, the installed app is no longer covered by the status bar and the home indicator.
 
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.19) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.20) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Help and contributions
 

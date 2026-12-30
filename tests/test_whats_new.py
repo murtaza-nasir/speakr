@@ -76,7 +76,8 @@ def test_the_config_reports_the_release_and_what_was_seen(user):
         db.session.commit()
     data = _client(user).get("/api/config").get_json()["whats_new"]
     assert data == {"enabled": True, "release": release_key(), "seen": None,
-                    "version": data["version"], "features": {"meeting_calendar": False, "live_text": False}}
+                    "version": data["version"], "features": {"meeting_calendar": False, "live_text": False,
+                                                                     "version_history": False}}
     assert data["version"]
 
 
@@ -119,3 +120,9 @@ def test_the_config_says_whether_the_user_has_the_calendar(user, monkeypatch, av
 def test_the_config_says_whether_live_text_is_on(user, monkeypatch, on):
     monkeypatch.setattr("src.services.live_text.enabled", lambda: on)
     assert _client(user).get("/api/config").get_json()["whats_new"]["features"]["live_text"] is on
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_config_says_whether_the_version_history_is_allowed(user, monkeypatch, on):
+    monkeypatch.setattr("src.services.version_history.allowed", lambda: on)
+    assert _client(user).get("/api/config").get_json()["whats_new"]["features"]["version_history"] is on

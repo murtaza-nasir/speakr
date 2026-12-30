@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "Durante uma gravação no navegador, um rascunho do texto falado é exibido. As linhas podem ser copiadas para as notas.",
         "2": "Durante uma gravação, você pode perguntar ao Ambrose sobre o que foi dito até o momento."
+      },
+      "0_12_20": {
+        "1": "Você pode comparar e restaurar versões anteriores de uma transcrição, de um resumo ou de notas. Escolha “Histórico de versões” no menu de uma gravação.",
+        "2": "Se um texto foi alterado em outra aba ou por outra pessoa enquanto você o editava, uma confirmação é solicitada antes que o texto mais recente seja substituído.",
+        "3": "Você pode perguntar ao Ambrose quantas vezes uma palavra ou frase foi dita, e por quem."
       }
     }
   },

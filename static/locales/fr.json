@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "Un brouillon du texte parlé est affiché pendant un enregistrement dans le navigateur. Les lignes peuvent être copiées dans les notes.",
         "2": "Pendant un enregistrement, vous pouvez interroger Ambrose sur ce qui a été dit jusque-là."
+      },
+      "0_12_20": {
+        "1": "Vous pouvez comparer et restaurer les versions antérieures d'une transcription, d'un résumé ou de notes. Choisissez « Historique des versions » dans le menu d'un enregistrement.",
+        "2": "Si un texte a été modifié dans un autre onglet ou par une autre personne pendant que vous l'éditiez, une confirmation vous est demandée avant le remplacement du texte plus récent.",
+        "3": "Vous pouvez demander à Ambrose combien de fois un mot ou une expression a été prononcé, et par qui."
       }
     }
   },

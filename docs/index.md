@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.19: security update, and tags and a folder for uploads through the API"
-    A security problem with the scopes of API tokens is fixed. Default tags and a default folder for uploads can be set for each API token.
+!!! success "Latest Release: v0.12.20: version history for transcripts, summaries and notes"
+    Earlier versions of a text can be compared and restored. The version history is off by default and can be turned on by an administrator.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.19) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.20) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,12 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.20"
+    - Version history: earlier versions of transcripts, summaries and notes can be kept, compared and restored by the owner of a recording. An administrator can turn on the version history with `ENABLE_VERSION_HISTORY=true`.
+    - If a transcript, a summary or notes were changed elsewhere during an edit, a confirmation is now required before the newer text is replaced.
+    - Questions to Ambrose about how often something was said are now answered with exact totals by speaker and by recording.
+    - Fixed: on an iPhone, the installed app is no longer covered by the status bar and the home indicator.
+
 !!! info "Version 0.12.19"
     - Security: with an API token with the `upload` scope but without the `share` scope, an upload could still be shared with a group of the user. The `share` scope is now always checked. Versions 0.10.11 to 0.12.18 are affected.
     - Default tags and a default folder for uploads can be set for each API token. In an upload request, tags and a folder can also be given by name.
@@ -145,10 +151,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
     - Security: for LDAP users without a Speakr account, the limit for wrong passwords is now shared by all worker processes.
     - Fixed: processing could be blocked by a damaged audio file without a duration.
-
-!!! info "Version 0.12.16"
-    - Security: a person could register with the email address of another person as username. When a recording was then shared with that email address, or a group member was added by that email address, access was given to the wrong account. An email address is now matched only with the account that has this address. Versions 0.10.23 to 0.12.15 are affected.
-    - A new username can contain an `@` only if the username is the email address of the same account.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareReleaseKeys, releaseVersion, releasesToShow } from './whats-new.js';
+import { compareReleaseKeys, notesToShow, releaseVersion, releasesToShow } from './whats-new.js';
 
 const ALL = ['0_10_20', '0_10_21', '0_10_22', '0_11_0'];
 
@@ -31,6 +31,18 @@ describe('releasesToShow', () => {
     it('compares numerically, not as text', () => {
         expect(compareReleaseKeys('0_10_9', '0_10_20')).toBeLessThan(0);
         expect(releasesToShow(['0_10_9', '0_10_20', 'x'], '0_10_20', null)).toEqual(['0_10_20', '0_10_9']);
+    });
+});
+
+describe('notesToShow', () => {
+    const notes = ['history', 'edits', 'totals'];
+    it('leaves out a note about a feature that the user does not have', () => {
+        expect(notesToShow('0_12_20', notes, { version_history: true })).toEqual(notes);
+        expect(notesToShow('0_12_20', notes, { version_history: false })).toEqual(['edits', 'totals']);
+        expect(notesToShow('0_12_20', notes, undefined)).toEqual(['edits', 'totals']);
+    });
+    it('shows all notes of other releases', () => {
+        expect(notesToShow('0_12_13', notes, {})).toEqual(notes);
     });
 });
 

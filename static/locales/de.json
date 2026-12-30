@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "Während einer Aufnahme im Browser wird ein Entwurf des gesprochenen Textes angezeigt. Zeilen können in die Notizen übernommen werden.",
         "2": "Während einer Aufnahme können Sie Ambrose Fragen zum bisher Gesagten stellen."
+      },
+      "0_12_20": {
+        "1": "Frühere Versionen eines Transkripts, einer Zusammenfassung oder von Notizen können verglichen und wiederhergestellt werden. Wählen Sie dazu „Versionsverlauf“ im Menü einer Aufnahme.",
+        "2": "Wurde ein Text während der Bearbeitung in einem anderen Tab oder von einer anderen Person geändert, werden Sie gefragt, bevor der neuere Text ersetzt wird.",
+        "3": "Sie können Ambrose fragen, wie oft ein Wort oder ein Ausdruck gesagt wurde und von wem."
       }
     }
   },

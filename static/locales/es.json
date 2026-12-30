@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "Mientras grabas en el navegador, se muestra un borrador del texto hablado. Las líneas se pueden copiar en las notas.",
         "2": "Durante una grabación, puedes preguntar a Ambrose sobre lo que se ha dicho hasta el momento."
+      },
+      "0_12_20": {
+        "1": "Puedes comparar y restaurar versiones anteriores de una transcripción, un resumen o unas notas. Elige «Historial de versiones» en el menú de una grabación.",
+        "2": "Si un texto se modificó en otra pestaña o por otra persona mientras lo editabas, se te pregunta antes de reemplazar el texto más reciente.",
+        "3": "Puedes preguntar a Ambrose cuántas veces se dijo una palabra o una frase, y quién la dijo."
       }
     }
   },

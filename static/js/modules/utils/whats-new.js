@@ -13,6 +13,17 @@ export const WHATS_NEW_MAX_RELEASES = 5;
  */
 export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar', '0_12_18': 'live_text' };
 
+/** The same for single notes of a release: '<release>.<number of the note>'. */
+export const NOTE_REQUIRES = { '0_12_20.1': 'version_history' };
+
+/** The notes of a release without those about a feature that the user does not have. */
+export function notesToShow(key, notes, features = {}, requires = NOTE_REQUIRES) {
+    return notes.filter((_note, i) => {
+        const feature = requires[`${key}.${i + 1}`];
+        return !feature || features?.[feature] === true;
+    });
+}
+
 const KEY_RE = /^\d+_\d+_\d+$/;
 const isKey = (key) => KEY_RE.test(String(key || ''));
 const parts = (key) => String(key).split('_').map(Number);

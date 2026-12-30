@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "Ierakstīšanas laikā pārlūkā tiek rādīts runātā teksta melnraksts. Rindas var kopēt piezīmēs.",
         "2": "Ierakstīšanas laikā varat jautāt Ambrose par līdz šim teikto."
+      },
+      "0_12_20": {
+        "1": "Varat salīdzināt un atjaunot transkripta, kopsavilkuma vai piezīmju iepriekšējās versijas. Ieraksta izvēlnē izvēlieties “Versiju vēsture”.",
+        "2": "Ja rediģēšanas laikā teksts ir mainīts citā cilnē vai to ir mainījusi cita persona, pirms jaunākā teksta aizstāšanas tiek prasīts apstiprinājums.",
+        "3": "Varat jautāt Ambrose, cik reižu un kurš ir teicis kādu vārdu vai frāzi."
       }
     }
   },

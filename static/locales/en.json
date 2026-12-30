@@ -4970,6 +4970,11 @@
       "0_12_18": {
         "1": "A draft of the spoken text is shown while you record in the browser. Lines can be copied into your notes.",
         "2": "During a recording, you can ask Ambrose about what was said so far."
+      },
+      "0_12_20": {
+        "1": "You can compare and restore earlier versions of a transcript, a summary or notes. Choose Version history in the menu of a recording.",
+        "2": "If a text was changed in another tab or by another person while you were editing, you are asked before the newer text is replaced.",
+        "3": "You can ask Ambrose how often a word or phrase was said, and by whom."
       }
     }
   },
