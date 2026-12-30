@@ -71,7 +71,7 @@ from src.utils.search import text_contains, text_equals, transcript_contains
 from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
 from src.services.live_text import enabled as live_text_enabled
-from src.services.version_history import is_on as version_history_on
+from src.services.version_history import is_on as version_history_on, keep_apart
 from src.services.recording_filters import (
     needs_transcription_condition,
     needs_summary_condition,
@@ -1851,6 +1851,8 @@ def save_metadata():
                 # cleaned when converted to HTML (md_to_html), the only form ever
                 # shown as HTML.
                 recording.notes = data['notes']
+                if data.get('replaces_notes') is True:
+                    keep_apart(recording, 'notes')
             else:
                 # Shared user saves to personal_notes (requires SharedRecordingState)
                 from src.models.sharing import SharedRecordingState

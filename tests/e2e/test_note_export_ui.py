@@ -540,9 +540,11 @@ def test_conflict_reloads_preview_and_requires_second_save(app):
 def test_replace_with_version_history_and_restore(app):
     rid = app.ids[TITLE]
     _delete(app, f"/api/recordings/{rid}/versions")
-    _save(app, TITLE, notes="Original note before export.")
     _post(app, "/admin/settings", key="enable_version_history", value="true", setting_type="boolean")
     try:
+        # Written just before the export: autosaves of one session are one version
+        _save(app, TITLE, notes="Original")
+        _save(app, TITLE, notes="Original note before export.")
         app.open(TITLE)
         _basic_chat(app, answer="History answer.")
         panel = app.page.locator(".floating-chat-panel")
@@ -566,7 +568,7 @@ def test_replace_with_version_history_and_restore(app):
         vh = app.page.locator("[data-version-history]")
         vh.wait_for(timeout=WAIT)
         vh.locator('[data-vh-field="notes"]').click()
-        row = vh.locator("[data-vh-version]").last
+        row = vh.locator("[data-vh-version]").nth(1)
         row.wait_for(timeout=WAIT)
         row.click()
         restore = vh.locator("[data-vh-restore]:enabled")

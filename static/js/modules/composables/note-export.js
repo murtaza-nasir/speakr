@@ -133,7 +133,7 @@ async function defaultFetchDetail(id) {
     };
 }
 
-async function defaultSaveNote({ id, notes, base_versions: baseVersions }) {
+async function defaultSaveNote(payload) {
     const csrf = typeof document !== 'undefined'
         ? document.querySelector('meta[name="csrf-token"]')?.getAttribute('content')
         : null;
@@ -143,7 +143,7 @@ async function defaultSaveNote({ id, notes, base_versions: baseVersions }) {
             'Content-Type': 'application/json',
             'X-CSRFToken': csrf,
         },
-        body: JSON.stringify({ id, notes, base_versions: baseVersions }),
+        body: JSON.stringify(payload),
     });
     let data = null;
     let invalidJson = false;
@@ -742,6 +742,8 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
                 notes: s.result,
                 base_versions: { notes: s.baseVersion },
             };
+            // The replaced notes are then a version of their own
+            if (s.mode === 'replace' && !s.notesEmpty) payload.replaces_notes = true;
             const res = await callSaveNote(payload);
             s.saving = false;
             if (!s.open) return;

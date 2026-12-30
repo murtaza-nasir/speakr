@@ -227,6 +227,7 @@ def _after_flush(session, flush_context):
 
 def _after_commit(session):
     session.info.pop('version_reasons', None)
+    session.info.pop('version_apart', None)
     changes = session.info.pop('recording_changes', None) or {}
     facts = session.info.pop('recording_change_facts', None) or {}
     events = []
@@ -255,6 +256,7 @@ def _after_commit(session):
 
 def _after_rollback(session):
     session.info.pop('version_reasons', None)
+    session.info.pop('version_apart', None)
     session.info.pop('version_limits', None)
     session.info.pop('recording_changes', None)
     session.info.pop('recording_change_facts', None)

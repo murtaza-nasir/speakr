@@ -152,6 +152,12 @@ def because(recording, reason):
     db.session.info.setdefault('version_reasons', {})[recording.id] = reason
 
 
+def keep_apart(recording, column):
+    """The text is replaced as a whole until the commit: the text from before
+    is then kept as a version of its own, also within an editing session."""
+    db.session.info.setdefault('version_apart', set()).add((recording.id, column))
+
+
 def _is_kept_text(text, field):
     """Whether this is a text a person would want back, not an error or a
     note of the processing."""
@@ -344,6 +350,7 @@ def _keep(session, recording, owner, field, old, new, reason, now, unseen=False)
     from src.services.edit_conflicts import saved_over
     if (newest is not None and reasons <= EDITS and EDITS.issuperset(newest.reason.split(','))
             and not unseen and not saved_over(COLUMNS[field]) and not _is_mostly_removed(old, new)
+            and (recording.id, COLUMNS[field]) not in session.info.get('version_apart', ())
             and newest.user_id == user_id and newest.token_name == token_name
             and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
         _update(session, newest, last_at=now, reason=_stored(reasons, newest))

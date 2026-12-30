@@ -930,6 +930,7 @@ describe('saving and replace confirmation', () => {
             id: 42,
             notes: secondDraft,
             base_versions: { notes: 'v2' },
+            replaces_notes: true,
         });
         expect(h.ctrl.open).toBe(false);
     });

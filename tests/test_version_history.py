@@ -688,6 +688,26 @@ def test_notes_cleared_in_the_session_that_wrote_them_are_kept(case):
     assert (undone['recording']['notes'] or '') == '' and len(_versions(owner, rid, 'notes')) == 2
 
 
+def test_notes_replaced_by_a_chat_in_the_session_that_wrote_them_are_kept(case):
+    rid, owner, *_ = case
+    with app.app_context():
+        db.session.get(Recording, rid).notes = None
+        db.session.commit()
+    chat = '## Ambrose chat\n\n' + 'A sentence of the answer. ' * 30
+    for text in ('Call', 'Call Sam on Monday'):
+        _save(owner, rid, notes=text)
+    # The new text is longer, so its length does not show that something is gone
+    _save(owner, rid, notes=chat, replaces_notes=True)
+    assert _texts(rid, 'notes') == ['Call Sam on Monday', '']
+    # What follows is a session again, and nothing is left over from the replacement
+    _save(owner, rid, notes=chat + 'More.')
+    assert _texts(rid, 'notes') == ['Call Sam on Monday', '']
+    # Only true counts, and only together with notes
+    _save(owner, rid, notes='Other notes of the same length. ' * 30, replaces_notes='yes')
+    _save(owner, rid, title='A title', replaces_notes=True)
+    assert _texts(rid, 'notes') == ['Call Sam on Monday', '']
+
+
 def test_most_of_a_text_deleted_within_a_session_is_kept(case):
     rid, owner, *_ = case
     long = 'One sentence of the summary. ' * 30
