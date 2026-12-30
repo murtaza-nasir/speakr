@@ -194,7 +194,7 @@ def test_a_timeout_logs_the_timeout_of_the_connector_of_the_job(job, caplog):
             pass
     connector.transcribe.assert_called_once()
     assert 'configured connector timeout: 77s' in caplog.text
-    assert '999' not in caplog.text
+    assert '999s' not in caplog.text  # with the unit: the log also has line numbers
 
 
 def test_incognito_takes_conversion_chunking_and_diarization_from_the_connector_of_the_job(
