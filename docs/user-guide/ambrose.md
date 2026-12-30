@@ -44,23 +44,13 @@ Download the chat or save it as a note before you close the tab if you want to k
 
 ### Saving a chat as a note
 
-You can save an Ambrose answer or the whole chat to the Notes of the recording, where it stays after you close the tab. Use the **Save chat as note** icon in the header of the floating chat or in the phone chat action row to save the chat. Under a finished answer, next to **Copy** and the Word download button, **Save this answer as note** saves that answer with the question before it. These buttons appear only when there is at least one finished answer that did not fail, and never on an incognito recording.
+To keep a chat after the tab is closed, save it to the notes of the recording. Select the note icon at the top of the chat to save the whole chat, or the note icon under an answer to save that answer and its question.
 
-The note is saved to your own private notes on the recording. On a recording you own, it is saved to the owner notes in the Notes tab. On a recording shared with you through an Internal share, including one you can only view, it is saved to your personal notes on that recording. Only you can see these notes. Saving from a shared recording never changes the owner's notes or anyone else's notes.
+In the dialog, choose where the text is added: at the end of your notes, at the start, or in place of them. Replaced notes can be restored only on your own recordings, and only if [version history](transcripts.md#version-history) is on.
 
-In the dialog, **What to save** offers **Whole chat** and **Selected answer and its question**. The header button starts with **Whole chat**, and the button under an answer starts with that answer and its question; you can switch between them before saving. Under **Add to your notes**, choose **Append to the end**, **Add to the beginning** or **Replace all current notes**. Append is selected every time the dialog opens. If your notes are empty, all three choices save just the exported text. A preview shows the exact Markdown result before you save.
+On a recording shared with you, the text is saved to your personal notes, which the owner cannot see. On your own recording, the notes are also shown on a [public link](sharing.md) if **Share notes** is on for that link.
 
-**Replace all current notes** asks for confirmation before saving. For owner notes, the replaced text can be restored from [version history](transcripts.md#version-history) when version history is on for your recordings and the replaced text has not yet been removed under its retention settings. For personal notes on a shared recording there is no version history, so a replacement cannot be undone. When version history is off or the replaced owner notes are no longer kept, replacing them cannot be undone either.
-
-The export is written as Markdown. A heading with the assistant name and the local date and time, the escaped recording title and the scope open the note. Each exchange shows the question as a blockquote with Markdown characters escaped, then the answer as written. Citations keep the numbers shown in the chat, and each **Sources** list gives the cited passages with their time, speaker and quote, marked as verified or with "Quote not found in the transcript". A citation of another recording becomes a link such as `/recordings/73?t=125`. The heading, labels and date follow your interface language. A trailing Sources section written by the model is removed only when it contains nothing but citations.
-
-Model reasoning, the steps and activity summary of an answer, the keyword-search notice, failed answers, stopped answers with no text and an answer that is still being written are left out. The dialog lists them as warnings. An answer you stopped, one cut off at the output limit and one ended by a lost connection are saved as far as they got, with a notice in a blockquote that the answer is incomplete. A warning that an earlier version of Speakr added to the answer text is moved to that notice when it can be recognized. An answer stopped in an earlier version has no marker and is saved as ordinary complete text.
-
-When the dialog opens, it keeps a copy of the chat at that moment and uses the local time for the heading. It loads the latest notes of the recording from the server. Nothing is saved until you press **Save to notes**, or **Replace notes** in Replace mode; there is no autosave. If the Notes editor of the recording is open, Speakr asks first: choose **Save notes and continue** to save the open notes and go on to the export, or **Keep editing** to stop. If the notes changed on the server while the dialog was open, Speakr loads the latest notes, updates the preview in the same mode and scope, and asks you to press Save again. The save writes only the notes and does not trigger an automatic file export or refresh automatically exported files.
-
-The resulting note can have at most 200,000 characters. The dialog counts the whole result and never cuts it shorter. When it is too long, Save is disabled with the count and the reason, and you can choose Replace, cancel or shorten your notes. When loading or saving fails because you are offline, the recording is no longer available or your access ended, or the server reports an error, the dialog shows the error and lets you retry where possible, or close it. A save whose reply was lost is safe to retry. When the save succeeds, a short message offers **Open Notes** to open the recording on its Notes tab.
-
-Saving a note does not keep the chat itself. The chat still lasts only in the browser tab and is removed when you close the tab; only the saved note remains, as normal notes on the recording. A note saved from a chat follows the same rules as any other change to owner notes, including version history, and personal notes on shared recordings are never versioned.
+Model reasoning and failed answers are not saved. The notes of a recording can have up to 200,000 characters. Chats of incognito recordings cannot be saved.
 
 ### Incognito recordings
 
@@ -68,7 +58,7 @@ An incognito recording has a chat as well, with these differences:
 
 - The chat is never stored. It is removed when you open another recording or close the tab.
 - Ambrose answers from the transcript of the incognito recording only. It does not search your other recordings.
-- An answer can be copied but not downloaded or saved as a note: no download or note buttons are shown for an incognito recording, and the note action is refused if it is triggered directly.
+- An answer can be copied but not downloaded or saved as a note: these buttons are not shown for an incognito recording.
 
 ## Citations
 
