@@ -165,6 +165,10 @@ def _before_flush(session, flush_context, instances):
             if fields:
                 obj.updated_at = now
                 changes.setdefault(obj.id, set()).update(fields)
+                if 'transcription' in fields and obj.id is not None:
+                    from src.services.ambrose_chats import mark_stale
+                    with session.no_autoflush:
+                        mark_stale(obj.id, 'edit', now=now, session=session)
 
     deleted_recordings = {obj.id for obj in session.deleted if isinstance(obj, Recording)}
     with session.no_autoflush:
@@ -185,6 +189,10 @@ def _before_flush(session, flush_context, instances):
                 _tombstones_for_deleted_recording(session, obj, now)
             elif isinstance(obj, InternalShare) and obj.recording_id not in deleted_recordings:
                 _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
+                from src.services.ambrose_chats import delete_for_recording_recipient
+                with session.no_autoflush:
+                    delete_for_recording_recipient(obj.recording_id, obj.shared_with_user_id,
+                                                   reason='share_revoked', session=session)
                 from src.services.tag_apply import drop_recipient_tags
                 drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
                 from src.services.voice_profiles import drop_recipient_samples

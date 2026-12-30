@@ -32,6 +32,7 @@ from .naming_template import NamingTemplate
 from .export_template import ExportTemplate
 from .initial_prompt_template import InitialPromptTemplate
 from .inquire import InquireSession
+from .ambrose_chat import AmbroseChat, AmbroseChatMessage
 from .system import SystemSetting
 from .audit import AuditEvent, ShareAuditLog
 from .push_subscription import PushSubscription
@@ -96,6 +97,8 @@ __all__ = [
     'ExportTemplate',
     'InitialPromptTemplate',
     'InquireSession',
+    'AmbroseChat',
+    'AmbroseChatMessage',
     'SystemSetting',
     'PushSubscription',
     'Notification',

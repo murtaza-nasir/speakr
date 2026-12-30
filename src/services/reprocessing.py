@@ -166,6 +166,9 @@ def queue_transcription_reprocess(recording, user, overrides=None):
 
     from src.services.version_history import because
     because(recording, 'transcribe')
+    from src.services.ambrose_chats import mark_stale
+    with db.session.no_autoflush:
+        mark_stale(recording.id, 'transcription')
     recording.transcription = None
     recording.summary = None
     recording.clear_summary_prompt_used()
