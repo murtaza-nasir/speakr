@@ -1009,8 +1009,10 @@ def test_old_status_address_returns_the_small_status(owner):
     resp = c.get(f"/status/{rid}")
     assert resp.status_code == 200
     body = resp.get_json()
-    assert set(body) == {"status", "audio_ready", "audio_revision"}
+    assert set(body) == {"status", "audio_ready", "audio_revision", "updated_at"}
     assert body == c.get(f"/recording/{rid}/status").get_json()
+    # The page compares it with the time of the recording it shows
+    assert body["updated_at"] == c.get(f"/api/recordings/{rid}").get_json()["updated_at"]
 
 
 def test_old_status_address_does_not_refresh_the_recording(owner, monkeypatch):
@@ -1103,7 +1105,7 @@ def test_status_only_projects_needed_columns_and_preserves_access(owner, other):
         db.session.commit()
         rid = rec.id
         expected = {"status": "PROCESSING", "audio_ready": True,
-                    "audio_revision": rec.audio_revision}
+                    "audio_revision": rec.audio_revision, "updated_at": rec.updated_at_z()}
 
     c = new_client()
     login(c, owner)

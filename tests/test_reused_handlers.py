@@ -161,6 +161,10 @@ def through(place, *assumptions):
 
 # {handler: {where it is called: ((what it takes for granted there, the test), ...)}}
 REUSED = {
+    "recordings._web_recording": through(
+        "src.api.version_history:restore_version",
+        ("takes a recording that current_user may read; the route answers its owner only",
+         "test_version_history.py::test_only_the_owner_sees_the_history")),
     "attachments._authorized": through(PARITY + "v1_list_attachments", SHARED_ROWS, ONE_SCOPE),
     "attachments.download_attachment": through(PARITY + "v1_download_attachment", SHARED_ROWS, ONE_SCOPE),
     "attachments.upload_attachment": through(PARITY + "v1_upload_attachment", SHARED_ROWS, ONE_SCOPE),
