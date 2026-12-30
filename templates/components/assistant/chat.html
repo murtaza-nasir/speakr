@@ -11,12 +11,14 @@
     of the empty composer in lines and `composer_attrs` extra attributes of
     its element (the phone layout). `download_if` is a condition for the
     Download button of an answer (an incognito recording has no downloads);
-    download=none leaves the button out. Bindings only, no ${ }
+    download=none leaves the button out. `note` is the click handler of the
+    Save-answer-as-note button (recording chats only) and `note_if` its
+    condition; note=none leaves the button out. Bindings only, no ${ }
     expressions, so one app's delimiters never matter (phase 1 guard). -#}
 {% macro assistant_chat(timeline_class='floating-chat-messages', composer_class='floating-chat-input',
                         answer_class='bidi-auto', bubble_class='', rows=false, placeholder='chat.placeholder',
                         download='downloadChatResponse', memory=false, footer=none,
-                        composer_rows=2, composer_attrs='', download_if=none) -%}
+                        composer_rows=2, composer_attrs='', download_if=none, note=none, note_if=none) -%}
 <div :ref="assistant.setScroller" class="{{ timeline_class }} assistant-timeline"
      @scroll.passive="assistant.onScroll" @click="assistant.onTimelineClick">
     <div v-if="assistant.messages.length === 0" class="assistant-empty">
@@ -110,6 +112,14 @@
                         :title="t('buttons.downloadResponse')"
                         :aria-label="t('buttons.downloadResponse')">
                     <i class="fas fa-download"></i>
+                </button>
+                {%- endif %}
+                {%- if note %}
+                <button{% if note_if %} v-if="{{ note_if }}"{% endif %} type="button" @click="{{ note }}(index)"
+                        class="btn btn--icon btn--sm"
+                        :title="t('chatExport.saveAnswerAsNote')"
+                        :aria-label="t('chatExport.saveAnswerAsNote')">
+                    <i class="fas fa-sticky-note"></i>
                 </button>
                 {%- endif %}
             </div>

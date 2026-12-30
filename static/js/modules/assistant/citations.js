@@ -135,20 +135,22 @@ export function formatClock(seconds) {
 export const sourceTitle = (source) => (source && source.title) || ('#' + (source ? source.recording_id : ''));
 
 /**
- * An answer as plain text for copy and download: citations as [n] and the
- * sources listed under `label`.
+ * An answer as plain text for copy and download: citations as [n], an
+ * optional notice under the answer, and the sources listed under `label`.
  */
-export function plainAnswer(content, segmentSources, prior, label) {
+export function plainAnswer(content, segmentSources, prior, label, notice) {
     const { text, occurrences, sources } = numberAnswer(content, segmentSources, prior);
     const plain = text.replace(PLACEHOLDER_RE, (_m, k) => `[${occurrences[Number(k)].n}]`);
-    if (!sources.length) return plain;
+    const note = notice == null ? '' : String(notice).trim();
+    const answer = note ? `${plain}\n\n${note}` : plain;
+    if (!sources.length) return answer;
     const lines = sources.map((s) => {
         if (s.kind === 'library') return `${s.n}. ${sourceTitle(s)}`;
         const head = [s.start_time != null ? formatClock(s.start_time) : '', s.speaker || ''].filter(Boolean).join(' ');
         const quote = s.quote ? `“${s.quote}”` : '';
         return `${s.n}. ${[head, quote].filter(Boolean).join(': ')}`;
     });
-    return `${plain}\n\n${label}\n${lines.join('\n')}`;
+    return `${answer}\n\n${label}\n${lines.join('\n')}`;
 }
 
 /** The sources as the history sends them back: only the fields the server reads. */

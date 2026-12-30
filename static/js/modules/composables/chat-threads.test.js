@@ -259,19 +259,68 @@ describe('sessionStorage', () => {
         expect(second.select(recB).input).toBe('half a question');
     });
 
+    it('round trips a structured notice through finished messages, storage, and restore', () => {
+        const thread = {
+            loading: false,
+            messages: [
+                { role: 'user', content: 'q' },
+                { role: 'assistant', content: 'partial', html: '<p>partial</p>',
+                    notice: { code: 'connection', detail: 'reset' } },
+                { role: 'assistant', content: 'done', html: '<p>done</p>', notice: null },
+            ],
+        };
+        expect(finishedMessages(thread)[1].notice).toEqual({ code: 'connection', detail: 'reset' });
+        expect(finishedMessages(thread)[2].notice).toBe(null);
+
+        const storage = memoryStorage();
+        const first = createChatThreads({ storage: () => storage, userId: 5 });
+        first.select(recA).messages.push(...thread.messages);
+        first.save();
+        expect(storage.getItem(STORAGE_PREFIX + '5'))
+            .toContain('"notice":{"code":"connection","detail":"reset"}');
+
+        const second = createChatThreads({ storage: () => storage, userId: 5 });
+        expect(second.restore()).toBe(1);
+        const back = second.select(recA);
+        expect(back.messages[1].notice).toEqual({ code: 'connection', detail: 'reset' });
+        expect(back.messages[2].notice).toBe(null);
+    });
+
+    it('restores older stored turns with notice null', () => {
+        const storage = memoryStorage();
+        storage.setItem(STORAGE_PREFIX + '5', JSON.stringify({
+            threads: [{
+                key: '1', recordingId: 1, title: 'Budget sync', lastUsed: 4, input: '',
+                messages: [
+                    { role: 'user', content: 'q' },
+                    { role: 'assistant', content: 'old answer', html: '<p>old answer</p>' },
+                ],
+            }],
+        }));
+        const threads = createChatThreads({ storage: () => storage, userId: 5 });
+        expect(threads.restore()).toBe(1);
+        const back = threads.select(recA);
+        expect(back.messages.map((m) => m.content)).toEqual(['q', 'old answer']);
+        expect(back.messages[0].notice).toBe(null);
+        expect(back.messages[1].notice).toBe(null);
+    });
+
     it('never stores an incognito thread, and drops it when another recording opens', () => {
         const storage = memoryStorage();
         const threads = createChatThreads({ storage: () => storage, userId: 5 });
         const inc = threads.select({ id: 'incognito', incognito: true });
-        inc.messages.push({ role: 'user', content: 'secret' });
+        inc.messages.push({ role: 'user', content: 'secret' },
+            { role: 'assistant', content: 'half', notice: { code: 'connection', detail: 'private detail' } });
         threads.save();
         expect(storage.getItem(STORAGE_PREFIX + '5') || '').not.toContain('secret');
+        expect(storage.getItem(STORAGE_PREFIX + '5') || '').not.toContain('private detail');
         threads.select(null);                         // a moment with nothing open keeps it
         expect(threads.get('incognito')).not.toBe(null);
         threads.select(recA);
         expect(threads.get('incognito')).toBe(null);
         threads.save();
         expect(storage.getItem(STORAGE_PREFIX + '5') || '').not.toContain('secret');
+        expect(storage.getItem(STORAGE_PREFIX + '5') || '').not.toContain('private detail');
     });
 
     it('keeps each user apart and removes another user\'s threads', () => {

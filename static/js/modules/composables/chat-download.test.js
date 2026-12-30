@@ -14,7 +14,7 @@ const second = { role: 'assistant', content: 'Friday.', thinking: '' };
 let anchor;
 let toasts;
 
-const setup = (messages, disposition = null) => {
+const setup = (messages, disposition = null, t = (key) => key) => {
     toasts = [];
     anchor = { style: {}, click: vi.fn() };
     vi.stubGlobal('document', {
@@ -42,7 +42,7 @@ const setup = (messages, disposition = null) => {
     };
     const utils = {
         showToast: (message) => toasts.push(message),
-        setGlobalError: vi.fn(), onChatComplete: vi.fn(), t: (key) => key,
+        setGlobalError: vi.fn(), onChatComplete: vi.fn(), t,
     };
     return useChat(state, utils);
 };
@@ -76,6 +76,18 @@ describe('recording chat downloads', () => {
         chat = setup([question, answer]);
         await chat.downloadChatResponse(1);
         expect(anchor.download).toBe('chat-response.docx');
+    });
+
+    it('includes a structured answer notice in the Word payload', async () => {
+        const partial = { ...answer, content: 'Partial answer.', notice: { code: 'truncated' } };
+        const t = (key) => ({
+            'chatExport.noticeTruncated': 'The answer stopped at the output token limit.',
+            'chat.sources': 'Sources',
+        }[key] || key);
+        const chat = setup([question, partial], null, t);
+        await chat.downloadChat();
+        expect(sentBody().messages[1].content)
+            .toBe('Partial answer.\n\n⚠️ The answer stopped at the output token limit.');
     });
 
     it('sends nothing for a turn that is not an answer with text', async () => {

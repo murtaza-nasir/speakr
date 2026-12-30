@@ -57,6 +57,17 @@ describe('plainAnswer and historySources', () => {
             'Travel [1], also [2].\n\nSources\n1. 12:34 Omar: “budget freeze”\n2. Budget review');
     });
 
+    it('places an optional notice after the answer and before the Sources list', () => {
+        const content = 'Travel [S1 "budget freeze"], also [Budget review @ 2:05](/recordings/73?t=125).';
+        expect(plainAnswer(content, [travel], null, 'Sources', '⚠️ The answer was stopped.')).toBe(
+            'Travel [1], also [2].\n\n⚠️ The answer was stopped.\n\nSources\n'
+            + '1. 12:34 Omar: “budget freeze”\n2. Budget review');
+        expect(plainAnswer('The budget.', [], null, 'Sources', '⚠️ Partial.')).toBe(
+            'The budget.\n\n⚠️ Partial.');
+        expect(plainAnswer(content, [travel], null, 'Sources', '   '))
+            .toBe(plainAnswer(content, [travel], null, 'Sources'));
+    });
+
     it('sends back only what the server reads', () => {
         const { sources } = numberAnswer('[S1 "budget freeze"] [Budget review](/recordings/73)', [travel], null);
         expect(historySources(sources)).toEqual([

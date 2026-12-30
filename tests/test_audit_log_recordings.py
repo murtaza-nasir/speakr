@@ -237,6 +237,26 @@ def test_web_edits_record_the_field_names_only(created):
     assert SENTINEL not in _dump(rows)
 
 
+def test_notes_only_save_audits_owner_notes_but_not_recipient_personal_notes(created):
+    owner = make_user(created)
+    reader = make_user(created, prefix='rdr')
+    recording = make_recording(owner)
+    db.session.add(InternalShare(recording_id=recording.id, owner_id=owner.id, shared_with_user_id=reader.id,
+                                 can_edit=False, can_reshare=False))
+    db.session.commit()
+    set_setting('enable_internal_sharing', 'true')
+    start = max_id()
+    assert client_for(owner).post('/save', json={'id': recording.id, 'notes': 'Owner export'}).status_code == 200
+    assert client_for(reader).post('/save', json={'id': recording.id,
+                                                  'notes': 'Personal export'}).status_code == 200
+    rows = rows_after(start)
+    assert names(rows) == ['recording.edited']
+    assert rows[0].details == {'fields': ['notes']}
+    assert rows[0].actor_user_id == owner.id and rows[0].recording_owner_id == owner.id
+    with app.app_context():
+        assert db.session.get(Recording, recording.id).notes == 'Owner export'
+
+
 def test_api_edits(created):
     owner = make_user(created)
     recording = make_recording(owner)

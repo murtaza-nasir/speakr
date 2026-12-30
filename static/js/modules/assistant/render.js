@@ -10,11 +10,12 @@
  */
 
 import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceTitle } from './citations.js';
+import { answerContent, answerNotice } from './notices.js';
+import { SOURCES_HEADING_RE } from './sources-tail.js';
 
 const TS_RE = /\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]/g;
 // Notes about earlier answers that a model may echo back
 const LEAKED_NOTE_RE = /^\[(citations in this answer|citations were displayed|research performed|note about the assistant)/i;
-const SOURCES_HEADING_RE = /^(sources?|references?|quellen|fuentes|fontes|источники|来源)\s*:?$/i;
 
 const textNodes = (root, test) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -179,7 +180,9 @@ function timestampChips(root, t) {
  * openRecordingId}.
  */
 export function renderAnswer(message, prior, opts) {
-    const { text, occurrences, sources } = numberAnswer(message.content, message.segmentSources, prior);
+    const content = answerContent(message);
+    const notice = answerNotice(message, opts.t);
+    const { text, occurrences, sources } = numberAnswer(content, message.segmentSources, prior);
     message.sources = sources;
     const html = window.renderMarkdownSafe(text);
     try {
@@ -197,9 +200,25 @@ export function renderAnswer(message, prior, opts) {
         });
         dropWrittenSources(tpl.content);
         if (opts.timestamps) timestampChips(tpl.content, opts.t);
+        if (notice) {
+            const el = document.createElement('p');
+            el.className = 'assistant-notice';
+            el.textContent = notice;
+            tpl.content.appendChild(el);
+        }
         if (sources.length) tpl.content.appendChild(sourcesList(sources, opts));
         return tpl.innerHTML;
     } catch (_) {
+        if (notice) {
+            try {
+                const el = document.createElement('p');
+                el.className = 'assistant-notice';
+                el.textContent = notice;
+                return html + el.outerHTML;
+            } catch (_) {
+                return html;
+            }
+        }
         return html;
     }
 }

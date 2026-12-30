@@ -16,6 +16,7 @@
  */
 
 import { historySources, plainAnswer, priorNumbers } from './citations.js';
+import { answerContent, answerNotice } from './notices.js';
 import { renderAnswer } from './render.js';
 
 const NEAR_BOTTOM_PX = 48;
@@ -168,8 +169,18 @@ export function useAssistantChat(opts) {
         if (message.role !== 'assistant') return message.content || '';
         const list = current().messages || [];
         const index = list.indexOf(message);
-        return plainAnswer(message.content, message.segmentSources,
-            priorNumbers(list, index < 0 ? list.length : index), t('chat.sources'));
+        return plainAnswer(answerContent(message), message.segmentSources,
+            priorNumbers(list, index < 0 ? list.length : index), t('chat.sources'),
+            answerNotice(message, t));
+    };
+
+    /** The answer content and its readable notice, without the Sources list. */
+    const answerText = (message) => {
+        if (!message) return '';
+        if (message.role !== 'assistant') return message.content || '';
+        const content = answerContent(message);
+        const notice = answerNotice(message, t);
+        return notice ? content + '\n\n' + notice : content;
     };
 
     // ---------------------------------------------------------------- sending
@@ -177,6 +188,7 @@ export function useAssistantChat(opts) {
         role: 'assistant', content: '', html: '', thinking: '', thinkingExpanded: false,
         steps: [], stepsLabel: '', activitySummary: '', agentStepCount: 0, showSteps: false,
         segmentSources: [], sources: [], streaming: true, failed: false, keywordSearch: false,
+        notice: null,
     });
 
     const send = async () => {
@@ -243,10 +255,10 @@ export function useAssistantChat(opts) {
                 follow(thread);
             }
             if (data.end_of_stream) {
-                // The provider's output-token limit: keep the partial answer,
-                // say that it was cut off (#349).
-                if (data.truncated && turn && turn.content) {
-                    turn.content += `\n\n_⚠️ ${t('chat.responseTruncated')}_`;
+                // The provider's output-token limit: keep the partial answer
+                // and mark it as truncated (#349).
+                if (data.truncated && turn && typeof turn.content === 'string' && turn.content.trim()) {
+                    turn.notice = { code: 'truncated' };
                     render(turn, list, thread);
                 }
                 return 'done';
@@ -267,17 +279,23 @@ export function useAssistantChat(opts) {
             await readEvents(response, onEvent);
         } catch (error) {
             if (error && error.name === 'AbortError') {
-                // Stop: keep what arrived.
+                // Stop: keep what arrived and mark a partial answer as stopped.
+                if (turn && typeof turn.content === 'string' && turn.content.trim()) {
+                    turn.notice = { code: 'stopped' };
+                    render(turn, list, thread);
+                }
             } else {
-                // Keep a partial answer and say below it that the connection
-                // ended (#282); with nothing yet, the error is the answer.
+                // Keep a partial answer and mark the connection-ended notice
+                // (#282); with nothing yet, the error is the answer.
                 const tr = ensureTurn();
                 const reason = (error && error.message) || t('chat.responseFailed');
                 if ((tr.content || '').trim()) {
-                    tr.content = tr.content.trim() + `\n\n_⚠️ ${t('chat.connectionEnded', { error: reason })}_`;
+                    tr.content = tr.content.trim();
+                    tr.notice = { code: 'connection', detail: reason };
                     render(tr, list, thread);
                 } else {
                     tr.failed = true;
+                    tr.notice = null;
                     tr.content = t('chat.errorWithMessage', { error: reason });
                     const span = document.createElement('span');
                     span.className = 'text-red-500';
@@ -389,7 +407,7 @@ export function useAssistantChat(opts) {
         setScroller: (el) => { scroller.value = el; },
         setInput: (el) => { inputEl.value = el; },
         send, stop, onKeydown, onScroll, jumpToLatest, onTimelineClick,
-        showActions, stepsOpen, messageText, copy, render,
+        showActions, stepsOpen, messageText, answerText, copy, render,
         scrollToBottom: toBottom, focusInput,
     });
 }

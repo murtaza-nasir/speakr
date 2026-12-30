@@ -839,3 +839,64 @@ html body .ph-search input, html body .ph-search input:focus {
 @media (max-width: 767px) and (prefers-reduced-motion: reduce) {
     html body aside.sidebar.ph-list, html body aside.sidebar.ph-list.collapsed { transition: none; }
 }
+
+/* ---- 12. Save chat as note ------------------------------------------------ */
+
+/* Icon-only action row buttons keep a 44px touch target. */
+.ph-tbtn--icon {
+    justify-content: center;
+    min-width: 44px;
+    padding: 0;
+}
+
+/* The assistant's per-answer actions (copy, Word, save as note) keep a
+   44px touch target on phones, over a theme's compact icon button size. */
+@media (max-width: 767px) {
+    html[data-ui-theme] body .assistant-answer-actions .btn--icon.btn--sm {
+        width: 44px;
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+@media (max-width: 767px) {
+    /* One scroll surface: the body scrolls between a pinned header and
+       footer. The panel already has modal-panel--phone-full on phones.
+       The selector is deliberately specific: themes loaded after this file
+       turn phone dialogs into bottom sheets with max-height and a rounded
+       top, while this dialog has to fill the visible viewport. */
+    html[data-ui-theme] body .modal-overlay > .modal-panel.note-export-panel.modal-panel--phone-full {
+        max-width: 100%;
+        width: 100%;
+        height: var(--app-height, 100dvh);
+        max-height: none;
+        border-radius: 0;
+        border-width: 0;
+        padding-top: env(safe-area-inset-top, 0px);
+        overflow: hidden;
+    }
+    .note-export-panel .modal-header,
+    .note-export-panel .modal-footer {
+        position: sticky;
+        z-index: 2;
+        flex: 0 0 auto;
+    }
+    .note-export-panel .modal-header { top: 0; }
+    .note-export-panel .modal-footer { bottom: 0; }
+    .note-export-panel .modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+    }
+    .note-export-panel .modal-close,
+    .note-export-panel .ne-footer .btn,
+    .note-export-panel .ne-seg__item {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .note-export-panel .ne-radio { min-height: 44px; align-items: center; }
+    .note-export-panel .ne-radio input { margin-top: 0; width: 18px; height: 18px; }
+    .note-export-panel .ne-preview__text { max-height: none; min-height: 180px; }
+}

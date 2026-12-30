@@ -26,6 +26,7 @@ import { useAsrEditor } from './modules/composables/asr-editor.js';
 import { useSpeakers } from './modules/composables/speakers.js';
 import { useSpeakerModal } from './modules/composables/speaker-modal.js';
 import { useChat } from './modules/composables/chat.js';
+import { useNoteExport, canExportChat } from './modules/composables/note-export.js';
 import { createChatThreads, clearThreadsOnSignOut, threadKey } from './modules/composables/chat-threads.js';
 import { useTags } from './modules/composables/tags.js';
 import { useRecordingOptions } from './modules/composables/recording-options.js';
@@ -44,6 +45,8 @@ import { useAppShortcuts } from './modules/composables/shortcuts.js';
 
 // Import utilities
 import { placeToasts, showToast } from './modules/utils/toast.js';
+import { confirmDialog } from './modules/utils/dialogs.js';
+import { adoptVersions } from './modules/utils/metadata-save.js';
 import { getContrastTextColor } from './modules/utils/colors.js';
 import { labelPathForFilter, parseLabelPath } from './modules/utils/label-links.js';
 import { buildVariableList } from './modules/utils/prompt-variables.js';
@@ -3171,6 +3174,157 @@ document.addEventListener('DOMContentLoaded', async () => {
             utils.openMergeForRecording = bulkOperationsComposable.openMergeForRecording;
 
             // =========================================================================
+            // SAVE CHAT AS NOTE
+            // =========================================================================
+            const recordingIdMatches = (recording, id) => !!recording && recording.id != null && String(recording.id) === String(id);
+
+            const isNotesEditorOpen = (recordingId) => {
+                if (recordingId == null) return false;
+                const openId = uiComposable.notesEditorRecordingId ? uiComposable.notesEditorRecordingId() : null;
+                return openId != null && String(openId) === String(recordingId);
+            };
+
+            const saveNotesAndContinue = () => uiComposable.saveEditNotes();
+
+            const focusNotesEditor = () => {
+                const input = markdownEditorInstance.value?.codemirror?.getInputField?.();
+                if (input && typeof input.focus === 'function') { input.focus(); return; }
+                const field = notesMarkdownEditor.value;
+                if (field && typeof field.focus === 'function') field.focus();
+            };
+
+            // Field-level update of the saved note on the open recording and its
+            // matching list row. Never touches an open notes editor.
+            const updateRecordingNoteFields = (targetId, reply) => {
+                if (targetId == null || !reply || typeof reply !== 'object') return;
+                if (isNotesEditorOpen(targetId)) return;
+                const apply = (recording) => {
+                    if (!recordingIdMatches(recording, targetId)) return;
+                    if (typeof reply.notes === 'string') recording.notes = reply.notes;
+                    if (Object.prototype.hasOwnProperty.call(reply, 'notes_html')) recording.notes_html = reply.notes_html;
+                    if (reply.text_versions && Object.prototype.hasOwnProperty.call(reply.text_versions, 'notes')) {
+                        adoptVersions(recording, reply, ['notes']);
+                    }
+                };
+                apply(selectedRecording.value);
+                const row = (recordings.value || []).find((recording) => recordingIdMatches(recording, targetId));
+                if (row) apply(row);
+            };
+
+            const closeOtherNoteDialogs = () => {
+                showUploadModal.value = false;
+                showColorSchemeModal.value = false;
+                showDeleteModal.value = false;
+                showEditTagsModal.value = false;
+                showReprocessModal.value = false;
+                showResetModal.value = false;
+                showSpeakerModal.value = false;
+                showShareModal.value = false;
+                showSharesListModal.value = false;
+                showTextEditorModal.value = false;
+                showAsrEditorModal.value = false;
+                showRegenerateSummaryModal.value = false;
+                showEditParticipantsModal.value = false;
+                showShareDeleteModal.value = false;
+                showDateTimePicker.value = false;
+                showEditTextModal.value = false;
+                showAddSpeakerModal.value = false;
+                showTranslationModal.value = false;
+                showDuplicatesModal.value = false;
+                showUnifiedShareModal.value = false;
+                showRecordingDisclaimerModal.value = false;
+                showUploadDisclaimerModal.value = false;
+                showSystemAudioHelpModal.value = false;
+                showRecoveryModal.value = false;
+                if (modalsComposable.showDeleteAudioModal) modalsComposable.showDeleteAudioModal.value = false;
+                for (const refName of ['showBulkDeleteModal', 'showBulkTagModal', 'showBulkReprocessModal',
+                    'showBulkFolderModal', 'showBulkMergeModal']) {
+                    if (bulkOperationsComposable[refName]) bulkOperationsComposable[refName].value = false;
+                }
+                if (typeof versionHistoryComposable.closeVersionHistory === 'function') {
+                    versionHistoryComposable.closeVersionHistory();
+                }
+            };
+
+            const canOpenNoteTarget = (targetId) => {
+                if (targetId == null || targetId === 'incognito') return false;
+                return recordingIdMatches(selectedRecording.value, targetId)
+                    || (recordings.value || []).some((recording) => recordingIdMatches(recording, targetId));
+            };
+
+            const openNoteTarget = async (targetId) => {
+                if (targetId == null || targetId === 'incognito') return;
+                closeOtherNoteDialogs();
+                if (!recordingIdMatches(selectedRecording.value, targetId)) {
+                    const selected = await recordingsComposable.selectRecordingById(targetId);
+                    if (!selected) return;
+                }
+                if (recordingIdMatches(selectedRecording.value, targetId)) {
+                    if (currentView.value !== 'detail') currentView.value = 'detail';
+                    selectedTab.value = 'notes';
+                    mobileTab.value = 'notes';
+                }
+            };
+
+            const handleNoteTargetUnavailable = (targetId) => {
+                if (targetId == null) return;
+                const wasSelected = recordingIdMatches(selectedRecording.value, targetId);
+                const deletedIndex = (recordings.value || [])
+                    .findIndex((recording) => recordingIdMatches(recording, targetId));
+                const wasListed = deletedIndex !== -1;
+
+                recordings.value = (recordings.value || [])
+                    .filter((recording) => !recordingIdMatches(recording, targetId));
+                if (typeof utils.onRecordingsDeleted === 'function') {
+                    utils.onRecordingsDeleted([targetId]);
+                }
+                if (wasListed && (totalRecordings.value || 0) > 0) {
+                    totalRecordings.value--;
+                }
+                if (uploadQueue?.value) {
+                    uploadQueue.value = uploadQueue.value
+                        .filter((item) => !recordingIdMatches({ id: item.recordingId }, targetId));
+                }
+                if (allJobs?.value) {
+                    allJobs.value = allJobs.value
+                        .filter((job) => !recordingIdMatches({ id: job.recording_id }, targetId));
+                }
+
+                if (wasSelected) {
+                    const remaining = recordings.value;
+                    if (remaining.length > 0) {
+                        const next = remaining[Math.min(Math.max(deletedIndex, 0), remaining.length - 1)];
+                        if (typeof utils.selectRecording === 'function') {
+                            const result = utils.selectRecording(next);
+                            if (result && typeof result.catch === 'function') result.catch(() => {});
+                        } else {
+                            selectedRecording.value = next;
+                            currentView.value = 'detail';
+                        }
+                    } else {
+                        selectedRecording.value = null;
+                        if (currentView.value === 'detail') currentView.value = null;
+                    }
+                }
+            };
+
+            const noteExportComposable = useNoteExport(state, utils, {
+                t, tc, showToast, confirmDialog,
+                now: () => new Date(),
+                getLocale: () => window.i18n?.getIntlLocale?.(),
+                assistantName: () => window.speakrAssistantName || utils.assistantName || 'Ambrose',
+                formatNumber,
+                getPageConfig,
+                updateRecording: updateRecordingNoteFields,
+                canOpenTarget: canOpenNoteTarget,
+                openTarget: openNoteTarget,
+                onTargetUnavailable: handleNoteTargetUnavailable,
+                isNotesEditorOpen,
+                saveNotesAndContinue,
+                focusEditor: focusNotesEditor,
+            });
+
+            // =========================================================================
             // TRANSCRIPT SCROLLING
             // Must be before speakers composable since it uses scrollToSegmentIndex
             // =========================================================================
@@ -5659,6 +5813,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 finalizeRecoveredSession,
                 discardRecoveredSession,
                 resumeRecoveredSession,
+
+                // Save chat as note
+                noteExport: noteExportComposable,
+                openChatAsNote: noteExportComposable.openChatAsNote,
+                openAnswerAsNote: noteExportComposable.openAnswerAsNote,
+                canExportChat,
 
                 // Composable methods
                 ...recordingsComposable,

@@ -929,3 +929,88 @@ def test_a_save_during_a_deletion_does_not_write_into_a_newer_version(case, monk
     slow.join()
     assert replies == [200]
     assert set(_texts(rid, 'transcript')) <= {vh.canonical(text) for text in written}
+
+
+# ---- notes exported from a recording chat ------------------------------------
+
+def _notes_base(client, rid):
+    return client.get(f'/api/recordings/{rid}').get_json()['text_versions']['notes']
+
+
+def test_one_notes_only_export_save_keeps_the_replaced_owner_notes(case):
+    rid, owner, *_ = case
+    reply = owner.post('/save', json={'id': rid, 'notes': '## Ambrose chat\n\nExported',
+                                      'base_versions': {'notes': _notes_base(owner, rid)}})
+    assert reply.status_code == 200
+    assert reply.get_json()['recording']['notes'] == '## Ambrose chat\n\nExported'
+    assert _texts(rid, 'notes') == ['First notes']
+    rows = _versions(owner, rid, 'notes')
+    assert len(rows) == 1 and rows[0]['kinds'] == ['edit'] and rows[0]['by_me'] is True
+    assert _versions(owner, rid, 'summary') == []
+
+
+def test_notes_export_creates_no_version_when_history_is_off_or_for_a_recipient(case):
+    rid, owner, editor, _x, uids = case
+    with app.app_context():
+        system_settings.save('enable_version_history', 'false')
+    _save(owner, rid, notes='Exported with history off')
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+    assert owner.get(f'/api/recordings/{rid}/versions').status_code == 404
+    with app.app_context():
+        system_settings.save('enable_version_history', 'true')
+    with app.app_context():
+        user = db.session.get(User, uids[0])
+        user.keep_version_history = False
+        db.session.commit()
+    _save(owner, rid, notes='Exported with owner history off')
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+    with app.app_context():
+        user = db.session.get(User, uids[0])
+        user.keep_version_history = True
+        db.session.commit()
+    reply = editor.post('/save', json={'id': rid, 'notes': 'Recipient export'})
+    assert reply.status_code == 200 and reply.get_json()['recording']['notes'] == 'Recipient export'
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+        assert db.session.get(Recording, rid).notes == 'Exported with owner history off'
+    assert _versions(owner, rid, 'notes') == []
+
+
+def test_exports_in_one_editing_session_make_one_version(case):
+    rid, owner, *_ = case
+    for text in ('Export one', 'Export two'):
+        _save(owner, rid, notes=text, base_versions={'notes': _notes_base(owner, rid)})
+    assert _texts(rid, 'notes') == ['First notes']
+    _pause(rid)
+    _save(owner, rid, notes='Export three', base_versions={'notes': _notes_base(owner, rid)})
+    assert _texts(rid, 'notes') == ['Export two', 'First notes']
+    rows = _versions(owner, rid, 'notes')
+    assert len(rows) == 2 and all(r['kinds'] == ['edit'] for r in rows)
+
+
+def test_mostly_removed_or_cleared_export_notes_follow_the_existing_rule(case):
+    rid, owner, *_ = case
+    long = 'One sentence of the notes. ' * 30
+    for text in (long, long + 'More.', long[:200], long[:150]):
+        _save(owner, rid, notes=text)
+    assert _texts(rid, 'notes') == [long + 'More.', 'First notes']
+    _pause(rid)
+    _save(owner, rid, notes='')
+    assert _texts(rid, 'notes')[0] == long[:150]
+    with app.app_context():
+        assert db.session.get(Recording, rid).notes == ''
+
+
+def test_a_pre_export_notes_version_can_be_restored(case):
+    rid, owner, *_ = case
+    _save(owner, rid, notes='Exported chat', base_versions={'notes': _notes_base(owner, rid)})
+    vid = _versions(owner, rid, 'notes')[0]['id']
+    reply = owner.post(f'/api/recordings/{rid}/versions/{vid}/restore')
+    assert reply.status_code == 200
+    body = reply.get_json()
+    assert body['recording']['notes'] == 'First notes'
+    assert body['undo']
+    with app.app_context():
+        assert db.session.get(Recording, rid).notes == 'First notes'
