@@ -43,6 +43,7 @@ class HotSetting:
     env_aliases: tuple[str, ...] = ()   # older .env names, read after env
     secret: bool = False        # the value is never returned by an API
     positive: bool = False      # an integer must be greater than zero
+    non_negative: bool = False  # an integer must be zero or greater
     exposed: bool = False       # GET /api/config sends it to every signed-in user
 
 
@@ -216,7 +217,11 @@ def _integer(s: HotSetting, text: str):
         number = int(text)
     except ValueError:
         return None
-    return None if s.positive and number <= 0 else number
+    if s.positive and number <= 0:
+        return None
+    if s.non_negative and number < 0:
+        return None
+    return number
 
 
 def parse_env(s: HotSetting, raw) -> Any:

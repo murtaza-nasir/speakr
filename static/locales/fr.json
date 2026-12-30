@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Conserver les versions antérieures des transcriptions, résumés et notes afin que le propriétaire d'un enregistrement puisse les comparer et les restaurer. Chaque utilisateur peut désactiver cette option pour ses propres enregistrements. Désactivé par défaut.",
       "versionHistoryDaysDesc": "Nombre de jours après lequel une version antérieure est supprimée. Avec 0, il n’y a pas de limite de temps.",
       "versionHistoryMaxVersionsDesc": "Versions antérieures conservées pour chaque transcription, résumé et notes. Les plus anciennes sont supprimées en premier.",
-      "versionHistoryMaxKbDesc": "Espace pour les versions antérieures d'un enregistrement, en Ko de la base de données. Les plus anciennes sont supprimées en premier."
+      "versionHistoryMaxKbDesc": "Espace pour les versions antérieures d'un enregistrement, en Ko de la base de données. Les plus anciennes sont supprimées en premier.",
+      "enablePersistentChatsDesc": "Conserver les chats Ambrose sur les enregistrements et dans Ask Ambrose afin que les utilisateurs puissent y revenir. Chaque utilisateur peut désactiver l’historique des chats pour son propre compte. Désactivé par défaut.",
+      "chatHistoryDaysDesc": "Nombre de jours après lequel un chat Ambrose enregistré est supprimé. Avec 0, les chats sont conservés sans limite de temps. La rétention inclut les chats épinglés. Une nouvelle valeur s’applique au prochain nettoyage horaire.",
+      "maxChatsPerRecordingDesc": "Chats Ambrose enregistrés par enregistrement et utilisateur. Avec 0, il n’y a pas de limite.",
+      "maxAskChatsPerUserDesc": "Chats Ask Ambrose enregistrés par utilisateur. Avec 0, il n’y a pas de limite."
     },
     "storageUsed": "Stockage utilisé",
     "summarizationInstructions": "Instructions de résumé",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "Les versions antérieures de vos transcriptions, résumés et notes sont conservées afin que vous puissiez les restaurer. Si vous désactivez cette option, les versions enregistrées sont supprimées.",
     "versionHistoryOffTitle": "Désactiver l'historique des versions ?",
     "versionHistoryOffMessage": "À l'enregistrement, toutes les versions antérieures de vos transcriptions, résumés et notes sont supprimées. Les textes actuels sont conservés.",
-    "versionHistoryOffConfirm": "Désactiver"
+    "versionHistoryOffConfirm": "Désactiver",
+    "savedChats": "Chats enregistrés",
+    "keepChatHistory": "Conserver l’historique des chats",
+    "keepChatHistoryHelp": "Vos chats Ambrose sur les enregistrements et dans Ask sont enregistrés pendant {{days}} jours. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette option est indépendante de l’historique des versions.",
+    "keepChatHistoryHelpNoLimit": "Vos chats Ambrose sur les enregistrements et dans Ask sont enregistrés sans limite de temps. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette option est indépendante de l’historique des versions.",
+    "chatHistoryOffTitle": "Désactiver l’historique des chats ?",
+    "chatHistoryOffMessage": "À l’enregistrement, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette action est irréversible.",
+    "chatHistoryOffConfirm": "Désactiver"
   },
   "preview": {
     "placeholderLegend": "Légende des espaces réservés :",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode doit être rag, agent ou auto",
       "positive_integer_required": "Saisissez un entier supérieur à zéro.",
       "invalid_integer_value": "La valeur doit être un entier valide",
+      "non_negative_integer_required": "Saisissez un entier nul ou supérieur.",
       "invalid_message_history": "L'historique de la conversation doit être une liste de messages, chacun avec un rôle (user ou assistant) et un contenu textuel.",
       "invalid_json": "JSON invalide",
       "body_must_be_object": "Le corps de la requête doit être un objet JSON",

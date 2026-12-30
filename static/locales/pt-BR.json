@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Manter as versões anteriores de transcrições, resumos e notas para que o proprietário de uma gravação possa compará-las e restaurá-las. Cada usuário pode desativar isso para as próprias gravações. Desativado por padrão.",
       "versionHistoryDaysDesc": "Dias após os quais uma versão anterior é removida. Com 0 não há limite de tempo.",
       "versionHistoryMaxVersionsDesc": "Versões anteriores mantidas de cada transcrição, resumo e notas. As mais antigas são removidas primeiro.",
-      "versionHistoryMaxKbDesc": "Espaço para as versões anteriores de uma gravação, em KB do banco de dados. As mais antigas são removidas primeiro."
+      "versionHistoryMaxKbDesc": "Espaço para as versões anteriores de uma gravação, em KB do banco de dados. As mais antigas são removidas primeiro.",
+      "enablePersistentChatsDesc": "Manter os chats do Ambrose com gravações e no Ask Ambrose para que os usuários possam voltar a eles. Cada usuário pode desativar o histórico de chats para a própria conta. Desativado por padrão.",
+      "chatHistoryDaysDesc": "Dias após os quais um chat salvo do Ambrose é removido. Com 0, os chats são mantidos sem limite de tempo. A retenção inclui chats fixados. Um valor alterado é aplicado na próxima limpeza horária.",
+      "maxChatsPerRecordingDesc": "Chats salvos do Ambrose por gravação e usuário. Com 0 não há limite.",
+      "maxAskChatsPerUserDesc": "Chats salvos do Ask Ambrose por usuário. Com 0 não há limite."
     },
     "storageUsed": "Armazenamento usado",
     "summarizationInstructions": "Instruções de resumo",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "As versões anteriores das suas transcrições, resumos e notas são mantidas para que você possa restaurá-las. Se você desativar esta opção, as versões guardadas são excluídas.",
     "versionHistoryOffTitle": "Desativar o histórico de versões?",
     "versionHistoryOffMessage": "Ao salvar, todas as versões anteriores das suas transcrições, resumos e notas são excluídas. Os textos atuais são mantidos.",
-    "versionHistoryOffConfirm": "Desativar"
+    "versionHistoryOffConfirm": "Desativar",
+    "savedChats": "Chats salvos",
+    "keepChatHistory": "Manter histórico de chats",
+    "keepChatHistoryHelp": "Seus chats do Ambrose com gravações e no Ask são mantidos por {{days}} dias. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos. Esta opção é separada do histórico de versões.",
+    "keepChatHistoryHelpNoLimit": "Seus chats do Ambrose com gravações e no Ask são mantidos sem limite de tempo. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos. Esta opção é separada do histórico de versões.",
+    "chatHistoryOffTitle": "Desativar o histórico de chats?",
+    "chatHistoryOffMessage": "Ao salvar, todos os chats salvos do Ambrose da sua conta serão excluídos. Isso não pode ser desfeito.",
+    "chatHistoryOffConfirm": "Desativar"
   },
   "preview": {
     "liveUpdateNote": "A prévia é atualizada enquanto você edita seu prompt. Os espaços reservados são preenchidos para cada gravação.",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode deve ser rag, agent ou auto",
       "positive_integer_required": "Insira um número inteiro maior que zero.",
       "invalid_integer_value": "O valor deve ser um inteiro válido",
+      "non_negative_integer_required": "Insira um número inteiro igual ou maior que zero.",
       "invalid_message_history": "O histórico da conversa deve ser uma lista de mensagens, cada uma com um papel (user ou assistant) e conteúdo de texto.",
       "invalid_json": "JSON inválido",
       "body_must_be_object": "O corpo da requisição deve ser um objeto JSON",

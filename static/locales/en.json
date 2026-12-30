@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Keep the earlier versions of transcripts, summaries and notes, so that the owner of a recording can compare and restore them. Each user can turn the version history off for their own recordings. Off by default.",
       "versionHistoryDaysDesc": "Days after which an earlier version is removed. With 0, versions are kept without a time limit.",
       "versionHistoryMaxVersionsDesc": "Earlier versions kept of each transcript, summary and notes. The oldest are removed first.",
-      "versionHistoryMaxKbDesc": "Space for the earlier versions of one recording, in KB of the database. The oldest are removed first."
+      "versionHistoryMaxKbDesc": "Space for the earlier versions of one recording, in KB of the database. The oldest are removed first.",
+      "enablePersistentChatsDesc": "Keep Ambrose chats with recordings and on Ask Ambrose, so that users can return to them. Each user can turn chat history off for their own account. Off by default.",
+      "chatHistoryDaysDesc": "Days after which a saved Ambrose chat is removed. With 0, chats are kept without a time limit. Retention includes pinned chats. A changed value applies at the next hourly cleanup.",
+      "maxChatsPerRecordingDesc": "Saved Ambrose chats kept for one recording and user. With 0, there is no limit.",
+      "maxAskChatsPerUserDesc": "Saved Ask Ambrose chats kept per user. With 0, there is no limit."
     },
     "storageUsed": "Storage used",
     "summarizationInstructions": "Summarization instructions",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this setting off, the stored versions are deleted.",
     "versionHistoryOffTitle": "Turn off version history?",
     "versionHistoryOffMessage": "When you save, all earlier versions of your transcripts, summaries and notes are deleted. The current texts are kept.",
-    "versionHistoryOffConfirm": "Turn off"
+    "versionHistoryOffConfirm": "Turn off",
+    "savedChats": "Saved chats",
+    "keepChatHistory": "Keep chat history",
+    "keepChatHistoryHelp": "Your Ambrose chats with recordings and on Ask are saved for {{days}} days. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.",
+    "keepChatHistoryHelpNoLimit": "Your Ambrose chats with recordings and on Ask are saved without a time limit. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.",
+    "chatHistoryOffTitle": "Turn off chat history?",
+    "chatHistoryOffMessage": "When you save, all saved Ambrose chats of your account are deleted. This cannot be undone.",
+    "chatHistoryOffConfirm": "Turn off"
   },
   "preview": {
     "placeholderLegend": "Placeholder legend:",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode must be rag, agent or auto",
       "positive_integer_required": "Enter a whole number greater than zero.",
       "invalid_integer_value": "Value must be a valid integer",
+      "non_negative_integer_required": "Enter a whole number zero or greater.",
       "invalid_message_history": "The conversation history must be a list of messages, each with a role (user or assistant) and text content.",
       "invalid_json": "Invalid JSON",
       "body_must_be_object": "The request body must be a JSON object",

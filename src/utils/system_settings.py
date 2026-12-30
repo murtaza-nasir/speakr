@@ -96,6 +96,18 @@ SETTINGS = (
     HotSetting('version_history_max_kb', 'VERSION_HISTORY_MAX_KB', INTEGER, 1024,
                'Space for the earlier versions of one recording, in KB of the database. The oldest are removed first.',
                positive=True, consumers=('src.services.version_history',)),
+    HotSetting('enable_persistent_chats', 'ENABLE_PERSISTENT_CHATS', BOOLEAN, False,
+               'Keep Ambrose chats with recordings and on Ask Ambrose, so that users can return to them. Each user can turn chat history off for their own account. Off by default.',
+               exposed=False, consumers=('src.services.ambrose_chats',)),
+    HotSetting('chat_history_days', 'CHAT_HISTORY_DAYS', INTEGER, 90,
+               'Days after which a saved Ambrose chat is removed. With 0, chats are kept without a time limit.',
+               non_negative=True, exposed=False, consumers=('src.services.ambrose_chats',)),
+    HotSetting('max_chats_per_recording', 'MAX_CHATS_PER_RECORDING', INTEGER, 20,
+               'Saved Ambrose chats kept for one recording and user. With 0, there is no limit.',
+               non_negative=True, exposed=False, consumers=('src.services.ambrose_chats',)),
+    HotSetting('max_ask_chats_per_user', 'MAX_ASK_CHATS_PER_USER', INTEGER, 50,
+               'Saved Ask Ambrose chats kept per user. With 0, there is no limit.',
+               non_negative=True, exposed=False, consumers=('src.services.ambrose_chats',)),
     HotSetting('enable_attachments', 'ENABLE_ATTACHMENTS', BOOLEAN, False,
                'Allow recording owners to attach files and viewers to download them. Off by default.',
                exposed=True, consumers=('src.api.api_v1', 'src.api.attachments', 'src.api.auth', 'src.api.recordings',
@@ -608,8 +620,16 @@ def clean(key: str, raw) -> Optional[str]:
         raise SettingValueError('invalid_boolean_value')
     if s.type == INTEGER:
         text = str(raw).strip()
-        if _integer(s, text) is None:
-            raise SettingValueError('positive_integer_required' if s.positive else 'invalid_integer_value')
+        try:
+            number = int(text)
+        except ValueError:
+            number = None
+        if s.positive and (number is None or number <= 0):
+            raise SettingValueError('positive_integer_required')
+        if s.non_negative and number is not None and number < 0:
+            raise SettingValueError('non_negative_integer_required')
+        if number is None:
+            raise SettingValueError('invalid_integer_value')
         return text
     if s.type == FLOAT:
         if isinstance(raw, bool):

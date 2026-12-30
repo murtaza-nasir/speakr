@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Frühere Versionen von Transkripten, Zusammenfassungen und Notizen aufbewahren, damit der Eigentümer einer Aufnahme sie vergleichen und wiederherstellen kann. Jeder Benutzer kann dies für die eigenen Aufnahmen ausschalten. Standardmäßig aus.",
       "versionHistoryDaysDesc": "Tage, nach denen eine frühere Version entfernt wird. Bei 0 gibt es keine zeitliche Grenze.",
       "versionHistoryMaxVersionsDesc": "Anzahl früherer Versionen je Transkript, Zusammenfassung und Notizen. Die ältesten werden zuerst entfernt.",
-      "versionHistoryMaxKbDesc": "Speicherplatz für die früheren Versionen einer Aufnahme in KB der Datenbank. Die ältesten werden zuerst entfernt."
+      "versionHistoryMaxKbDesc": "Speicherplatz für die früheren Versionen einer Aufnahme in KB der Datenbank. Die ältesten werden zuerst entfernt.",
+      "enablePersistentChatsDesc": "Ambrose-Chats zu Aufnahmen und in Ask Ambrose aufbewahren, damit Benutzer darauf zurückgreifen können. Jeder Benutzer kann den Chatverlauf für sein eigenes Konto ausschalten. Standardmäßig aus.",
+      "chatHistoryDaysDesc": "Tage, nach denen ein gespeicherter Ambrose-Chat entfernt wird. Bei 0 werden Chats ohne zeitliche Begrenzung aufbewahrt. Die Aufbewahrung gilt auch für angeheftete Chats. Ein geänderter Wert gilt beim nächsten stündlichen Aufräumen.",
+      "maxChatsPerRecordingDesc": "Gespeicherte Ambrose-Chats je Aufnahme und Benutzer. Bei 0 gibt es keine Begrenzung.",
+      "maxAskChatsPerUserDesc": "Gespeicherte Ask-Ambrose-Chats je Benutzer. Bei 0 gibt es keine Begrenzung."
     },
     "storageUsed": "Genutzter Speicher",
     "summarizationInstructions": "Zusammenfassungsanweisungen",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "Frühere Versionen Ihrer Transkripte, Zusammenfassungen und Notizen werden aufbewahrt, damit Sie sie wiederherstellen können. Wenn Sie dies ausschalten, werden die gespeicherten Versionen gelöscht.",
     "versionHistoryOffTitle": "Versionsverlauf ausschalten?",
     "versionHistoryOffMessage": "Beim Speichern werden alle früheren Versionen Ihrer Transkripte, Zusammenfassungen und Notizen gelöscht. Die aktuellen Texte bleiben erhalten.",
-    "versionHistoryOffConfirm": "Ausschalten"
+    "versionHistoryOffConfirm": "Ausschalten",
+    "savedChats": "Gespeicherte Chats",
+    "keepChatHistory": "Chatverlauf speichern",
+    "keepChatHistoryHelp": "Ihre Ambrose-Chats zu Aufnahmen und in Ask werden {{days}} Tage lang gespeichert. Wenn Sie dies ausschalten, werden alle gespeicherten Ambrose-Chats Ihres Kontos gelöscht. Diese Einstellung ist unabhängig vom Versionsverlauf.",
+    "keepChatHistoryHelpNoLimit": "Ihre Ambrose-Chats zu Aufnahmen und in Ask werden ohne zeitliche Begrenzung gespeichert. Wenn Sie dies ausschalten, werden alle gespeicherten Ambrose-Chats Ihres Kontos gelöscht. Diese Einstellung ist unabhängig vom Versionsverlauf.",
+    "chatHistoryOffTitle": "Chatverlauf ausschalten?",
+    "chatHistoryOffMessage": "Beim Speichern werden alle gespeicherten Ambrose-Chats Ihres Kontos gelöscht. Dies kann nicht rückgängig gemacht werden.",
+    "chatHistoryOffConfirm": "Ausschalten"
   },
   "preview": {
     "placeholderLegend": "Platzhalter-Legende:",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode muss rag, agent oder auto sein",
       "positive_integer_required": "Geben Sie eine positive ganze Zahl ein.",
       "invalid_integer_value": "Der Wert muss eine gültige ganze Zahl sein",
+      "non_negative_integer_required": "Geben Sie eine ganze Zahl ein, die null oder größer ist.",
       "invalid_message_history": "Der Gesprächsverlauf muss eine Liste von Nachrichten sein, jede mit einer Rolle (user oder assistant) und Textinhalt.",
       "invalid_json": "Ungültiges JSON",
       "body_must_be_object": "Der Anfragetext muss ein JSON-Objekt sein",

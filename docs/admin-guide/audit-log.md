@@ -39,6 +39,7 @@ A row has no link to the recording, the account or the group it names. The rows 
 | `auth.password.reset` | A password was set through a reset link | |
 | `auth.sign_out_everywhere.changed` | A user turned **Sign out of all browsers when I sign out** on or off | `enabled` |
 | `auth.version_history.changed` | A user turned **Keep version history** on or off. When it is turned off, the stored versions are deleted. | `enabled`, `count` (number of deleted versions) |
+| `auth.chat_history.changed` | A user turned **Keep chat history** on or off. When it is turned off, the saved Ambrose chats of the account are deleted. | `enabled`, `count` (number of deleted chats) |
 | `auth.sso.linked`, `auth.sso.unlinked` | An account was linked to, or unlinked from, the SSO provider | |
 | `auth.ldap.linked` | An existing account was linked to an entry of the LDAP directory at a sign-in. Its local password and its API tokens were removed. | |
 | `token.created`, `token.changed`, `token.revoked` | An API token was created, changed (name, scopes, or tags and folder for uploads), or revoked | `token_id`, `scopes`, `expires`, `sso_client_id`, `upload_defaults` |
@@ -75,6 +76,8 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 | `recording.job.canceled` | A waiting or running job of a recording was canceled | `kind` |
 | `recording.trimmed` | A trim of the audio and the transcript of a recording was started | `start` and `end` (seconds of the audio before the trim), `removed_segments` |
 | `recording.merged` | Recordings were merged into a new recording | `count`: the number of source recordings |
+| `chat.deleted` | A user deleted a saved Ambrose chat | `kind`, `message_count` |
+| `chat.imported` | A user explicitly imported chats from the browser tab | `count` (chats), `messages`, `skipped` |
 | `meeting_bot.created` | A meeting bot was sent to a meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
 | `meeting_bot.joined` | A user joined the request for a bot that was already in the meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
 | `meeting_bot.asked` | A user without the same calendar invitation asked for the recording of a bot that another user sent | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |

@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Glabāt transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas, lai ieraksta īpašnieks varētu tās salīdzināt un atjaunot. Katrs lietotājs to var izslēgt saviem ierakstiem. Pēc noklusējuma izslēgts.",
       "versionHistoryDaysDesc": "Dienas, pēc kurām iepriekšējā versija tiek dzēsta. Ar 0 laika ierobežojuma nav.",
       "versionHistoryMaxVersionsDesc": "Cik iepriekšējo versiju glabāt katram transkriptam, kopsavilkumam un piezīmēm. Vecākās tiek dzēstas pirmās.",
-      "versionHistoryMaxKbDesc": "Vieta viena ieraksta iepriekšējām versijām, datubāzes KB. Vecākās tiek dzēstas pirmās."
+      "versionHistoryMaxKbDesc": "Vieta viena ieraksta iepriekšējām versijām, datubāzes KB. Vecākās tiek dzēstas pirmās.",
+      "enablePersistentChatsDesc": "Glabāt Ambrose tērzēšanas sarunas ar ierakstiem un Ask Ambrose, lai lietotāji varētu pie tām atgriezties. Katrs lietotājs var izslēgt tērzēšanas vēsturi savam kontam. Pēc noklusējuma izslēgts.",
+      "chatHistoryDaysDesc": "Dienas, pēc kurām saglabāta Ambrose saruna tiek dzēsta. Ar 0 sarunas tiek glabātas bez laika ierobežojuma. Saglabāšana attiecas arī uz piespraustajām sarunām. Mainīta vērtība tiek piemērota nākamajā ikstundas tīrīšanā.",
+      "maxChatsPerRecordingDesc": "Saglabātas Ambrose sarunas vienam ierakstam un lietotājam. Ar 0 ierobežojuma nav.",
+      "maxAskChatsPerUserDesc": "Saglabātas Ask Ambrose sarunas katram lietotājam. Ar 0 ierobežojuma nav."
     },
     "storageUsed": "Izmantotā krātuve",
     "summarizationInstructions": "Kopsavilkuma veidošanas norādījumi",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "Jūsu transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas tiek glabātas, lai jūs varētu tās atjaunot. Ja to izslēgsiet, saglabātās versijas tiks dzēstas.",
     "versionHistoryOffTitle": "Vai izslēgt versiju vēsturi?",
     "versionHistoryOffMessage": "Saglabājot tiek dzēstas visas jūsu transkriptu, kopsavilkumu un piezīmju iepriekšējās versijas. Pašreizējie teksti tiek saglabāti.",
-    "versionHistoryOffConfirm": "Izslēgt"
+    "versionHistoryOffConfirm": "Izslēgt",
+    "savedChats": "Saglabātās sarunas",
+    "keepChatHistory": "Saglabāt tērzēšanas vēsturi",
+    "keepChatHistoryHelp": "Jūsu Ambrose sarunas ar ierakstiem un Ask tiek glabātas {{days}} dienas. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas. Šis iestatījums ir atsevišķs no versiju vēstures.",
+    "keepChatHistoryHelpNoLimit": "Jūsu Ambrose sarunas ar ierakstiem un Ask tiek glabātas bez laika ierobežojuma. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas. Šis iestatījums ir atsevišķs no versiju vēstures.",
+    "chatHistoryOffTitle": "Vai izslēgt tērzēšanas vēsturi?",
+    "chatHistoryOffMessage": "Saglabājot tiks dzēstas visas jūsu konta saglabātās Ambrose sarunas. To nevar atsaukt.",
+    "chatHistoryOffConfirm": "Izslēgt"
   },
   "preview": {
     "placeholderLegend": "Vietturu skaidrojums:",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "Režīmam jābūt rag, agent vai auto",
       "positive_integer_required": "Ievadiet veselu skaitli, kas lielāks par nulli.",
       "invalid_integer_value": "Vērtībai jābūt derīgam veselam skaitlim",
+      "non_negative_integer_required": "Ievadiet veselu skaitli, kas ir nulle vai lielāks.",
       "invalid_message_history": "Sarunas vēsturei jābūt ziņojumu sarakstam, kur katram ziņojumam ir loma (user vai assistant) un teksta saturs.",
       "invalid_json": "Nederīgs JSON",
       "body_must_be_object": "Pieprasījuma saturam jābūt JSON objektam",

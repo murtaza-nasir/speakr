@@ -276,6 +276,31 @@ def start_job_queue(app):
 _cleanup_thread_started = False
 
 
+def recover_stale_chat_streams(app):
+    """Recover saved Ambrose chat streams left active by a dead process.
+
+    Called once during startup, before the schedulers start: the hourly
+    cleanup thread sleeps first, so without this a crashing server would leave
+    a streaming chat until the first sweep.
+    """
+    from src.services.ambrose_chats import recover_stale_streams
+    with app.app_context():
+        recovered = recover_stale_streams()
+    if recovered:
+        app.logger.info(f"Recovered {recovered} stale Ambrose chat stream(s)")
+    return recovered
+
+
+def prune_saved_chats(app):
+    """Run the saved-chat retention pass and log counts only when nonzero."""
+    from src.services.ambrose_chats import prune as prune_chats
+    with app.app_context():
+        result = prune_chats()
+    if any(result.values()):
+        app.logger.info(f"Pruned saved Ambrose chats: {result}")
+    return result
+
+
 def initialize_recording_session_cleanup(app):
     """Sweep expired recording sessions on a background thread.
 
@@ -346,6 +371,9 @@ def initialize_recording_session_cleanup(app):
                     pruned_deliveries = prune_deliveries()
                 if pruned_deliveries:
                     app.logger.info(f"Pruned {pruned_deliveries} webhook delivery record(s)")
+                # Saved Ambrose chats past chat_history_days, empty ones, and
+                # streams left active by a dead process. No titles or content.
+                prune_saved_chats(app)
             except Exception as e:
                 app.logger.error(f"Recording-session cleanup error: {e}", exc_info=True)
                 # Don't tight-loop on failure
@@ -499,6 +527,13 @@ def run_startup_tasks(app):
         if background_tasks_skipped():
             app.logger.debug("SPEAKR_SKIP_BACKGROUND_TASKS is set: no background work started here")
             return
+
+        # Saved Ambrose streaming rows left behind by a crash or kill become
+        # interrupted before any scheduler or request can see them.
+        try:
+            recover_stale_chat_streams(app)
+        except Exception as e:
+            app.logger.warning(f"Could not recover stale Ambrose chat streams: {e}")
 
         # Everything below that runs in the background goes through
         # start_single_instance(). Adding one here without an election means

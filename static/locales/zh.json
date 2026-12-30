@@ -597,7 +597,11 @@
       "versionHistoryDesc": "保留转录、摘要和笔记的早期版本，以便录音的所有者比较和恢复。每位用户都可以为自己的录音关闭此功能。默认关闭。",
       "versionHistoryDaysDesc": "早期版本在多少天后被删除。0 表示没有时间限制。",
       "versionHistoryMaxVersionsDesc": "每份转录、摘要和笔记保留的早期版本数量。最旧的版本最先删除。",
-      "versionHistoryMaxKbDesc": "一段录音的早期版本可用的空间，以数据库 KB 为单位。最旧的版本最先删除。"
+      "versionHistoryMaxKbDesc": "一段录音的早期版本可用的空间，以数据库 KB 为单位。最旧的版本最先删除。",
+      "enablePersistentChatsDesc": "保留录音和 Ask Ambrose 中的 Ambrose 聊天，以便用户日后返回查看。每位用户都可以为自己的账户关闭聊天历史。默认关闭。",
+      "chatHistoryDaysDesc": "保存的 Ambrose 聊天在多少天后删除。0 表示无时间限制。保留期限也适用于置顶聊天。更改后的值将在下一次每小时清理时生效。",
+      "maxChatsPerRecordingDesc": "每段录音和每位用户保留的 Ambrose 聊天数量。0 表示没有限制。",
+      "maxAskChatsPerUserDesc": "每位用户保留的 Ask Ambrose 聊天数量。0 表示没有限制。"
     },
     "storageUsed": "已用存储",
     "summarizationInstructions": "摘要说明",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "您的转录、摘要和笔记的早期版本会被保留，以便您恢复。关闭此选项后，已存储的版本会被删除。",
     "versionHistoryOffTitle": "关闭版本历史？",
     "versionHistoryOffMessage": "保存后，您的转录、摘要和笔记的所有早期版本都将被删除。当前文本会保留。",
-    "versionHistoryOffConfirm": "关闭"
+    "versionHistoryOffConfirm": "关闭",
+    "savedChats": "已保存的聊天",
+    "keepChatHistory": "保留聊天历史",
+    "keepChatHistoryHelp": "您在录音和 Ask 中的 Ambrose 聊天会保存 {{days}} 天。关闭此选项后，您账户中所有已保存的 Ambrose 聊天都将被删除。此选项独立于版本历史。",
+    "keepChatHistoryHelpNoLimit": "您在录音和 Ask 中的 Ambrose 聊天会无限期保存。关闭此选项后，您账户中所有已保存的 Ambrose 聊天都将被删除。此选项独立于版本历史。",
+    "chatHistoryOffTitle": "关闭聊天历史？",
+    "chatHistoryOffMessage": "保存后，您账户中所有已保存的 Ambrose 聊天都将被删除。此操作无法撤销。",
+    "chatHistoryOffConfirm": "关闭"
   },
   "preview": {
     "placeholderLegend": "占位符图例：",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode 必须为 rag、agent 或 auto",
       "positive_integer_required": "请输入大于零的整数。",
       "invalid_integer_value": "值必须是有效的整数",
+      "non_negative_integer_required": "请输入大于或等于零的整数。",
       "invalid_message_history": "对话历史必须是消息列表，每条消息都有角色（user 或 assistant）和文本内容。",
       "invalid_json": "无效的 JSON",
       "body_must_be_object": "请求正文必须是 JSON 对象",

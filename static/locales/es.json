@@ -597,7 +597,11 @@
       "versionHistoryDesc": "Conservar las versiones anteriores de transcripciones, resúmenes y notas para que el propietario de una grabación pueda compararlas y restaurarlas. Cada usuario puede desactivarlo para sus propias grabaciones. Desactivado de forma predeterminada.",
       "versionHistoryDaysDesc": "Días tras los que se elimina una versión anterior. Con 0 no hay límite de tiempo.",
       "versionHistoryMaxVersionsDesc": "Versiones anteriores que se conservan de cada transcripción, resumen y notas. Las más antiguas se eliminan primero.",
-      "versionHistoryMaxKbDesc": "Espacio para las versiones anteriores de una grabación, en KB de la base de datos. Las más antiguas se eliminan primero."
+      "versionHistoryMaxKbDesc": "Espacio para las versiones anteriores de una grabación, en KB de la base de datos. Las más antiguas se eliminan primero.",
+      "enablePersistentChatsDesc": "Conservar los chats de Ambrose con grabaciones y en Ask Ambrose para que los usuarios puedan volver a ellos. Cada usuario puede desactivar el historial de chats para su propia cuenta. Desactivado de forma predeterminada.",
+      "chatHistoryDaysDesc": "Días tras los que se elimina un chat guardado de Ambrose. Con 0, los chats se conservan sin límite de tiempo. La retención incluye los chats fijados. Un valor cambiado se aplica en la siguiente limpieza horaria.",
+      "maxChatsPerRecordingDesc": "Chats guardados de Ambrose por grabación y usuario. Con 0 no hay límite.",
+      "maxAskChatsPerUserDesc": "Chats guardados de Ask Ambrose por usuario. Con 0 no hay límite."
     },
     "storageUsed": "Almacenamiento usado",
     "summarizationInstructions": "Instrucciones de resumen",
@@ -3067,7 +3071,14 @@
     "keepVersionHistoryHelpNoLimit": "Las versiones anteriores de sus transcripciones, resúmenes y notas se conservan para que pueda restaurarlas. Si desactiva esta opción, las versiones guardadas se eliminan.",
     "versionHistoryOffTitle": "¿Desactivar el historial de versiones?",
     "versionHistoryOffMessage": "Al guardar, se eliminan todas las versiones anteriores de sus transcripciones, resúmenes y notas. Los textos actuales se conservan.",
-    "versionHistoryOffConfirm": "Desactivar"
+    "versionHistoryOffConfirm": "Desactivar",
+    "savedChats": "Chats guardados",
+    "keepChatHistory": "Conservar el historial de chats",
+    "keepChatHistoryHelp": "Sus chats de Ambrose con grabaciones y en Ask se guardan durante {{days}} días. Si desactiva esta opción, se eliminarán todos los chats guardados de Ambrose de su cuenta. Esta opción es independiente del historial de versiones.",
+    "keepChatHistoryHelpNoLimit": "Sus chats de Ambrose con grabaciones y en Ask se guardan sin límite de tiempo. Si desactiva esta opción, se eliminarán todos los chats guardados de Ambrose de su cuenta. Esta opción es independiente del historial de versiones.",
+    "chatHistoryOffTitle": "¿Desactivar el historial de chats?",
+    "chatHistoryOffMessage": "Al guardar, se eliminarán todos los chats guardados de Ambrose de su cuenta. Esto no se puede deshacer.",
+    "chatHistoryOffConfirm": "Desactivar"
   },
   "preview": {
     "placeholderLegend": "Leyenda de marcadores:",
@@ -4209,6 +4220,7 @@
       "invalid_inquire_mode": "mode debe ser rag, agent o auto",
       "positive_integer_required": "Introduce un número entero mayor que cero.",
       "invalid_integer_value": "El valor debe ser un número entero válido",
+      "non_negative_integer_required": "Introduce un número entero igual o mayor que cero.",
       "invalid_message_history": "El historial de la conversación debe ser una lista de mensajes, cada uno con un rol (user o assistant) y contenido de texto.",
       "invalid_json": "JSON no válido",
       "body_must_be_object": "El cuerpo de la solicitud debe ser un objeto JSON",

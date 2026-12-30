@@ -218,6 +218,21 @@ const pageData = JSON.parse(document.getElementById('account-bootstrap').textCon
             });
         }
 
+        // Turning the chat history off deletes all saved Ambrose chats on save
+        const keepChats = document.getElementById('prefKeepChatHistory');
+        if (keepChats && keepChats.hasAttribute('data-was-on')) {
+            keepChats.addEventListener('change', async () => {
+                if (keepChats.checked) return;
+                keepChats.checked = true;
+                keepChats.checked = !(await confirmDialog({
+                    title: tf('preferences.chatHistoryOffTitle', 'Turn off chat history?'),
+                    message: tf('preferences.chatHistoryOffMessage', 'When you save, all saved Ambrose chats of your account are deleted. This cannot be undone.'),
+                    confirmLabel: tf('preferences.chatHistoryOffConfirm', 'Turn off'),
+                    danger: true,
+                }));
+            });
+        }
+
         document.querySelectorAll('[data-confirm-sso-unlink]').forEach((button) => {
             button.addEventListener('click', (event) => {
                 event.preventDefault();

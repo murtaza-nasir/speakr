@@ -83,6 +83,7 @@ EVENTS = {
     # The user turned "Sign out of all browsers when I sign out" on or off
     'auth.sign_out_everywhere.changed': ('auth', frozenset({'enabled'})),
     'auth.version_history.changed': ('auth', frozenset({'enabled', 'count'})),
+    'auth.chat_history.changed': ('auth', frozenset({'enabled', 'count'})),
     'auth.sso.linked': ('auth', _NONE),
     'auth.sso.unlinked': ('auth', _NONE),
     # An existing account was linked to an entry of the LDAP directory at a
@@ -110,6 +111,8 @@ EVENTS = {
     'recording.job.canceled': ('change', frozenset({'kind'})),
     'recording.trimmed': ('change', frozenset({'start', 'end', 'removed_segments'})),
     'recording.merged': ('change', frozenset({'count'})),
+    'chat.deleted': ('change', frozenset({'kind', 'message_count'})),
+    'chat.imported': ('change', frozenset({'count', 'messages', 'skipped'})),
     # A meeting bot sent, told to leave, or failed (src/services/meeting_bots/).
     # Never the meeting URL or the provider's handle of the bot.
     # origin: web (sent by hand) or calendar.

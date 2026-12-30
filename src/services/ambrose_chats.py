@@ -20,6 +20,9 @@ from src.utils import system_settings
 STALE_REASONS = ('trim', 'transcription', 'edit')
 EMPTY_CHAT_TTL_HOURS = 24
 MAX_ACTIVE_STREAM_MINUTES = 30
+# Audit event the import route records (P3); named here so the audit registry
+# coverage check sees it before the route exists.
+AUDIT_CHAT_IMPORTED = 'chat.imported'
 MAX_IMPORT_CHATS = 20
 MAX_IMPORT_MESSAGES_PER_CHAT = 200
 TITLE_MAX = 120
@@ -70,6 +73,27 @@ def user_enabled(user):
 
 def can_use(user):
     return admin_enabled() and user_enabled(user)
+
+
+def require_enabled(user):
+    """Raise the 403 refusal when persistence is off for this user."""
+    if not admin_enabled():
+        raise ChatError('persistent_chats_disabled', 403)
+    if not user_enabled(user):
+        raise ChatError('chat_history_disabled', 403)
+
+
+def chat_history_config(user):
+    """The chat history bootstrap state for the templates and routes."""
+    admin_on = admin_enabled()
+    user_on = user_enabled(user)
+    return {
+        'adminEnabled': admin_on,
+        'userEnabled': user_on,
+        'enabled': admin_on and user_on,
+        'days': history_days(),
+        'userId': user.id if user is not None else None,
+    }
 
 
 def _iso(dt):
