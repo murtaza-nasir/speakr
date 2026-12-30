@@ -68,7 +68,6 @@ function initialFields() {
         scope: 'whole',
         selectedIndex: null,
         hasAnswerOption: false,
-        fromAnswer: false,
         notesArePublic: false,
         mode: 'append',
         previewBlock: '',
@@ -644,7 +643,6 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
             s.loading = true;
             s.targetId = targetId;
             s.targetTitle = initialTitle;
-            s.fromAnswer = from;
             // With one answer, that answer and the whole chat are the same
             s.hasAnswerOption = from && snapshot.filter((message) => savableAnswer(message) !== null).length > 1;
             s.selectedIndex = from ? answerIndex : null;
@@ -700,9 +698,8 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     // Only the owner's notes have a version history
-    function replaceHintKey() {
-        return s.isOwner === true && readPageConfig().versionHistory === true
-            ? 'chatExport.replaceHistoryHint' : 'chatExport.replaceNoHistoryHint';
+    function replaceIsRestorable() {
+        return s.isOwner === true && readPageConfig().versionHistory === true;
     }
 
     function targetOpenable() {
@@ -716,10 +713,12 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         refreshDerived();
         try {
             if (s.mode === 'replace' && /\S/.test(s.currentNotes || '')) {
+                const restorable = replaceIsRestorable();
+                const removed = safeT('chatExport.replaceConfirmMessage');
                 const agreed = await confirmWith({
                     title: safeT('chatExport.replaceConfirmTitle'),
-                    message: safeT('chatExport.replaceConfirmMessage'),
-                    warning: safeT(replaceHintKey()),
+                    message: restorable ? `${removed} ${safeT('chatExport.replaceHistoryHint')}` : removed,
+                    warning: restorable ? '' : safeT('chatExport.replaceNoHistoryHint'),
                     confirmLabel: safeT('chatExport.replace'),
                     cancelLabel: safeT('common.cancel'),
                     danger: true,

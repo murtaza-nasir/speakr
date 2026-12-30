@@ -532,7 +532,7 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         expect(h.ctrl.scope).toBe('whole');
         expect(h.ctrl.mode).toBe('append');
         expect(h.ctrl.hasAnswerOption).toBe(false);
-        expect(h.ctrl.fromAnswer).toBe(false);
+        expect(h.ctrl.scope).toBe('whole');
         expect(h.ctrl.result).toBe(`Existing note.\n\n${block}`);
         expect(h.ctrl.characterCount).toBe([...h.ctrl.result].length);
         expect(h.ctrl.notesEmpty).toBe(false);
@@ -575,7 +575,7 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         ];
         const h = harness({ messages, detail: { title: 'Weekly sync', notes: '', is_owner: true, text_versions: { notes: 'v1' } } });
         await h.ctrl.openAnswerAsNote(3);
-        expect(h.ctrl.fromAnswer).toBe(true);
+        expect(h.ctrl.scope).toBe('selected');
         expect(h.ctrl.hasAnswerOption).toBe(true);
         expect(h.ctrl.selectedIndex).toBe(3);
         expect(h.ctrl.scope).toBe('selected');
@@ -618,7 +618,7 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
     it('offers the choice of the whole chat only when there is another answer', async () => {
         const one = harness();
         await one.ctrl.openAnswerAsNote(1);
-        expect(one.ctrl.fromAnswer).toBe(true);
+        expect(one.ctrl.scope).toBe('selected');
         expect(one.ctrl.hasAnswerOption).toBe(false);
         expect(one.ctrl.result).toContain('The **budget** was approved.');
     });
@@ -793,8 +793,8 @@ describe('saving and replace confirmation', () => {
         expect(replace.confirmDialog).toHaveBeenCalledTimes(1);
         expect(replace.confirmDialog.mock.calls[0][0]).toEqual({
             title: 'chatExport.replaceConfirmTitle',
-            message: 'chatExport.replaceConfirmMessage',
-            warning: 'chatExport.replaceHistoryHint',
+            message: 'chatExport.replaceConfirmMessage chatExport.replaceHistoryHint',
+            warning: '',
             confirmLabel: 'chatExport.replace',
             cancelLabel: 'common.cancel',
             danger: true,
@@ -825,7 +825,11 @@ describe('saving and replace confirmation', () => {
         h.ctrl.setMode('replace');
         await h.ctrl.save();
         expect(h.confirmDialog).toHaveBeenCalledTimes(1);
-        expect(h.confirmDialog.mock.calls[0][0].warning).toBe(expectedHint);
+        // Only the loss without a way back is shown as a warning
+        const { message, warning } = h.confirmDialog.mock.calls[0][0];
+        const restorable = expectedHint === 'chatExport.replaceHistoryHint';
+        expect(message).toBe(restorable ? `chatExport.replaceConfirmMessage ${expectedHint}` : 'chatExport.replaceConfirmMessage');
+        expect(warning).toBe(restorable ? '' : expectedHint);
         expect(h.saveNote).toHaveBeenCalledTimes(1);
     });
 

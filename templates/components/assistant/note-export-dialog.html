@@ -15,7 +15,7 @@
          @keydown="noteExport.onKeydown">
         <div class="modal-header">
             <h3 id="note-export-title" class="modal-title ne-title">
-                <span v-text="t(noteExport.fromAnswer ? 'chatExport.dialogTitleAnswer' : 'chatExport.dialogTitleChat')"></span>
+                <span v-text="t(noteExport.scope === 'selected' ? 'chatExport.dialogTitleAnswer' : 'chatExport.dialogTitleChat')"></span>
                 <span class="ne-title__recording" dir="auto" :title="noteExport.targetTitle" v-text="noteExport.targetTitle"></span>
             </h3>
             <button type="button" class="modal-close" @click="noteExport.close"

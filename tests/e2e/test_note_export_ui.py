@@ -331,6 +331,7 @@ def test_per_answer_export_modes_and_empty_notes(app):
 
     # Switching to the whole chat keeps the timestamp and adds the other exchange.
     _choose(dialog, "scope", "whole")
+    assert en("chatExport.dialogTitleChat") in dialog.inner_text()
     whole_preview = _preview(dialog)
     assert "First answer." in whole_preview and "Second answer." in whole_preview
     assert whole_preview.count("## Ambrose chat - ") == 1
