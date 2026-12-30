@@ -9,7 +9,8 @@ import pytest
 
 from src.app import app
 from src.database import db
-from src.models import InternalShare, Recording, User
+from src.models import InternalShare, Recording, SharedRecordingState, User
+from src.services.edit_conflicts import version_of
 
 SEGMENTS = [{'speaker': 'Dana', 'sentence': 'Hello there everyone.', 'start_time': 0.0, 'end_time': 2.0}]
 
@@ -137,3 +138,68 @@ def test_the_versions_of_a_recipient(case):
     assert mine.status_code == 200 and _stored(rid)['notes'] == 'The owner writes'
     refused = member.post('/save', json={'id': rid, 'summary': 'x', 'base_versions': {'summary': versions['summary']}})
     assert refused.status_code == 403 and 'versions' not in refused.get_json()
+
+
+def test_notes_only_save_uses_conflict_check_and_returns_rendered_note(case):
+    rid, owner, _member = case
+    base = _versions(owner, rid)['notes']
+    _stored(rid, notes='Newer owner notes')
+    refused = owner.post('/save', json={'id': rid, 'notes': 'Exported **chat**',
+                                        'base_versions': {'notes': base}})
+    assert refused.status_code == 409
+    assert refused.get_json()['code'] == 'text_changed'
+    assert refused.get_json()['versions'] == {'notes': version_of('Newer owner notes')}
+    assert _stored(rid)['notes'] == 'Newer owner notes'
+    # The same text as currently stored is not a conflict, even with a stale version
+    same = owner.post('/save', json={'id': rid, 'notes': 'Newer owner notes',
+                                     'base_versions': {'notes': base}})
+    assert same.status_code == 200 and _stored(rid)['notes'] == 'Newer owner notes'
+    # Using the current version succeeds and returns the updated owner note
+    saved = owner.post('/save', json={'id': rid, 'notes': 'Exported **chat**',
+                                      'base_versions': refused.get_json()['versions']})
+    assert saved.status_code == 200
+    recording = saved.get_json()['recording']
+    assert recording['notes'] == 'Exported **chat**'
+    assert '<strong>chat</strong>' in recording['notes_html']
+    assert recording['text_versions']['notes'] == version_of('Exported **chat**')
+    assert recording['text_versions'] == _versions(owner, rid)
+
+
+def test_recipient_personal_notes_conflict_is_isolated(case):
+    rid, owner, member = case
+    assert member.get(f'/api/recordings/{rid}').get_json()['can_edit'] is False
+    base = _versions(member, rid)['notes']
+    saved = member.post('/save', json={'id': rid, 'notes': 'My export',
+                                       'base_versions': {'notes': base}})
+    assert saved.status_code == 200
+    recording = saved.get_json()['recording']
+    assert recording['notes'] == 'My export' and recording['is_owner'] is False
+    assert _stored(rid)['notes'] == 'First notes'
+    assert _versions(owner, rid)['notes'] == version_of('First notes')
+    # The owner changes notes; the recipient's own version is unaffected
+    _stored(rid, notes='Owner changed')
+    member_base = recording['text_versions']['notes']
+    second = member.post('/save', json={'id': rid, 'notes': 'My second export',
+                                        'base_versions': {'notes': member_base}})
+    assert second.status_code == 200
+    assert _stored(rid)['notes'] == 'Owner changed'
+    # A stale recipient base version is refused with the recipient's current version
+    with app.app_context():
+        state = SharedRecordingState.query.filter_by(recording_id=rid).one()
+        state.personal_notes = 'Newer personal'
+        db.session.commit()
+    refused = member.post('/save', json={'id': rid, 'notes': 'Stale export',
+                                         'base_versions': {'notes': member_base}})
+    assert refused.status_code == 409 and refused.get_json()['code'] == 'text_changed'
+    assert refused.get_json()['versions'] == {'notes': version_of('Newer personal')}
+    with app.app_context():
+        assert SharedRecordingState.query.filter_by(recording_id=rid).one().personal_notes == 'Newer personal'
+    assert _stored(rid)['notes'] == 'Owner changed'
+    assert _versions(owner, rid)['notes'] == version_of('Owner changed')
+    fixed = member.post('/save', json={'id': rid, 'notes': 'Fresh export',
+                                       'base_versions': refused.get_json()['versions']})
+    assert fixed.status_code == 200
+    with app.app_context():
+        assert SharedRecordingState.query.filter_by(recording_id=rid).one().personal_notes == 'Fresh export'
+    assert _stored(rid)['notes'] == 'Owner changed'
+    assert _versions(owner, rid)['notes'] == version_of('Owner changed')
