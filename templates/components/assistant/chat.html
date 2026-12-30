@@ -39,11 +39,30 @@
         {%- endif %}
     </div>
 
+    {%- if memory %}
+    <!-- Pinned compaction divider: the summarized turns sit before the
+         loaded message page (older messages are not loaded). -->
+    <div v-if="memoryState.pinned && memoryState.memory" class="my-2">
+        <button type="button" @click="memoryState.showMemory = !memoryState.showMemory"
+                class="w-full flex items-center gap-3 text-xs" style="color: var(--text-muted);">
+            <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>
+            <span class="flex items-center gap-1.5 whitespace-nowrap">
+                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                <span v-text="t('inquire.earlierSummarized')"></span>
+                <i :class="['fas text-[10px]', memoryState.showMemory ? 'fa-chevron-up' : 'fa-chevron-down']" aria-hidden="true"></i>
+            </span>
+            <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>
+        </button>
+        <div v-if="memoryState.showMemory" class="surface-raised mt-2 text-xs whitespace-pre-wrap"
+             style="padding: var(--sp-3); color: var(--text-secondary);" v-text="memoryState.memory"></div>
+    </div>
+    {%- endif %}
+
     <template v-for="(message, index) in assistant.messages" :key="index">
         {%- if memory %}
         <!-- Compaction divider: older turns above this point were folded into
              a memory summary the assistant still sees. -->
-        <div v-if="index === memoryState.dividerIndex && memoryState.memory" class="my-2">
+        <div v-if="!memoryState.pinned && index === memoryState.dividerIndex && memoryState.memory" class="my-2">
             <button type="button" @click="memoryState.showMemory = !memoryState.showMemory"
                     class="w-full flex items-center gap-3 text-xs" style="color: var(--text-muted);">
                 <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>

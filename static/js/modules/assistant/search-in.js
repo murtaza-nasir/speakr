@@ -28,6 +28,21 @@ export function filterFields(filters) {
     };
 }
 
+/** The filter column's state for a saved Ask chat's six canonical filter fields. */
+export function filterStateFromFields(fields) {
+    const source = fields && typeof fields === 'object' ? fields : {};
+    const list = (value) => (Array.isArray(value) ? value.slice() : []);
+    const date = (value) => (typeof value === 'string' && value ? value : null);
+    return {
+        selectedTags: list(source.filter_tags),
+        selectedFolders: list(source.filter_folders),
+        selectedSpeakers: list(source.filter_speakers),
+        selectedRecordings: list(source.filter_recording_ids),
+        dateFrom: date(source.filter_date_from),
+        dateTo: date(source.filter_date_to),
+    };
+}
+
 export function useSearchIn({ t }) {
     const { ref, reactive, computed } = window.Vue;
     const filters = reactive({
@@ -72,12 +87,24 @@ export function useSearchIn({ t }) {
         filters.dateTo = null;
     };
 
+    /** Restore a saved Ask chat's filters into the filter column. */
+    const setFilters = (fields) => {
+        const next = filterStateFromFields(fields);
+        filters.selectedTags = next.selectedTags;
+        filters.selectedFolders = next.selectedFolders;
+        filters.selectedSpeakers = next.selectedSpeakers;
+        filters.selectedRecordings = next.selectedRecordings;
+        filters.dateFrom = next.dateFrom;
+        filters.dateTo = next.dateTo;
+        return filters;
+    };
+
     return reactive({
         filters, available, tagQuery, folderQuery, speakerQuery,
         filteredTags: matching(() => available.tags, tagQuery, (tag) => tag.name || ''),
         filteredFolders: matching(() => available.folders, folderQuery, (folder) => folder.name || ''),
         filteredSpeakers: matching(() => available.speakers, speakerQuery, (speaker) => String(speaker)),
-        active, summary, label, load, clear,
+        active, summary, label, load, clear, setFilters,
         fields: () => filterFields(filters),
     });
 }
