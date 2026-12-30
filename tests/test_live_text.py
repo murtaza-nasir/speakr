@@ -435,7 +435,7 @@ def model():
         asked.append((messages, options))
         return iter([SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="In March."),
                                                               finish_reason="stop")])])
-    with patch("src.services.llm.call_chat_completion", side_effect=complete), \
+    with patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=complete), \
             patch("src.services.llm_config.is_configured", return_value=True):
         yield asked
 
@@ -487,9 +487,125 @@ def test_the_text_of_a_chat_failure_stays_out_of_the_answer(world, service):
     live = start(client)
     send(client, live)
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.services.llm.call_chat_completion", side_effect=RuntimeError("quoted words")):
+            patch("src.services.ambrose_answer.stream.call_chat_completion",
+                  side_effect=RuntimeError("quoted words")):
         data = ask(client, live).data
     assert b"quoted" not in data and b"chat_error" in data
+
+
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{"role": "user" if i % 2 == 0 else "assistant", "content": f"turn {i}"} for i in range(count)]
+
+
+def _live_chat_post(client, live, *, chunks=None, error=None, **body):
+    def fake(*args, **kwargs):
+        if error is not None:
+            raise error
+        return [SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=part),
+                                                         finish_reason=None)], usage=None)
+                for part in (chunks or ["In March."])]
+
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        resp = ask(client, live, **body)
+        return resp, resp.get_data(as_text=True)
+
+
+def test_live_text_contract_pins_citation_events_and_termination(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    marker = '[S0 "Hello there."]'
+    resp, data = _live_chat_post(client, live, chunks=["Here ", marker])
+    expected = [
+        {"delta": "Here "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 0, "start_time": 0.5,
+                    "end_time": 1.5, "speaker": None, "quote": "Hello there.", "verified": True}},
+        {"delta": marker},
+        {"end_of_stream": True},
+    ]
+    assert resp.status_code == 200
+    assert data == _wire(expected)
+
+
+def test_live_text_contract_puts_the_history_notice_first(world, service):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, chunks=["Answer"], message_history=_long_history())
+    expected = [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    assert data == _wire(expected)
+
+
+def test_live_text_contract_pins_budget_error_without_termination(world, service):
+    from src.services.llm import TokenBudgetExceeded
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, error=TokenBudgetExceeded("monthly token budget exceeded"))
+    expected = [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert data == _wire(expected)
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "Hello there."'),
+     {"error": "An error occurred during chat", "code": "chat_error"}),
+])
+def test_live_text_contract_pins_provider_error_payloads(world, service, error, expected):
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    _, data = _live_chat_post(client, live, error=error)
+    assert data == _wire([expected])
+    assert "Hello there." not in data
+
+
+def test_live_text_chat_closes_the_answer_stream_and_context_on_early_disconnect(world, service):
+    from flask import has_app_context
+    client = client_of(world)
+    live = start(client)
+    send(client, live)
+    closed, held = [], []
+
+    def chunks():
+        try:
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="One "),
+                                                           finish_reason=None)], usage=None)
+            yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content="Two."),
+                                                           finish_reason=None)], usage=None)
+        finally:
+            closed.append(True)
+
+    def fake(*args, **kwargs):
+        raw = chunks()
+        held.append(raw)
+        return raw
+
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        answer = ask(client, live)
+        assert answer.status_code == 200
+        stream = iter(answer.response)
+        first = next(stream)
+        line = first if isinstance(first, str) else first.decode()
+        assert '"delta": "One "' in line
+        assert has_app_context()
+        answer.close()
+    assert closed == [True]
+    assert not has_app_context()
 
 
 def test_only_pieces_are_free_of_the_request_limit():

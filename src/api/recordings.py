@@ -8,7 +8,6 @@ import os
 import json
 import math
 import re
-from contextlib import closing
 from datetime import date, datetime, timedelta
 from src.services import recording_access
 from src.services.recording_access import (
@@ -17,7 +16,6 @@ from src.services.recording_access import (
     not_owned_condition, owned_condition)
 from src.api.access_http import authorized_response
 from src.services.recording_list import deferred_long_columns
-from src.services.llm_settings import get_temperature
 from src.services.job_queue import job_queue
 from src.services import audit
 from flask import Blueprint, render_template, request, redirect, url_for, jsonify, send_file, Response, current_app, make_response
@@ -38,7 +36,7 @@ from src.utils import is_transcription_error, md_to_html
 from src.utils.route_errors import internal_error
 from src.utils.request_body import (clean_fields, flag_fields, id_args_error, json_body, json_object_body, is_db_id,
                                     is_int_list, parse_flag)
-from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
+from src.utils.assistant_limits import checked_history, checked_question
 from werkzeug.exceptions import HTTPException
 from src.config import settings_spec
 from src.config.app_config import USE_NEW_TRANSCRIPTION_ARCHITECTURE, legacy_asr_endpoint
@@ -63,7 +61,8 @@ from src.services.document import (
     docx_attachment_response, link_base_url, markdown_attachment_response,
     new_document, process_markdown_to_docx,
 )
-from src.services.llm import call_chat_completion, get_chat_config, process_streaming_with_thinking, TokenBudgetExceeded
+from src.services.llm import TokenBudgetExceeded
+from src.services.ambrose_answer.errors import failure_response
 from src.services.embeddings import process_recording_chunks
 from src.file_exporter import export_recording
 from src.api.media_serving import recording_media_response, stale_media_redirect_response
@@ -1197,13 +1196,6 @@ def reset_status(recording_id):
         return internal_error(e)
 
 # --- Authentication Routes ---
-
-
-def _assistant_library_tools():
-    """Whether the recording panel offers the library tools (Ambrose 2b):
-    Inquire and its agent both on."""
-    from src.services.inquire_agent import agent_enabled
-    return bool(ENABLE_INQUIRE_MODE and agent_enabled())
 
 
 def _text_model_configured():
@@ -2736,83 +2728,30 @@ def chat_incognito():
         if message_error:
             return jsonify(message_error), 400
         raw_history = message_history
-        message_history, bad_history = checked_history(message_history)
+        _, bad_history = checked_history(message_history)
         if bad_history:
             return jsonify(bad_history), 400
-        from src.utils.localization import request_language as _request_language
-        history_notice = history_trimmed_event(raw_history, message_history, _request_language())
 
         # Check if a chat model is available
         if not _chat_model_configured():
             return jsonify(api_error('chat_client_not_configured')), 503
 
-        # Same prompt as API v1 chat (src/services/recording_chat.py). An
-        # incognito recording has no database row: the transcript, participants
-        # and notes come from this request (#527).
-        from src.services.assistant_events import recording_events, serialize_event
-        from src.services.recording_chat import IncognitoTranscript, build_chat_messages
+        # An incognito recording has no database row: the transcript,
+        # participants and notes come from this request.
+        from src.services.ambrose_answer import AnswerRequest, answer_events
+        from src.services.assistant_events import serialize_events
+        from src.services.recording_chat import IncognitoTranscript
         transcript = IncognitoTranscript(transcription, participants, notes)
-        messages, segments = build_chat_messages(transcript, current_user, user_message, message_history,
-                                                 with_sources=True)
+        events = answer_events(AnswerRequest(
+            surface='incognito', target=transcript, question=user_message,
+            history=raw_history, filters=None, mode=None, user=current_user))
 
-        user_id = current_user.id
-        app = current_app._get_current_object()
-
-        incognito_log.info(f"[Incognito Chat] User {user_id} sending message "
-                           f"({len(user_message)} characters, transcript {len(transcription)} characters, "
-                           f"{len(message_history)} earlier messages)")
-
-        # Resolved here, in the request context, before the response streams.
-        chat_temperature = get_temperature('chat')
-
-        def generate():
-            """Stream the chat response."""
-            # The budget check and the usage row need the database while the
-            # answer streams, as in the recording panel's /chat.
-            ctx = app.app_context()
-            ctx.push()
-            try:
-                # Counted against the user's monthly token budget: the usage
-                # row holds numbers and the model name only. The same events
-                # as the recording panel's /chat; [DONE] stays last for a tab
-                # loaded before this change.
-                response = call_chat_completion(messages, temperature=chat_temperature, stream=True,
-                                                user_id=user_id, operation_type='chat')
-                stream = process_streaming_with_thinking(
-                    response, user_id=user_id, operation_type='chat',
-                    model_name=get_chat_config()['model_name'], app=app)
-                if history_notice:
-                    yield serialize_event(history_notice)
-                for event in recording_events(stream, segments):
-                    yield serialize_event(event)
-
-                yield serialize_event('[DONE]')
-
-            except TokenBudgetExceeded as e:
-                incognito_log.warning(f"[Incognito Chat] Token budget exceeded for user {user_id}")
-                yield serialize_event({'error': str(e), 'budget_exceeded': True})
-            except Exception as e:
-                incognito_log.error(f"[Incognito Chat] Error during streaming: {describe_error(e)}")
-                # Provide more helpful error message for connection issues
-                error_msg = str(e).lower()
-                if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield serialize_event(api_error('llm_connection_failed'))
-                else:
-                    # The provider's text can quote the transcript or the
-                    # message: the answer is a fixed message.
-                    yield serialize_event(api_error('chat_error'))
-            finally:
-                ctx.pop()
-
-        return Response(generate(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
 
     except Exception as e:
         incognito_log.error(f"[Incognito Chat] Error: {describe_error(e)}")
-        # Provide more helpful error message for connection issues
-        error_msg = str(e).lower()
-        if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-            return jsonify(api_error('llm_connection_failed')), 503
-        return jsonify(api_error('chat_error')), 500
+        payload, status = failure_response(e, 'incognito')
+        return jsonify(payload), status
 
 
 @recordings_bp.route('/api/recordings/incognito/summary', methods=['POST'])
@@ -3444,6 +3383,9 @@ def get_audio(recording_id):
 def chat_with_transcription():
     """Chat with a specific recording's transcription."""
     try:
+        from src.services.ambrose_answer import AnswerRequest, answer_events
+        from src.services.assistant_events import serialize_events
+
         data, body_error = json_object_body()
         if body_error:
             return body_error
@@ -3464,11 +3406,9 @@ def chat_with_transcription():
         if message_error:
             return jsonify(message_error), 400
         raw_history = message_history
-        message_history, bad_history = checked_history(message_history)
+        _, bad_history = checked_history(message_history)
         if bad_history:
             return jsonify(bad_history), 400
-        from src.utils.localization import request_language as _request_language
-        history_notice = history_trimmed_event(raw_history, message_history, _request_language())
 
         # Get the recording
         recording, error = authorized_response(recording_id, current_user, ASK_MODEL)
@@ -3487,123 +3427,19 @@ def chat_with_transcription():
         if not _chat_model_configured():
             return jsonify(api_error('chat_client_not_configured')), 503
 
-        # One prompt builder for every recording chat (web panel, incognito,
-        # API v1): the whole transcript with segment markers when it has
-        # segments, the participants, the notes this user can see, the
-        # output language and the assistant's name (Ambrose phase 2a). The
-        # history keeps the numbering the panel showed for earlier citations.
-        from src.services.assistant_events import (agent_user_context, panel_history, recording_events,
-                                                    serialize_event, tools_for_surface)
-        from src.services.inquire_agent import run_inquire_agent
-        from src.services.recording_chat import build_chat_messages, transcript_cut
-        from src.utils.localization import request_language
-        messages, segments = build_chat_messages(recording, current_user, user_message,
-                                                 panel_history(message_history), with_sources=True)
+        events = answer_events(AnswerRequest(
+            surface='recording_panel', target=recording, question=user_message,
+            history=raw_history, filters=None, mode=None, user=current_user))
 
-        # Library tools on an open recording (Ambrose 2b): with the agent on,
-        # the model may also search the other recordings the user can access.
-        # The panel has no filters (they live on the Ask page), so any
-        # filter_* fields in the request are ignored. With the agent off, or
-        # when the endpoint rejects tool calls, the answer is the
-        # transcript-only one.
-        recording_scope = None
-        if _assistant_library_tools():
-            filters = {}
-            limit = SystemSetting.get_setting('transcript_length_limit', 30000)
-            recording_scope = {
-                'messages': messages,
-                'recording_id': recording.id,
-                'markers': bool(segments),
-                'cut': transcript_cut(recording, segments, limit),
-            }
-            user_ctx = agent_user_context(current_user, request_language())
-
-        # Capture context before generator starts (app context may not be available inside generator)
-        user_id = current_user.id
-        app = current_app._get_current_object()
-
-        # Resolved here, in the request context, before the response streams.
-        chat_temperature = get_temperature('chat')
-
-        def transcript_only():
-            """The single-call answer from the transcript in the prompt."""
-            stream = call_chat_completion(
-                messages=messages,
-                temperature=chat_temperature,
-                max_tokens=int(os.environ.get("CHAT_MAX_TOKENS", "2000")),
-                stream=True,
-                user_id=user_id,
-                operation_type='chat'
-            )
-            # Thinking tags split off; `source` events are added below. The
-            # usage row records the chat model the role resolved to.
-            yield from process_streaming_with_thinking(
-                stream, user_id=user_id, operation_type='chat',
-                model_name=get_chat_config()['model_name'], app=app)
-
-        # Read here, in the request: the recording is not loaded while the
-        # answer streams.
-        _echo_sources = [value for value in (recording.transcription, recording.summary, recording.notes,
-                                             recording.title, recording.participants,
-                                             recording.original_filename, user_message)
-                         if isinstance(value, str)]
-
-        def chat_error_text(error):
-            return user_error_text(error, extra_sources=_echo_sources)
-
-        def generate():
-            # Push app context for entire generator execution
-            # This is needed because call_chat_completion checks budget which requires db access
-            ctx = app.app_context()
-            ctx.push()
-            try:
-                if recording_scope is None:
-                    events = transcript_only()
-                else:
-                    events = run_inquire_agent(
-                        app, user_id, user_ctx, user_message, [], None, filters,
-                        legacy_fallback=transcript_only, llm_call=call_chat_completion,
-                        tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
-                        operation_type='chat')
-                # `source` events for the model's segment citations
-                # (src/services/assistant_events.py).
-                if history_notice:
-                    yield serialize_event(history_notice)
-                # Both generators are closed here, so that the app context of
-                # the agent ends before this one, also when the connection is
-                # closed during the answer.
-                with closing(events), closing(recording_events(events, segments)) as answer:
-                    for event in answer:
-                        yield serialize_event(event)
-
-            except TokenBudgetExceeded as e:
-                app.logger.warning(f"Token budget exceeded for user {user_id}: {e}")
-                yield serialize_event({'error': str(e), 'budget_exceeded': True})
-            except Exception as e:
-                log_failure(app.logger, 'error',
-                            f"Error during chat stream generation for recording {recording_id}", e)
-                # Provide more helpful error message for connection issues
-                error_msg = str(e).lower()
-                if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-                    yield serialize_event(api_error('llm_connection_failed'))
-                else:
-                    # The provider's short message, without what it repeats
-                    # of the transcript or the question.
-                    yield serialize_event({'error': chat_error_text(e)})
-            finally:
-                ctx.pop()
-
-        return Response(generate(), mimetype='text/event-stream')
+        return Response(serialize_events(events), mimetype='text/event-stream')
 
     except Exception as e:
         log_failure(current_app.logger, 'error', "Error in chat endpoint", e)
-        error_msg = str(e).lower()
-        if 'connection' in error_msg or 'connect' in error_msg or 'refused' in error_msg:
-            return jsonify(api_error('llm_connection_failed')), 503
         _data = request.get_json(silent=True) or {}
         _recording = db.session.get(Recording, _data.get('recording_id')) if is_db_id(_data.get('recording_id')) else None
-        return jsonify({'error': user_error_text(
-            e, _recording, extra_sources=[v for v in (_data.get('message'),) if isinstance(v, str)])}), 500
+        payload, status = failure_response(
+            e, 'recording_panel', target=_recording, question=_data.get('message'))
+        return jsonify(payload), status
 
 
 @recordings_bp.route('/api/recordings/<int:recording_id>/options', methods=['GET'])

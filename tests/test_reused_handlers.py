@@ -209,10 +209,6 @@ REUSED = {
         **through(API + "_can_create_groups",
                   ("only tells the client; the route for a new group asks again",
                    "test_group_creation_permission.py::test_api_v1_reports_can_create_groups"))},
-    "inquire.inquire_stream": through(
-        API + "inquire_v1",
-        ("searches the recordings it is given; the caller narrows them to those of the account",
-         HERE + "test_a_question_by_the_api_searches_the_recordings_of_the_caller_only"), ONE_SCOPE),
     "inquire.get_inquire_sessions": through(PARITY + "v1_list_inquire_sessions", OWN_LIST, ONE_SCOPE),
     "inquire.create_inquire_session": through(PARITY + "v1_create_inquire_session", OWN_ROWS, OWN_WRITES, ONE_SCOPE),
     "meeting_bots.meeting_bot_webhook": through(
@@ -381,7 +377,8 @@ def world():
 def test_a_question_by_the_api_searches_the_recordings_of_the_caller_only(world):
     mine, theirs = (world.estates[name]["recording"] for name in ("stranger", "owner"))
     given = []
-    with patch("src.api.inquire.inquire_stream", lambda user, data, **_more: given.append((user.id, data)) or iter(())):
+    with patch("src.services.ambrose_answer.stream.legacy_inquire_chat",
+               lambda context, **_more: given.append((context.user_id, context.data)) or iter(())):
         for scope in ("own", "shared", "all"):
             for ids in (None, [mine, theirs]):
                 world.ask(world.callers["stranger"], "POST", "/api/v1/inquire",

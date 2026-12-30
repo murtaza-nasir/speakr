@@ -96,6 +96,14 @@ def test_agent_setup_failure_yields_the_error_event(data):
         assert _wire(gen) == sse({'error': 'boom'})
 
 
+def test_agent_setup_failure_redacts_the_echoed_question(data):
+    question = 'What did the board decide about the merger?'
+    with patch.object(ia, 'build_toolbox',
+                      side_effect=RuntimeError(f'setup failed reading "{question}"')):
+        gen = ia.run_inquire_agent(app, data['owner'], USER_CTX, question, [], None, {})
+        assert _wire(gen) == sse({'error': 'setup failed reading "[content removed]"'})
+
+
 def test_agent_setup_failure_runs_the_legacy_fallback_verbatim(data):
     with patch.object(ia, 'build_toolbox', side_effect=RuntimeError('boom')):
         gen = ia.run_inquire_agent(app, data['owner'], USER_CTX, 'What?', [], None, {},

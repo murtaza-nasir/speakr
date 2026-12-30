@@ -118,9 +118,9 @@ def test_the_rag_prompt_names_only_labels_in_scope(world, case, monkeypatch, cli
     with _login(client, world['owner']), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.semantic_search_chunks_many', return_value=[]), \
-            patch('src.api.inquire.call_chat_completion', side_effect=_by_operation(
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', return_value=[]), \
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=_by_operation(
                 MagicMock(side_effect=_rag_router_then('[]')),
                 MagicMock(side_effect=_capturing_chat_completion(captured)))):
         resp = client.post('/api/inquire/chat', json=payload)

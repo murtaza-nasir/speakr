@@ -244,7 +244,7 @@ def _web_chat(uid, rec_id, reply, history=None):
         return _stream(reply)
 
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=fake):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
         c = app.test_client()
         with c.session_transaction() as sess:
             sess["_user_id"] = str(uid)
@@ -303,3 +303,88 @@ def test_a_plain_text_transcript_has_no_markers(world):
     system = seen["messages"][0]["content"]
     assert "we froze the travel budget" in system and "[S0 " not in system and '[S12 "exact words"]' not in system
     assert _text(events) == 'Yes [S1 "x"].' and not [e for e in events if "source" in e]
+
+
+# ---------------------------------------------------------------------------
+# Recording panel stream contract
+# ---------------------------------------------------------------------------
+
+def _wire(events):
+    return ''.join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def _long_history(count=60):
+    return [{'role': 'user' if i % 2 == 0 else 'assistant', 'content': f'turn {i}'} for i in range(count)]
+
+
+def _reply_stream(parts):
+    for part in parts:
+        yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=part), finish_reason=None)],
+                              usage=None)
+
+
+def _panel_post(uid, rec_id, *, chunks=None, error=None, history=None):
+    def fake(*args, **kwargs):
+        if error is not None:
+            raise error
+        return _reply_stream(chunks)
+
+    with patch("src.services.llm_config.is_configured", return_value=True), \
+            patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=fake):
+        c = app.test_client()
+        with c.session_transaction() as sess:
+            sess["_user_id"] = str(uid)
+        resp = c.post("/chat", json={"recording_id": rec_id, "message": "What does the freeze cover?",
+                                     "message_history": history or []})
+        body = resp.get_data(as_text=True)
+    return resp, body
+
+
+def test_the_panel_contract_pins_citation_event_sequence_and_termination(world):
+    marker = '[S1 "budget freeze applies to travel"]'
+    _, body = _panel_post(world["owner"], world["rec"], chunks=["Travel only ", marker + "."])
+    expected = [
+        {"delta": "Travel only "},
+        {"source": {"n": 1, "marker": marker, "segment_index": 1, "start_time": 754.2,
+                    "end_time": 761.0, "speaker": "Omar",
+                    "quote": "budget freeze applies to travel", "verified": True}},
+        {"delta": marker + "."},
+        {"end_of_stream": True},
+    ]
+    assert _events([body]) == expected
+    assert body == _wire(expected)
+
+
+def test_the_panel_contract_puts_the_history_notice_before_the_stream(world):
+    _, body = _panel_post(world["owner"], world["rec"], chunks=["Answer"], history=_long_history())
+    expected = [
+        {"agent_step": {"id": "history-trimmed", "name": "history_trimmed",
+                        "tool": "history_trimmed", "icon": "fa-scissors", "status": "done",
+                        "label": "Earlier messages left out (20)"}},
+        {"delta": "Answer"},
+        {"end_of_stream": True},
+    ]
+    assert _events([body]) == expected
+    assert body == _wire(expected)
+
+
+def test_the_panel_contract_pins_budget_error_payload(world):
+    from src.services.llm import TokenBudgetExceeded
+    _, body = _panel_post(world["owner"], world["rec"], error=TokenBudgetExceeded("monthly token budget exceeded"))
+    expected = [{"error": "monthly token budget exceeded", "budget_exceeded": True}]
+    assert _events([body]) == expected
+    assert body == _wire(expected)
+
+
+@pytest.mark.parametrize("error, expected", [
+    (RuntimeError("Connection refused"),
+     {"error": "Couldn't reach the language model. Check that its service is running.",
+      "code": "llm_connection_failed"}),
+    (RuntimeError('provider rejected "budget freeze applies to travel" and "What does the freeze cover?"'),
+     {"error": 'provider rejected "[content removed]" and "[content removed]"'}),
+])
+def test_the_panel_contract_pins_provider_error_payloads(world, error, expected):
+    _, body = _panel_post(world["owner"], world["rec"], error=error)
+    assert _events([body]) == [expected]
+    assert body == _wire([expected])

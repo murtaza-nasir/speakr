@@ -9,7 +9,7 @@ read the text through /api/v1/live-text (src/api/api_v1.py).
 
 from datetime import datetime
 
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
@@ -152,15 +152,10 @@ def chat_live_text(live_id):
 
     notes are the notes of the recording screen, which are not saved yet.
     """
-    from src.services.assistant_events import panel_history, recording_events, serialize_event
-    from src.services.llm import (TokenBudgetExceeded, call_chat_completion, get_chat_config,
-                                  process_streaming_with_thinking)
+    from src.services.ambrose_answer import AnswerRequest, answer_events
+    from src.services.assistant_events import serialize_events
     from src.services.llm_config import is_configured
-    from src.services.llm_settings import get_temperature
-    from src.services.recording_chat import build_chat_messages
-    from src.utils.assistant_limits import checked_history, checked_question, history_trimmed_event
-    from src.utils.error_text import describe_error
-    from src.utils.localization import request_language
+    from src.utils.assistant_limits import checked_history, checked_question
 
     data, body_error = json_object_body()
     if body_error:
@@ -173,7 +168,7 @@ def chat_live_text(live_id):
     question, message_error = checked_question(data.get('message'), api_error('no_message_provided'))
     if message_error:
         return jsonify(message_error), 400
-    history, bad_history = checked_history(data.get('message_history', []))
+    _, bad_history = checked_history(data.get('message_history', []))
     if bad_history:
         return jsonify(bad_history), 400
     notes = data.get('notes')
@@ -185,28 +180,9 @@ def chat_live_text(live_id):
     if not is_configured('chat'):
         return jsonify(api_error('chat_client_not_configured')), 503
 
-    notice = history_trimmed_event(data.get('message_history', []), history, request_language())
-    messages, segments = build_chat_messages(transcript, current_user, question, panel_history(history),
-                                             with_sources=True)
-    app, user_id, temperature = current_app._get_current_object(), current_user.id, get_temperature('chat')
+    events = answer_events(AnswerRequest(
+        surface='live_text', target=transcript, question=question,
+        history=data.get('message_history', []), filters=None, mode=None, user=current_user))
     db.session.commit()
 
-    def generate():
-        with app.app_context():
-            try:
-                answer = call_chat_completion(messages, temperature=temperature, stream=True, user_id=user_id,
-                                              operation_type='chat')
-                stream = process_streaming_with_thinking(answer, user_id=user_id, operation_type='chat',
-                                                         model_name=get_chat_config()['model_name'], app=app)
-                if notice:
-                    yield serialize_event(notice)
-                for event in recording_events(stream, segments):
-                    yield serialize_event(event)
-            except TokenBudgetExceeded as e:
-                yield serialize_event({'error': str(e), 'budget_exceeded': True})
-            except Exception as e:
-                app.logger.error(f"Live text chat failed: {describe_error(e)}")
-                unreachable = any(word in str(e).lower() for word in ('connect', 'refused'))
-                yield serialize_event(api_error('llm_connection_failed' if unreachable else 'chat_error'))
-
-    return Response(generate(), mimetype='text/event-stream')
+    return Response(serialize_events(events), mimetype='text/event-stream')

@@ -23,7 +23,7 @@ TOOL_ICONS = {
     'get_recording_metadata': 'fa-circle-info',
 }
 
-# RAG stage (the `status` value inquire_stream sends) -> step icon.
+# RAG stage (the `status` value the legacy engine sends) -> step icon.
 RAG_ICONS = {
     'processing': 'fa-comment-dots',
     'enriching': 'fa-wand-magic-sparkles',

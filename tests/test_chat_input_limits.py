@@ -126,9 +126,9 @@ def _ask(world, body, answer, router=None):
     with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
             patch.dict(os.environ, {"ENABLE_INQUIRE_AGENT": "false"}), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.inquire.EMBEDDINGS_AVAILABLE", True), \
-            patch("src.api.inquire.semantic_search_chunks_many", return_value=[]), \
-            patch("src.api.inquire.call_chat_completion", side_effect=_by_operation(router, answer)):
+            patch("src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE", True), \
+            patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", return_value=[]), \
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=_by_operation(router, answer)):
         resp = _web(world).post("/api/inquire/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text, router
@@ -137,27 +137,27 @@ def _ask(world, body, answer, router=None):
 def _v1_inquire(world, body):
     seen = []
 
-    def fake_stream(user, data, mode="auto", tool_names=None):
-        seen.append(data)
+    def fake_stream(context):
+        seen.append(context.data)
         return iter([{'delta': 'ok'}, {'end_of_stream': True}])
 
     with patch.dict(os.environ, {"ENABLE_INQUIRE_MODE": "true"}), \
-            patch("src.api.inquire.inquire_stream", side_effect=fake_stream):
+            patch("src.services.ambrose_answer.stream.legacy_inquire_chat", side_effect=fake_stream):
         resp = app.test_client().post("/api/v1/inquire", json=body, headers=_bearer(world))
     return resp, seen
 
 
 def _v1_chat(world, body, answer):
     with patch("src.services.llm_config.get_client", return_value=MagicMock()), \
-            patch("src.services.llm.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.collect.call_chat_completion", side_effect=answer):
         return app.test_client().post(f"/api/v1/recordings/{world['rec']}/chat", json=body, headers=_bearer(world))
 
 
 def _panel(world, body, answer):
     body = dict({"recording_id": world["rec"]}, **body)
     with patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings._assistant_library_tools", return_value=False), \
-            patch("src.api.recordings.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.stream._assistant_library_tools", return_value=False), \
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text
@@ -167,7 +167,7 @@ def _incognito(world, body, answer):
     body = dict({"transcription": "Dana: the budget is frozen."}, **body)
     with patch("src.api.recordings.ENABLE_INCOGNITO_MODE", True), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.recordings.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.stream.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/api/recordings/incognito/chat", json=body)
         text = resp.get_data(as_text=True)
     return resp, text
@@ -257,7 +257,7 @@ def test_the_refusal_is_in_the_interface_language(world):
     answer = _Answer()
     with patch("src.api.inquire.ENABLE_INQUIRE_MODE", True), \
             patch("src.services.llm_config.is_configured", return_value=True), \
-            patch("src.api.inquire.call_chat_completion", side_effect=answer):
+            patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=answer):
         resp = _web(world).post("/api/inquire/chat", json={"message": "x" * (MAX_QUESTION_CHARS + 1)})
     assert resp.status_code == 400
     body = resp.get_json()

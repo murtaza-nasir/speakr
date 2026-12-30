@@ -130,7 +130,7 @@ def test_chat_api_fix():
             mock_completion.choices = [MagicMock()]
             mock_completion.choices[0].message.content = "This is the AI response"
 
-            with patch('src.services.llm.call_chat_completion', return_value=mock_completion), \
+            with patch('src.services.ambrose_answer.collect.call_chat_completion', return_value=mock_completion), \
                  patch("src.services.llm_config.get_client", return_value=MagicMock()):
                 client = app.test_client()
                 response = client.post(

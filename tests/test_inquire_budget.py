@@ -151,11 +151,11 @@ def test_single_shot_streaming_answer_records_usage(monkeypatch):
     with _login(client, user_id), \
             patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
             patch('src.services.llm_config.is_configured', return_value=True), \
-            patch('src.api.inquire.EMBEDDINGS_AVAILABLE', True), \
-            patch('src.api.inquire.semantic_search_chunks_many',
+            patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+            patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
                   side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
-            patch('src.api.inquire.call_chat_completion', side_effect=completion), \
-            patch('src.api.inquire.get_chat_config', return_value={'model_name': 'm'}), \
+            patch('src.services.ambrose_answer.legacy.call_chat_completion', side_effect=completion), \
+            patch('src.services.ambrose_answer.legacy.get_chat_config', return_value={'model_name': 'm'}), \
             patch.object(token_tracker, 'record_usage') as record:
         resp = client.post('/api/inquire/chat', json={'message': 'scope'})
         assert resp.status_code == 200
