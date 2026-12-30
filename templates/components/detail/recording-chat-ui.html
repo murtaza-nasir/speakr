@@ -86,14 +86,36 @@
 </div>
 {%- endmacro %}
 
+{% macro recording_chat_import_banner() -%}
+<div v-if="showImportBanner" class="recording-chat-import-banner" role="status" data-chat-import-banner
+     :data-chat-import-count="importableCount">
+    <i class="fas fa-circle-info recording-chat-import-banner__icon" aria-hidden="true"></i>
+    <div class="recording-chat-import-banner__body">
+        <span v-text="t('chatHistory.import.banner')"></span>
+    </div>
+    <button type="button" class="btn btn--primary btn--sm recording-chat-import-banner__action" data-chat-import-button
+            :disabled="chatImportBusy" @click="runChatImport()">
+        <span v-if="chatImportBusy" class="spinner spinner--sm" aria-hidden="true"></span>
+        <span v-text="chatImportBusy ? t('chatHistory.import.saving') : t('chatHistory.import.action')"></span>
+    </button>
+    <button type="button" class="btn btn--ghost btn--sm recording-chat-import-banner__dismiss" data-chat-import-dismiss
+            :aria-label="t('chatHistory.close')" :title="t('chatHistory.close')"
+            @click="dismissChatImportBanner()">
+        <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
+</div>
+{%- endmacro %}
+
 {% macro recording_chat_header() -%}
 {{ recording_chat_titlebar(false) }}
 {{ recording_chat_stale() }}
+{{ recording_chat_import_banner() }}
 {%- endmacro %}
 
 {% macro recording_chat_mobile_header() -%}
 {{ recording_chat_titlebar(true) }}
 {{ recording_chat_stale() }}
+{{ recording_chat_import_banner() }}
 {%- endmacro %}
 
 {% macro recording_chat_banner() -%}

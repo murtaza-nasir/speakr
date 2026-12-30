@@ -18,9 +18,11 @@ export const STORAGE_PREFIX = 'speakr.chatThreads.v1.';
 export const DRAFT_PREFIX = 'speakr.chatDraft.';
 export const LAST_CHAT_PREFIX = 'speakr.lastChat.';
 export const IMPORT_DISMISSED_PREFIX = 'speakr.chatImportDismissed.';
+export const IMPORT_KEPT_PREFIX = 'speakr.chatImportKept.';
 export const RAIL_OPEN_KEY = 'speakr.chatHistoryRailOpen';
 export const MAX_THREADS = 20;
 export const MAX_STORED_CHARS = 1500000;
+export const MAX_IMPORT_MESSAGES = 200;
 export const INCOGNITO_KEY = 'incognito';
 
 // The parts of a turn worth keeping; html is the rendered answer as shown.
@@ -133,6 +135,9 @@ export function importableChats(threads) {
             if (activity) answer.activity = activity;
             messages.push({ role: 'user', content: q }, answer);
             i += 2;
+        }
+        if (messages.length > MAX_IMPORT_MESSAGES) {
+            messages.splice(0, messages.length - MAX_IMPORT_MESSAGES);
         }
         if (messages.length >= 2) chats.push({ recording_id: recordingId, messages });
     }
@@ -355,6 +360,7 @@ export function clearThreadsOnSignOut(clear, doc = document) {
 const CLEARED_KEY = (k) => !!k && (
     k.startsWith(STORAGE_PREFIX) || k.startsWith(DRAFT_PREFIX)
     || k.startsWith(LAST_CHAT_PREFIX) || k.startsWith(IMPORT_DISMISSED_PREFIX)
+    || k.startsWith(IMPORT_KEPT_PREFIX)
     || k === RAIL_OPEN_KEY);
 
 const clearKeys = (storage) => {

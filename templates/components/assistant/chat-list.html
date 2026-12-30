@@ -14,7 +14,7 @@
     Desktop rows reveal Pin, Rename and Delete on hover/focus and rename
     inline. Phone rows keep Pin and an overflow menu whose Rename uses the
     app prompt dialog. `select_action` opens a chat from a row. -#}
-{% macro chat_list(mobile=false, empty_key='chatHistory.emptyRecording', select_action='selectChatFromList', select_sheet_action='selectChatFromSheet') -%}
+{% macro chat_list(mobile=false, empty_key='chatHistory.emptyRecording', select_action='selectChatFromList', select_sheet_action='selectChatFromSheet', import_action=false) -%}
 <div class="recording-chat-list{{ ' recording-chat-list--mobile' if mobile }}" data-chat-list>
     <div class="recording-chat-list__search">
         <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
@@ -28,6 +28,15 @@
         <span v-if="chatListSearching" class="recording-chat-list__searching" role="status"
               v-text="t('chatHistory.searching')"></span>
     </div>
+    {%- if import_action %}
+    <div v-if="showImportAction" class="recording-chat-list__import">
+        <button type="button" class="btn btn--ghost btn--sm" data-chat-import-action
+                :disabled="chatImportBusy" @click="runChatImport()">
+            <span v-if="chatImportBusy" class="spinner spinner--sm" aria-hidden="true"></span>
+            <span v-text="chatImportBusy ? t('chatHistory.import.saving') : t('chatHistory.import.action')"></span>
+        </button>
+    </div>
+    {%- endif %}
     <div class="recording-chat-list__body">
         <div v-if="chatListView === 'loading'" class="recording-chat-list__state" role="status" data-chat-list-loading>
             <span class="spinner spinner--sm" aria-hidden="true"></span>

@@ -172,7 +172,7 @@
             </button>
         </div>
         <div class="ph-chat-sheet" data-phone-chat-sheet>
-            {{ chat_list(true, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet') }}
+            {{ chat_list(true, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet', import_action=true) }}
         </div>
         <div class="ph-chat-sheet__foot">
             <button type="button" class="btn btn--primary ph-chat-sheet__new" data-phone-chat-new @click="newChat()">

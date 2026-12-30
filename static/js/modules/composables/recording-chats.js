@@ -42,6 +42,7 @@ import {
     staleChatInfo,
 } from '../utils/recording-chat-ui.js';
 import { normalizeScope, recordingScope } from './chat-store.js';
+import { IMPORT_KEPT_PREFIX, importableChats } from './chat-threads.js';
 import { chatErrorText } from '../assistant/chat.js';
 import { confirmDialog, promptDialog } from '../utils/dialogs.js';
 
@@ -825,6 +826,8 @@ export function useRecordingChats({
             await loadChatList({ q: chatSearchQuery.value });
             if (!isPersistent.value || token !== recordingToken) return;
             await refreshOpenFromServer({ showError: false });
+            if (!isPersistent.value || token !== recordingToken) return;
+            void maybeShowImportPrompt(token);
         }, 50);
     };
 
@@ -1043,6 +1046,7 @@ export function useRecordingChats({
     const onRecordingChanged = () => {
         const token = ++recordingToken;
         ++openRequestSeq;
+        syncImportMirrors();
         stopPoll();
         chatSearchDebouncer.cancel();
         chatListOpen.value = false;
@@ -1061,7 +1065,10 @@ export function useRecordingChats({
         ensureDraftThread(scope);
         openChatId.value = null;
         openLoading.value = true;
-        resolveRecordingChats(scope, currentRecordingId.value, token);
+        resolveRecordingChats(scope, currentRecordingId.value, token).then(() => {
+            if (token !== recordingToken) return;
+            void maybeShowImportPrompt(token);
+        });
     };
 
     const newChat = async () => {
@@ -1388,6 +1395,159 @@ export function useRecordingChats({
         if (utils && typeof utils.closeChatsSheet === 'function') utils.closeChatsSheet();
     };
     const selectChatFromMobileSheet = selectChatFromSheet;
+
+    // ------------------------------------------------------------ local import
+    const chatImportBusy = ref(false);
+    const importKept = ref(false);
+    const importDismissed = ref(false);
+    let importPromptShown = false;
+
+    const importSessionStorage = () => {
+        try { return (typeof window !== 'undefined' && window.sessionStorage) || null; } catch (_) { return null; }
+    };
+    const importKeptKey = () => {
+        let uid = '';
+        try { uid = cfg().userId || ''; } catch (_) { uid = ''; }
+        return uid ? `${IMPORT_KEPT_PREFIX}${uid}` : null;
+    };
+    const readImportKept = () => {
+        const key = importKeptKey();
+        const storage = importSessionStorage();
+        if (!key || !storage) return false;
+        try { return storage.getItem(key) === '1'; } catch (_) { return false; }
+    };
+    const readImportDismissed = () => {
+        try {
+            return !!(store && typeof store.isImportDismissed === 'function' && store.isImportDismissed());
+        } catch (_) { return false; }
+    };
+    const syncImportMirrors = () => {
+        importKept.value = readImportKept();
+        importDismissed.value = readImportDismissed();
+    };
+    const resetImportMirrors = () => {
+        importKept.value = false;
+        importDismissed.value = false;
+        importPromptShown = false;
+        chatImportBusy.value = false;
+    };
+    syncImportMirrors();
+
+    const importableChatsList = computed(() => {
+        if (!isPersistent.value) return [];
+        try { return importableChats(chatThreads); } catch (_) { return []; }
+    });
+    const importableCount = computed(() => importableChatsList.value.length);
+    const importEligible = computed(() => isPersistent.value && importableCount.value > 0);
+    const showImportBanner = computed(() => importEligible.value && !importKept.value && !importDismissed.value);
+    const showImportAction = computed(() => importEligible.value);
+
+    const keepChatsInTab = () => {
+        const key = importKeptKey();
+        const storage = importSessionStorage();
+        if (key && storage) {
+            try { storage.setItem(key, '1'); } catch (_) { /* session only */ }
+        }
+        importKept.value = true;
+    };
+    const dismissChatImportBanner = () => keepChatsInTab();
+    const dismissImportForever = () => {
+        try {
+            if (store && typeof store.dismissImportPrompt === 'function') store.dismissImportPrompt();
+        } catch (_) { /* ignored */ }
+        importDismissed.value = true;
+        importPromptShown = true;
+    };
+
+    const runChatImport = async () => {
+        if (chatImportBusy.value) return null;
+        if (!isPersistent.value) return null;
+        const token = recordingToken;
+        const startRecordingId = currentRecordingId.value;
+        const snapshot = importableChatsList.value.slice();
+        const total = snapshot.length;
+        if (!total) return null;
+        if (!store || typeof store.importLocalChats !== 'function') {
+            toastError(tt('chatHistory.import.failed'));
+            return null;
+        }
+        chatImportBusy.value = true;
+        try {
+            let result = null;
+            try {
+                result = await store.importLocalChats(chatThreads);
+            } catch (_) {
+                result = null;
+            }
+            if (!result) {
+                let disabled = false;
+                try { disabled = isDisabledCode(store.state && store.state.errorCode); } catch (_) { disabled = false; }
+                if (!disabled) toastError(tt('chatHistory.import.failed'));
+                return null;
+            }
+            const errors = Array.isArray(result.errors) ? result.errors : [];
+            const imported = Number.isInteger(result.imported)
+                ? result.imported : Math.max(0, total - errors.length);
+            if (token === recordingToken && isPersistent.value) {
+                closeChatList({ silent: true, noFocus: true });
+                closeMobileSheet();
+                const scope = currentScope.value;
+                if (scope) {
+                    await loadChatList({ q: chatSearchQuery.value });
+                    if (token === recordingToken && isPersistent.value && currentScope.value === scope) {
+                        const mine = (Array.isArray(result.chats) ? result.chats : []).filter((chat) => chat
+                            && String(chat.recording_id) === String(startRecordingId));
+                        const latest = sortChats(mine)[0];
+                        if (latest && latest.id !== undefined && latest.id !== null) {
+                            await openChat(latest.id, { focus: false });
+                        }
+                    }
+                }
+            }
+            if (errors.length || imported < total) {
+                const parts = [tt('chatHistory.import.partial', { saved: imported, total })];
+                const codes = [];
+                for (const entry of errors) {
+                    const code = entry && entry.code;
+                    if (!code) continue;
+                    codes.push(code);
+                    parts.push(chatErrorText(code, t));
+                }
+                if (codes.includes('chat_limit_reached')) parts.push(tt('chatHistory.import.skippedLimit'));
+                if (codes.includes('recording_not_found') || codes.includes('not_authorized')) {
+                    parts.push(tt('chatHistory.import.skippedRecording'));
+                }
+                toastError(parts.join(' '));
+            } else {
+                toast(tt(imported === 1 ? 'chatHistory.import.success' : 'chatHistory.import.successPlural', { count: imported }), 'fa-check-circle', 4000, 'success');
+            }
+            return result;
+        } finally {
+            chatImportBusy.value = false;
+        }
+    };
+
+    const maybeShowImportPrompt = async (token) => {
+        if (importPromptShown || chatImportBusy.value) return;
+        if (token !== undefined && token !== recordingToken) return;
+        if (!showImportBanner.value) return;
+        const count = importableCount.value;
+        if (!count) return;
+        importPromptShown = true;
+        const body = tt(count === 1 ? 'chatHistory.import.body' : 'chatHistory.import.bodyPlural', { count });
+        const message = [body, tt('chatHistory.import.privacyNote'), tt('chatHistory.import.limitNote')]
+            .filter(Boolean).join('\n\n');
+        const reply = await confirmDialog({
+            title: tt('chatHistory.import.title'),
+            message,
+            confirmLabel: tt(count === 1 ? 'chatHistory.import.save' : 'chatHistory.import.savePlural', { count }),
+            cancelLabel: tt('chatHistory.import.keep'),
+            alternateLabel: tt('chatHistory.import.dismiss'),
+        });
+        if (reply === true) await runChatImport();
+        else if (reply === 'alternate') dismissImportForever();
+        else keepChatsInTab();
+    };
 
     const toggleChatMenu = () => {
         chatMenuOpen.value = !chatMenuOpen.value;
@@ -1732,6 +1892,7 @@ export function useRecordingChats({
         chatMenuOpen.value = false;
         renamingChatId.value = null;
         abortAllThreads();
+        resetImportMirrors();
         closeMobileSheet();
         if (code) {
             toast(chatErrorText(code, t), 'fa-info-circle', 5000, 'info');
@@ -1849,6 +2010,7 @@ export function useRecordingChats({
         pendingDisabledCode = null;
         chatSearchDebouncer.cancel();
         abortAllThreads();
+        resetImportMirrors();
         openChatId.value = null;
         openError.value = null;
         openLoading.value = false;
@@ -1956,6 +2118,9 @@ export function useRecordingChats({
         chatTitle: activeTitle, chatPinned: activePinned, chatSaved: activeSaved,
         chatStatus, chatFooterLines, chatSendError: sendError, chatOpenError: openErrorCode,
         composerDisabled,
+        // local import
+        importableCount, chatImportBusy, showImportBanner, showImportAction,
+        runChatImport, keepChatsInTab, dismissChatImportBanner,
         // list/search/drawer
         chatListOpen, chatSearchQuery, chatListSearching,
         chatListView, chatListHasMore, chatListLoadingMore, chatGroups,

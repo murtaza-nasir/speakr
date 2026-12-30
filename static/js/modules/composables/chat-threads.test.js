@@ -10,7 +10,7 @@ vi.mock('../assistant/render.js', () => ({ renderAnswer: (turn) => `<p>${turn.co
 import {
     createChatThreads, finishedMessages, threadKey, STORAGE_PREFIX, clearThreadsOnSignOut, removeStoredThreads,
     importableChats, removeStoredThreadsForRecordings,
-    DRAFT_PREFIX, LAST_CHAT_PREFIX, IMPORT_DISMISSED_PREFIX, RAIL_OPEN_KEY,
+    DRAFT_PREFIX, LAST_CHAT_PREFIX, IMPORT_DISMISSED_PREFIX, IMPORT_KEPT_PREFIX, RAIL_OPEN_KEY,
 } from './chat-threads.js';
 import { useAssistantChat } from '../assistant/chat.js';
 
@@ -423,6 +423,23 @@ describe('explicit import of legacy tab chats', () => {
         expect(text).not.toContain('marker');
     });
 
+    it('keeps only the newest 200 messages of a long legacy chat', () => {
+        const messages = [];
+        for (let i = 0; i < 105; i += 1) {
+            messages.push({ role: 'user', content: `q${i}` }, { role: 'assistant', content: `a${i}` });
+        }
+        const chats = importableChats({
+            state: { threads: { 7: { key: '7', recordingId: 7, messages } } },
+        });
+        expect(chats).toHaveLength(1);
+        const sent = chats[0].messages;
+        expect(sent).toHaveLength(200);
+        expect(sent[0]).toEqual({ role: 'user', content: 'q5' });
+        expect(sent[1]).toEqual({ role: 'assistant', content: 'a5' });
+        expect(sent[198]).toEqual({ role: 'user', content: 'q104' });
+        expect(sent[199]).toEqual({ role: 'assistant', content: 'a104' });
+    });
+
     it('removes only imported threads from the stored legacy document', () => {
         const storage = memoryStorage();
         storage.setItem(STORAGE_PREFIX + '5', JSON.stringify({
@@ -445,6 +462,7 @@ describe('explicit import of legacy tab chats', () => {
             storage.setItem(DRAFT_PREFIX + '5.recording:1', 'draft');
             storage.setItem(LAST_CHAT_PREFIX + '5.1', '3');
             storage.setItem(IMPORT_DISMISSED_PREFIX + '5', '1');
+            storage.setItem(IMPORT_KEPT_PREFIX + '5', '1');
             storage.setItem(RAIL_OPEN_KEY, '1');
             storage.setItem('speakr.other', 'kept');
         }
@@ -456,6 +474,7 @@ describe('explicit import of legacy tab chats', () => {
                 expect(storage.getItem(DRAFT_PREFIX + '5.recording:1')).toBe(null);
                 expect(storage.getItem(LAST_CHAT_PREFIX + '5.1')).toBe(null);
                 expect(storage.getItem(IMPORT_DISMISSED_PREFIX + '5')).toBe(null);
+                expect(storage.getItem(IMPORT_KEPT_PREFIX + '5')).toBe(null);
                 expect(storage.getItem(RAIL_OPEN_KEY)).toBe(null);
                 expect(storage.getItem('speakr.other')).toBe('kept');
             }

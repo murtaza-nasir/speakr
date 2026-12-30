@@ -489,6 +489,17 @@ html body .ph-scroll .ph-pane--transcript .speaker-legend { top: var(--ph-tbar-h
     font-size: 12.5px;
 }
 .ph-chat .recording-chat-stale__new { min-height: 44px; padding: 0 8px; }
+.ph-chat .recording-chat-import-banner {
+    padding: 8px max(12px, var(--ph-safe-r)) 8px max(12px, var(--ph-safe-l));
+    background: var(--tint-info, var(--ph-surface-2));
+    border-bottom: 1px solid var(--ph-divider);
+    color: var(--ph-text);
+    font-size: 12.5px;
+}
+.ph-chat .recording-chat-import-banner__action,
+.ph-chat .recording-chat-import-banner__dismiss { min-height: 44px; padding: 0 8px; }
+.ph-chat .recording-chat-list__import .btn,
+.ph-chat-sheet .recording-chat-list__import .btn { min-height: 44px; width: 100%; justify-content: center; }
 .ph-chat .recording-chat-banner {
     padding: 8px max(12px, var(--ph-safe-r)) 8px max(12px, var(--ph-safe-l));
     font-size: 12.5px;

@@ -2801,6 +2801,33 @@ textarea:focus-visible {
 .recording-chat-stale__reason { font-size: 11px; color: var(--text-muted); }
 .recording-chat-stale__new { flex: none; }
 
+.recording-chat-import-banner {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    background: var(--tint-info);
+    border-bottom: 1px solid var(--tint-info-border, var(--border-primary));
+    color: var(--text-primary);
+    font-size: var(--fs-meta);
+    line-height: 1.4;
+}
+.recording-chat-import-banner__icon {
+    flex: none;
+    margin-top: 2px;
+    color: var(--tint-info-fg);
+}
+.recording-chat-import-banner__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.recording-chat-import-banner__action { flex: none; }
+.recording-chat-import-banner__dismiss { flex: none; }
+.recording-chat-list__import {
+    flex: 0 0 auto;
+    padding: var(--sp-2);
+    border-bottom: var(--border-hairline) solid var(--border-primary);
+}
+.recording-chat-list__import .btn { display: flex; align-items: center; gap: var(--sp-1); }
+
 .recording-chat-banner {
     flex: 0 0 auto;
     display: flex;

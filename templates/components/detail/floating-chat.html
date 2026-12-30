@@ -178,7 +178,7 @@
                             <i class="fas fa-times" aria-hidden="true"></i>
                         </button>
                     </div>
-                    {{ chat_list(false, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet') }}
+                    {{ chat_list(false, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet', import_action=true) }}
                 </aside>
                 <div v-show="!(persistentMode && chatListOpen && chatDrawerPlacement === 'replace')" class="floating-chat-main">
                     <!-- Timeline and composer: the shared AssistantChat
