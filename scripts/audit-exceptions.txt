@@ -20,3 +20,7 @@ GHSA-p9cj-vqc4-6qf6  2027-01-31  the transformers serve command is not used
 # pillow (embeddings image only): installed for sentence-transformers. Speakr
 # embeds text only and never opens an image with it. No fixed version yet.
 GHSA-rr9w-vmjp-9cg9  2027-01-31  ImageMath is not used
+
+# bleach: slow matching of email addresses in linkify(parse_email=True).
+# Speakr calls bleach.clean only. No fixed version yet.
+GHSA-g75f-g53v-794x  2027-01-31  bleach.linkify is not used

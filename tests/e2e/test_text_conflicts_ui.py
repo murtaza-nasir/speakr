@@ -25,6 +25,7 @@ from seed_recordings import TITLES  # noqa: E402
 OTHER = TITLES[0]
 
 EDITOR = ".CodeMirror"
+VIEWPORT = {"width": int(os.environ.get("SPEAKR_E2E_WIDTH", "1280")), "height": 800}
 DIALOG = "[data-app-dialog]"
 
 
@@ -39,7 +40,7 @@ def browser():
 
 @pytest.fixture()
 def app(browser):
-    session = App(browser)
+    session = App(browser, viewport=VIEWPORT)
     session.open()
     before = {title: session.record(title) for title in (MEETING_TITLE, OTHER)}
     yield session
@@ -68,7 +69,16 @@ def _tab(app, name):
 def _edit(app, field):
     if field == "notes":
         _tab(app, "Notes")
-    app.page.locator(f'button[title="{en("buttons.editSummary" if field == "summary" else "buttons.editNotes")}"]:visible').first.click()
+    label = en("buttons.editSummary" if field == "summary" else "buttons.editNotes")
+    # With wide fonts or in a narrow panel the buttons are in the menu of the tab bar
+    inline = app.page.locator(f'button[title="{label}"]:visible')
+    more = app.page.locator("#rightMainColumn .tabs-bar__more:visible")
+    inline.or_(more).first.wait_for()
+    if inline.count():
+        inline.first.click()
+    else:
+        more.locator("summary").click()
+        more.locator("button", has_text=label).click()
     app.page.locator(EDITOR).wait_for()
 
 
