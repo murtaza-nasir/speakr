@@ -53,6 +53,13 @@
                     <span v-if="chatMessages && chatMessages.length > 0" class="tab__count">${chatMessages.length}</span>
                 </div>
                 <div class="floating-chat-header-actions" @mousedown.stop @touchstart.stop>
+                    <button v-if="canExportChat(chatMessages) && !selectedRecording.incognito"
+                            @click="openChatAsNote"
+                            class="btn btn--icon btn--sm"
+                            :title="t('chatExport.saveChatAsNote')"
+                            :aria-label="t('chatExport.saveChatAsNote')">
+                        <i class="fas fa-sticky-note" aria-hidden="true"></i>
+                    </button>
                     <button v-if="chatMessages.length > 0 && !selectedRecording.incognito"
                             @click="downloadChat"
                             class="btn btn--icon btn--sm"
@@ -138,7 +145,7 @@
 
             <!-- Timeline and composer: the shared AssistantChat
                  (components/assistant/chat.html) -->
-            {{ assistant_chat(footer=recording_chat_footer, download_if='!selectedRecording.incognito') }}
+            {{ assistant_chat(footer=recording_chat_footer, download_if='!selectedRecording.incognito', note='openAnswerAsNote', note_if='noteExport.canExportAnswer(assistant.messages, index) && !selectedRecording.incognito') }}
 
             <!-- Resize handle (floating mode only) -->
             <div v-if="chatPanelState === 'floating'"

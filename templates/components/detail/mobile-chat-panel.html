@@ -11,11 +11,14 @@
     <div v-if="chatMessages && chatMessages.length > 0" class="ph-acts ph-chat__acts" data-phone-acts="chat">
         <span class="assistant-scope"><i class="fas fa-file-audio" aria-hidden="true"></i><span v-text="t('assistant.scopeRecording')"></span></span>
         <span class="flex-1"></span>
-        <button v-if="!selectedRecording.incognito" type="button" class="ph-tbtn" data-phone-download="chat" @click="downloadChat" :title="t('buttons.downloadChat')">
-            <i class="fas fa-download" aria-hidden="true"></i><span v-text="t('common.download')"></span>
+        <button v-if="canExportChat(chatMessages) && !selectedRecording.incognito" type="button" class="ph-tbtn ph-tbtn--icon" data-phone-note="chat" @click="openChatAsNote" :title="t('chatExport.saveChatAsNote')" :aria-label="t('chatExport.saveChatAsNote')">
+            <i class="fas fa-sticky-note" aria-hidden="true"></i>
         </button>
-        <button type="button" class="ph-tbtn" data-phone-clear-chat @click="clearChat" :title="t('tooltips.clearChat')">
-            <i class="fas fa-times" aria-hidden="true"></i><span v-text="t('tooltips.clearChat')"></span>
+        <button v-if="!selectedRecording.incognito" type="button" class="ph-tbtn ph-tbtn--icon" data-phone-download="chat" @click="downloadChat" :title="t('buttons.downloadChat')" :aria-label="t('buttons.downloadChat')">
+            <i class="fas fa-download" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="ph-tbtn ph-tbtn--icon" data-phone-clear-chat @click="clearChat" :title="t('tooltips.clearChat')" :aria-label="t('tooltips.clearChat')">
+            <i class="fas fa-times" aria-hidden="true"></i>
         </button>
     </div>
     {% call assistant_chat(timeline_class='ph-chat__timeline flex-1 overflow-y-auto px-3 py-3 space-y-4',
@@ -23,6 +26,8 @@
                            composer_rows=1,
                            composer_attrs='data-phone-composer',
                            download_if='!selectedRecording.incognito',
+                           note='openAnswerAsNote',
+                           note_if='noteExport.canExportAnswer(assistant.messages, index) && !selectedRecording.incognito',
                            footer=recording_chat_footer) %}
         {{ phone_empty('chat', "t('assistant.ask', { name: assistantName })", "t('assistant.recordingHint')", mark=assistant_mark) }}
     {% endcall %}

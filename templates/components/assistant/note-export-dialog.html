@@ -1,0 +1,154 @@
+<!-- Save an Ambrose recording chat as a note (composables/note-export.js).
+     The preview and every untrusted value are rendered as text (v-text),
+     never parsed as Markdown or HTML. -->
+<div v-if="noteExport.open" class="modal-overlay" @click.self="noteExport.close">
+    <div class="modal-panel modal-panel--xl modal-panel--phone-full note-export-panel"
+         :ref="noteExport.setPanel" tabindex="-1"
+         role="dialog" aria-modal="true" aria-labelledby="note-export-title"
+         :aria-busy="noteExport.loading || noteExport.saving ? 'true' : 'false'"
+         @keydown="noteExport.onKeydown">
+        <div class="modal-header ne-header">
+            <h3 id="note-export-title" class="modal-title" v-text="t(noteExport.fromAnswer ? 'chatExport.dialogTitleAnswer' : 'chatExport.dialogTitleChat')"></h3>
+            <button type="button" class="modal-close" @click="noteExport.close"
+                    :disabled="noteExport.saving"
+                    :title="t('chatExport.close')" :aria-label="t('chatExport.close')">
+                <i class="fas fa-times" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        <div class="modal-body ne-body">
+            <div class="ne-sr" role="status" aria-live="polite" aria-atomic="true" v-text="noteExport.announcement"></div>
+
+            <div v-if="noteExport.loading" class="ne-state" role="status">
+                <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+                <span v-text="t('chatExport.loadingNotes')"></span>
+            </div>
+
+            <div v-else-if="noteExport.unavailable" class="ne-state ne-state--error" role="alert" tabindex="-1" :ref="noteExport.setAlert">
+                <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+                <span v-text="t('chatExport.recordingUnavailable')"></span>
+            </div>
+
+            <div v-else-if="noteExport.loadFailed" class="ne-state ne-state--error" role="alert" tabindex="-1" :ref="noteExport.setAlert">
+                <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+                <span v-text="t('chatExport.loadFailed')"></span>
+                <div class="ne-state__actions">
+                    <button type="button" class="btn btn--sm btn--ghost" @click="noteExport.retryLoad" v-text="t('chatExport.retry')"></button>
+                    <button type="button" class="btn btn--sm btn--ghost" @click="noteExport.close" v-text="t('chatExport.cancel')"></button>
+                </div>
+            </div>
+
+            <template v-else-if="noteExport.loaded">
+                <div class="ne-target">
+                    <div class="ne-target__title" dir="auto" v-text="t('chatExport.targetLabel', { title: noteExport.targetTitle })"></div>
+                    <div class="ne-destination">
+                        <i class="fas fa-lock" aria-hidden="true"></i>
+                        <div class="min-w-0">
+                            <div class="ne-destination__label" v-text="t('chatExport.destinationLabel')"></div>
+                            <div class="ne-destination__value" dir="auto" v-text="t(noteExport.isOwner === true ? 'chatExport.destinationOwner' : 'chatExport.destinationPersonal')"></div>
+                            <div class="ne-private" v-text="t('chatExport.privateHint')"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <fieldset class="ne-fieldset" :disabled="noteExport.saving">
+                    <legend v-text="t('chatExport.sourceLegend')"></legend>
+                    <label class="ne-radio" for="note-export-source-whole">
+                        <input id="note-export-source-whole" type="radio" name="note-export-source" value="whole"
+                               :checked="noteExport.scope === 'whole'" @change="noteExport.setScope('whole')">
+                        <span class="ne-radio__text">
+                            <span v-text="t('chatExport.sourceWholeChat')"></span>
+                            <span class="ne-radio__meta" v-text="tc('chatExport.exchangeCount', noteExport.wholeCount)"></span>
+                        </span>
+                    </label>
+                    <label v-if="noteExport.hasAnswerOption" class="ne-radio" for="note-export-source-selected">
+                        <input id="note-export-source-selected" type="radio" name="note-export-source" value="selected"
+                               :checked="noteExport.scope === 'selected'" @change="noteExport.setScope('selected')">
+                        <span class="ne-radio__text" v-text="t('chatExport.sourceSelectedAnswer')"></span>
+                    </label>
+                </fieldset>
+
+                <fieldset class="ne-fieldset" :disabled="noteExport.saving">
+                    <legend v-text="t('chatExport.modeLegend')"></legend>
+                    <label class="ne-radio" for="note-export-mode-append">
+                        <input id="note-export-mode-append" type="radio" name="note-export-mode" value="append"
+                               :checked="noteExport.mode === 'append'" @change="noteExport.setMode('append')">
+                        <span class="ne-radio__text" v-text="t('chatExport.modeAppend')"></span>
+                    </label>
+                    <label class="ne-radio" for="note-export-mode-prepend">
+                        <input id="note-export-mode-prepend" type="radio" name="note-export-mode" value="prepend"
+                               :checked="noteExport.mode === 'prepend'" @change="noteExport.setMode('prepend')">
+                        <span class="ne-radio__text" v-text="t('chatExport.modePrepend')"></span>
+                    </label>
+                    <label class="ne-radio" for="note-export-mode-replace">
+                        <input id="note-export-mode-replace" type="radio" name="note-export-mode" value="replace"
+                               :checked="noteExport.mode === 'replace'" @change="noteExport.setMode('replace')">
+                        <span class="ne-radio__text" v-text="t('chatExport.modeReplace')"></span>
+                    </label>
+                </fieldset>
+                <p v-if="noteExport.notesEmpty" class="ne-hint" v-text="t('chatExport.emptyNotesHint')"></p>
+
+                <div v-if="noteExport.conflictReloadFailed" class="ne-alert" role="alert" tabindex="-1" :ref="noteExport.setAlert">
+                    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+                    <span class="flex-1" v-text="noteExport.conflictNotice"></span>
+                    <button type="button" class="btn btn--sm btn--ghost" @click="noteExport.retryReload" v-text="t('chatExport.retry')"></button>
+                </div>
+                <p v-else-if="noteExport.conflictNotice" class="ne-notice" role="status" v-text="noteExport.conflictNotice"></p>
+
+                <div v-if="noteExport.warningLines.length" class="ne-warnings" role="status" aria-live="polite">
+                    <ul>
+                        <li v-for="(line, index) in noteExport.warningLines" :key="index">
+                            <i class="fas fa-circle-info" aria-hidden="true"></i>
+                            <span v-text="line"></span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div v-if="noteExport.saveErrorText" class="ne-alert" role="alert" tabindex="-1" :ref="noteExport.setAlert">
+                    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+                    <span class="flex-1" v-text="noteExport.saveErrorText"></span>
+                </div>
+
+                <div class="ne-preview">
+                    <div class="ne-preview__head">
+                        <span id="note-export-preview-label" class="ne-preview__label" v-text="t('chatExport.previewLabel')"></span>
+                        <div class="ne-seg" role="group" :aria-label="t('chatExport.previewLabel')">
+                            <button type="button" class="ne-seg__item"
+                                    :class="{ 'is-active': noteExport.previewView === 'result' }"
+                                    :aria-pressed="noteExport.previewView === 'result' ? 'true' : 'false'"
+                                    :disabled="noteExport.saving"
+                                    @click="noteExport.setPreviewView('result')" v-text="t('chatExport.previewResult')"></button>
+                            <button type="button" class="ne-seg__item"
+                                    :class="{ 'is-active': noteExport.previewView === 'block' }"
+                                    :aria-pressed="noteExport.previewView === 'block' ? 'true' : 'false'"
+                                    :disabled="noteExport.saving"
+                                    @click="noteExport.setPreviewView('block')" v-text="t('chatExport.previewBlock')"></button>
+                        </div>
+                    </div>
+                    <div class="ne-count" dir="auto"
+                         v-text="t('chatExport.characterCount', { count: formatNumber(noteExport.characterCount), limit: formatNumber(noteExport.maxChars) })"></div>
+                    <pre class="ne-preview__text bidi-auto" tabindex="0" dir="auto"
+                         aria-labelledby="note-export-preview-label" v-text="noteExport.previewText"></pre>
+                </div>
+
+                <p v-if="noteExport.disabledReason" id="note-export-disabled-reason" class="ne-disabled-reason"
+                   :class="{ 'ne-disabled-reason--limit': noteExport.overLimit }"
+                   :role="noteExport.overLimit ? 'alert' : 'status'"
+                   v-text="noteExport.disabledReason"></p>
+            </template>
+        </div>
+
+        <div class="modal-footer ne-footer">
+            <button type="button" class="btn btn--ghost" @click="noteExport.close"
+                    :disabled="noteExport.saving"
+                    v-text="t(noteExport.unavailable ? 'chatExport.close' : 'chatExport.cancel')"></button>
+            <button v-if="!noteExport.unavailable" type="button" class="btn btn--primary"
+                    :disabled="!noteExport.canSave"
+                    :aria-describedby="noteExport.disabledReason ? 'note-export-disabled-reason' : null"
+                    @click="noteExport.save">
+                <i v-if="noteExport.saving" class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+                <span v-text="noteExport.saving ? t('chatExport.saving') : t(noteExport.mode === 'replace' ? 'chatExport.replace' : 'chatExport.save')"></span>
+            </button>
+        </div>
+    </div>
+</div>

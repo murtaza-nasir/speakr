@@ -57,12 +57,15 @@ function formatWhen(now, locale) {
     const options = {
         year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
     };
-    const tag = typeof locale === 'string' && locale.trim() ? locale : undefined;
-    try {
-        return new Intl.DateTimeFormat(tag, options).format(date);
-    } catch (_) {
-        return new Intl.DateTimeFormat(undefined, options).format(date);
+    let tag = typeof locale === 'string' && locale.trim() ? locale : undefined;
+    if (tag) {
+        try {
+            tag = Intl.getCanonicalLocales(tag)[0];
+        } catch (_) {
+            tag = undefined;
+        }
     }
+    return new Intl.DateTimeFormat(tag, options).format(date);
 }
 
 function formatQuestion(content) {

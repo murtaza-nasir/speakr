@@ -528,12 +528,19 @@ export function useUI(state, utils, processedTranscription) {
         return closed;
     };
 
-    const loadNewerText = (recordingId) => reloadRecording(recordingId, state).catch(showSaveError);
+    const loadNewerText = async (recordingId) => {
+        try {
+            return !!await reloadRecording(recordingId, state);
+        } catch (error) {
+            showSaveError(error);
+            return false;
+        }
+    };
 
     const saveTextEdit = async (field) => {
         const editor = textEditors[field];
         const edit = editor.edit;
-        if (!edit || editor.saving) return;
+        if (!edit || editor.saving) return 'none';
         clearTimeout(editor.timer);
         const text = editor.instance.value ? editor.instance.value.value() : (selectedRecording.value?.[field] || '');
         editor.saving = true;
@@ -542,13 +549,17 @@ export function useUI(state, utils, processedTranscription) {
             outcome = await edit.save(text);
         } catch (error) {
             showSaveError(error); // the editor stays open, so the text is not lost
-            return;
+            return 'failed';
         } finally {
             editor.saving = false;
         }
-        if (outcome === 'keep') return;
+        if (outcome === 'keep') return 'keep';
         if (editor.edit === edit) closeTextEdit(field);
-        if (outcome === 'load') await loadNewerText(edit.recordingId);
+        if (outcome === 'load') {
+            const reloaded = await loadNewerText(edit.recordingId);
+            return reloaded ? 'load' : 'failed';
+        }
+        return outcome === 'saved' ? 'saved' : 'failed';
     };
 
     const cancelTextEdit = async (field) => {
@@ -773,6 +784,9 @@ export function useUI(state, utils, processedTranscription) {
     const cancelEditNotes = () => cancelTextEdit('notes');
 
     const saveEditNotes = () => saveTextEdit('notes');
+
+    // The recording whose notes editor is open, or null.
+    const notesEditorRecordingId = () => (textEditors.notes.edit ? textEditors.notes.edit.recordingId : null);
 
     const initializeMarkdownEditor = async () => {
         if (!notesMarkdownEditor.value) return;
@@ -2386,6 +2400,7 @@ export function useUI(state, utils, processedTranscription) {
         toggleEditNotes,
         cancelEditNotes,
         saveEditNotes,
+        notesEditorRecordingId,
         initializeMarkdownEditor,
         autoSaveNotes,
         clickToEditNotes,
