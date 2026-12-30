@@ -15,15 +15,19 @@ the oldest versions can be deleted at any time.
 """
 
 import json
+import logging
 import re
 import zlib
 from datetime import datetime, timedelta
-from difflib import SequenceMatcher
 
 from sqlalchemy import inspect as sa_inspect, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from src.database import db
+from src.services.text_align import aligned
 from src.utils import system_settings
+
+logger = logging.getLogger(__name__)
 
 # Recording column -> the name in the API and in the table
 FIELDS = {'transcription': 'transcript', 'summary': 'summary', 'notes': 'notes'}
@@ -33,11 +37,10 @@ COLUMNS = {name: column for column, name in FIELDS.items()}
 # transcribe, summarize: a new run replaced it. restore: an earlier version did.
 REASONS = ('edit', 'speakers', 'transcribe', 'summarize', 'restore')
 
-# Changes of one person this close together are one editing session.
+# Changes of one person this close together are one editing session, for at
+# most SESSION_LENGTH.
 SESSION = timedelta(minutes=10)
-
-# A text of more pieces than this is stored whole: comparing takes too long.
-MAX_COMPARED = 20000
+SESSION_LENGTH = timedelta(hours=1)
 
 _PIECES = re.compile(r'(?<=\},)(?=\{)|(?<=\n)')
 
@@ -91,26 +94,18 @@ def _shared_ends(old, new):
     return start, end
 
 
-def _opcodes(a, b):
-    """The differing ranges of two lists: (tag, a from, a to, b from, b to)."""
-    start, end = _shared_ends(a, b)
-    matcher = SequenceMatcher(None, a[start:len(a) - end], b[start:len(b) - end], autojunk=False)
-    return [(tag, start + i1, start + i2, start + j1, start + j2)
-            for tag, i1, i2, j1, j2 in matcher.get_opcodes() if tag != 'equal']
-
-
 def _changes(source, target):
-    """What makes `target` from `source`, or None when that is not worked out.
+    """What makes `target` from `source`.
 
     [from, to, pieces]: the pieces that replace source[from:to]. When as many
     pieces come as go (a renamed speaker), each is [start, end, middle]: what
     it shares with the piece it replaces is not repeated.
     """
     a, b = _pieces(source), _pieces(target)
-    if max(len(a), len(b)) > MAX_COMPARED:
-        return None
     out = []
-    for _tag, i1, i2, j1, j2 in _opcodes(a, b):
+    for tag, i1, i2, j1, j2 in aligned(a, b):
+        if tag == 'equal':
+            continue
         pieces = b[j1:j2]
         if i2 - i1 == j2 - j1:
             ends = [_shared_ends(old, new) for old, new in zip(a[i1:i2], pieces)]
@@ -149,9 +144,10 @@ def because(recording, reason):
 def _is_kept_text(text):
     """Whether this is a text a person would want back, not an error or a
     note of the processing."""
+    from src.services.recording_filters import SUMMARY_NEEDS_PREFIXES
     from src.utils.error_formatting import is_transcription_error
-    return bool((text or '').strip()) and not is_transcription_error(text) and not text.startswith(
-        ('[Summary', 'ERROR_JSON:', 'Processing failed'))
+    return (bool((text or '').strip()) and not is_transcription_error(text)
+            and not text.startswith(tuple(SUMMARY_NEEDS_PREFIXES)))
 
 
 def _actor():
@@ -182,11 +178,25 @@ def _shown(text):
     return re.sub(r',"speaker_id":(?:\d+|null)(?=[,}])', '', text)
 
 
-def _newest(session, recording_id, field):
+# The rows are written with plain statements: a row that somebody else deleted
+# meanwhile must not make the save of the text fail.
+
+def _table():
     from src.models import TextVersion
-    return session.execute(
-        select(TextVersion).where(TextVersion.recording_id == recording_id, TextVersion.field == field)
-        .order_by(TextVersion.id.desc()).limit(1)).scalar_one_or_none()
+    return TextVersion.__table__
+
+
+def _newest(session, recording_id, field, before=None):
+    table = _table()
+    query = select(table).where(table.c.recording_id == recording_id, table.c.field == field)
+    if before is not None:
+        query = query.where(table.c.id < before)
+    return session.execute(query.order_by(table.c.id.desc()).limit(1)).first()
+
+
+def _update(session, version, **values):
+    table = _table()
+    session.execute(table.update().where(table.c.id == version.id).values(**values))
 
 
 def keep_replaced(session, recording, now):
@@ -207,11 +217,17 @@ def keep_replaced(session, recording, now):
             history = sa_inspect(recording).attrs[column].history
             old = history.deleted[0] if history.deleted else session.execute(
                 select(getattr(Recording, column)).where(Recording.id == recording.id)).scalar()
-            _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now)
+            try:
+                _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now)
+            except SQLAlchemyError:
+                raise
+            except Exception as error:
+                # The text is saved in any case, without an earlier version
+                logger.error("No version of the %s of recording %s was kept: %s",
+                             FIELDS[column], recording.id, type(error).__name__)
 
 
 def _keep(session, recording, owner, field, old, new, reason, now):
-    from src.models import TextVersion
     old, new = canonical(old), canonical(new)
     if _shown(old) == _shown(new):
         return
@@ -235,48 +251,43 @@ def _keep(session, recording, owner, field, old, new, reason, now):
         token_name = None
     newest = _newest(session, recording.id, field)
     if (newest is not None and reason in ('edit', 'speakers') and newest.reason == reason
-            and newest.user_id == user_id and newest.token_name == token_name and now - newest.last_at < SESSION):
-        newest.last_at = now
+            and newest.user_id == user_id and newest.token_name == token_name
+            and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
+        _update(session, newest, last_at=now)
         return
     data = _pack(old)
     if newest is not None:
-        _store_as_changes(newest, old)
-    session.add(TextVersion(recording_id=recording.id, field=field, replaced_at=now, last_at=now, reason=reason,
-                            user_id=user_id, token_name=token_name, is_whole=True, size=len(data), data=data))
+        _store_as_changes(session, newest, old)
+    session.execute(_table().insert().values(
+        recording_id=recording.id, field=field, replaced_at=now, last_at=now, reason=reason, user_id=user_id,
+        token_name=token_name, is_whole=True, size=len(data), data=data))
     session.info.setdefault('version_limits', set()).add((recording.id, field))
 
 
-def _store_as_changes(version, newer_text):
+def _store_as_changes(session, version, newer_text):
     """Store the version, until now the newest, as the changes from the text after it."""
     changes = _changes(newer_text, _unpack(version.data))
-    if changes is None:
-        return
     data = _pack(json.dumps(changes, ensure_ascii=False, separators=(',', ':')))
     if len(data) < version.size:
-        version.data, version.size, version.is_whole = data, len(data), False
+        _update(session, version, data=data, size=len(data), is_whole=False)
 
 
 def _drop_newest(session, newest):
     """Delete the newest version; the one before it is then stored whole."""
-    from src.models import TextVersion
-    before = session.execute(
-        select(TextVersion).where(TextVersion.recording_id == newest.recording_id, TextVersion.field == newest.field,
-                                  TextVersion.id < newest.id).order_by(TextVersion.id.desc()).limit(1)
-    ).scalar_one_or_none()
+    before = _newest(session, newest.recording_id, newest.field, before=newest.id)
     if before is not None and not before.is_whole:
-        text = _apply(_unpack(newest.data), json.loads(_unpack(before.data)))
-        before.data = _pack(text)
-        before.size, before.is_whole = len(before.data), True
-    session.delete(newest)
+        data = _pack(_apply(_unpack(newest.data), json.loads(_unpack(before.data))))
+        _update(session, before, data=data, size=len(data), is_whole=True)
+    table = _table()
+    session.execute(table.delete().where(table.c.id == newest.id))
 
 
 def apply_limits(session):
     """Delete the oldest versions past the limits (the after_flush listener)."""
-    from src.models import TextVersion
     touched = session.info.pop('version_limits', None)
     if not touched:
         return
-    table = TextVersion.__table__
+    table = _table()
     most = system_settings.get('version_history_max_versions')
     limit = system_settings.get('version_history_max_kb') * 1024
     gone = []

@@ -3,6 +3,7 @@
 import json
 import random
 import secrets
+import time
 from datetime import datetime, timedelta
 
 import pytest
@@ -11,6 +12,7 @@ from src.app import app
 from src.database import db
 from src.models import APIToken, InternalShare, Recording, SystemSetting, TextVersion, User
 from src.services import version_history as vh
+from src.services.text_align import aligned
 from src.services.text_compare import compare
 from src.utils import system_settings
 from src.utils.token_auth import hash_token
@@ -195,7 +197,7 @@ def test_errors_and_the_work_of_the_server_are_not_kept(case):
         db.session.commit()
         rec.summary = 'A new summary of the worker'
         db.session.commit()
-        rec.summary = '[Summary skipped due to short transcription]'
+        rec.summary = '[Summary skipped: OpenRouter client not configured]'
         db.session.commit()
         rec.summary = 'And one after the note'
         db.session.commit()
@@ -421,3 +423,76 @@ def test_a_flush_in_between_does_not_lose_the_reason(case):
         rec.summary = 'Kept again'
         db.session.commit()
         assert TextVersion.query.filter_by(recording_id=rid).count() == 1
+
+
+def _random_lists(rng):
+    pool = [f'line {i}' for i in range(rng.choice((2, 6, 40)))]
+    a = [rng.choice(pool) for _ in range(rng.randint(0, 60))]
+    b = list(a) if rng.random() < .7 else [rng.choice(pool) for _ in range(rng.randint(0, 60))]
+    for _ in range(rng.randint(0, 6)):
+        at = rng.randint(0, len(b))
+        b[at:at + rng.randint(0, 3)] = [rng.choice(pool) for _ in range(rng.randint(0, 3))]
+    return a, b
+
+
+def test_the_opcodes_make_one_list_from_the_other():
+    rng = random.Random(3)
+    for _ in range(3000):
+        a, b = _random_lists(rng)
+        codes, made, i, j = aligned(a, b), [], 0, 0
+        for tag, i1, i2, j1, j2 in codes:
+            assert (i1, j1) == (i, j) and (tag != 'equal' or a[i1:i2] == b[j1:j2])
+            made += a[i1:i2] if tag == 'equal' else b[j1:j2]
+            i, j = i2, j2
+        assert (i, j) == (len(a), len(b)) and made == b
+        assert all((x[0] == 'equal') != (y[0] == 'equal') for x, y in zip(codes, codes[1:]))
+        source, target = '\n'.join(a), '\n'.join(b)
+        assert vh._apply(source, json.loads(json.dumps(vh._changes(source, target)))) == target
+
+
+def test_long_texts_with_repeated_lines_are_compared_in_time():
+    rng = random.Random(5)
+    few = ['yes', 'no', 'a b a b a b a b', 'word ' * 300]
+    texts = ['\n'.join(rng.choices(few[:3], k=20000)) for _ in range(2)] + [
+        '\n'.join(rng.choices(few, k=2000)) for _ in range(2)] + ['word ' * 40000, 'word other ' * 20000]
+    started = time.monotonic()
+    for old, new in zip(texts[::2], texts[1::2]):
+        assert vh._apply(new, vh._changes(new, old)) == old
+        assert compare(old, new)['changes'] > 0
+    assert time.monotonic() - started < 20
+
+
+def test_a_save_works_when_the_history_does_not(case, monkeypatch):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    _pause(rid)
+    with app.app_context():
+        TextVersion.query.filter_by(recording_id=rid).update({'data': b'damaged'})
+        db.session.commit()
+    _save(owner, rid, summary='Third')
+    assert owner.get(f'/api/recordings/{rid}').get_json()['summary'] == 'Third'
+
+
+def test_a_version_deleted_meanwhile_does_not_fail_the_save(case, monkeypatch):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    _pause(rid)
+    pack = vh._changes
+
+    def deleted_meanwhile(*args):
+        db.session.execute(TextVersion.__table__.delete().where(TextVersion.__table__.c.recording_id == rid))
+        return pack(*args)
+    monkeypatch.setattr(vh, '_changes', deleted_meanwhile)
+    _save(owner, rid, summary='Third')
+    monkeypatch.undo()
+    assert _texts(rid, 'summary') == ['Second']
+
+
+def test_a_long_session_makes_a_version_each_hour(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    with app.app_context():
+        TextVersion.query.filter_by(recording_id=rid).update({'replaced_at': datetime.utcnow() - timedelta(minutes=61)})
+        db.session.commit()
+    _save(owner, rid, summary='Third')
+    assert _texts(rid, 'summary') == ['Second', 'First summary']

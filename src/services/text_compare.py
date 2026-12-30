@@ -2,15 +2,17 @@
 the words in them. Nothing here knows what a version is."""
 
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 
+from src.services.text_align import aligned, pairs_to_compare
 from src.services.transcript_segments import segments_of
 
 # Lines sent to the page. A new transcription differs in every line.
 MAX_ROWS = 400
-MAX_LINES = 20000
-# Longer lines are shown as replaced, without a comparison of their words.
-MAX_WORDS = 1500
+# The words of all shown lines that are compared, as pairs of equal words to
+# look at. Past that, a line is shown as replaced as a whole.
+MAX_PAIRS = 1000000
 # Unchanged lines shown before and after a change
 CONTEXT = 1
 
@@ -25,12 +27,13 @@ def lines_of(text):
     return [(seg['speaker'], seg['text'], seg['start_time']) for seg in segments]
 
 
-def _parts(old, new):
-    """[[kind, text]] with the kinds '=', '-' and '+'."""
+def _parts(old, new, budget):
+    """[[kind, text]] with the kinds '=', '-' and '+'. budget: [pairs left]."""
     if old == new:
         return [['=', new]] if new else []
     a, b = _WORDS.findall(old), _WORDS.findall(new)
-    if max(len(a), len(b)) > MAX_WORDS:
+    budget[0] -= pairs_to_compare(a, b)
+    if budget[0] < 0:
         return [part for part in (['-', old], ['+', new]) if part[1]]
     out = []
 
@@ -50,34 +53,35 @@ def _parts(old, new):
     return out
 
 
-def _row(old, new):
+def _row(old, new, budget):
     """One line; None for the side where the line is missing."""
     line = new or old
-    return {'time': line[2], 'speaker': _parts((old or ('',))[0] or '', (new or ('',))[0] or ''),
-            'text': _parts(old[1] if old else '', new[1] if new else ''), 'changed': old is None or new is None
+    return {'time': line[2], 'speaker': _parts((old or ('',))[0] or '', (new or ('',))[0] or '', budget),
+            'text': _parts(old[1] if old else '', new[1] if new else '', budget), 'changed': old is None or new is None
             or old[:2] != new[:2]}
 
 
 def _alike(old, new):
+    """Whether one line became the other: about half of the words are in both."""
     if old[1] == new[1]:
         return True
-    matcher = SequenceMatcher(None, old[1][:400], new[1][:400], autojunk=False)
-    return matcher.real_quick_ratio() > 0.5 and matcher.quick_ratio() > 0.5 and matcher.ratio() > 0.5
+    a, b = (Counter(word for word in _WORDS.findall(line[1][:2000]) if not word.isspace()) for line in (old, new))
+    return 2 * (a & b).total() > 0.4 * (a.total() + b.total())
 
 
-def _paired(old, new):
+def _paired(old, new, budget):
     """The replaced lines, a changed line next to what became of it."""
     rows, at = [], 0
     for line in old:
         # The next few lines only: an edit keeps the order
         match = next((j for j in range(at, min(at + 4, len(new))) if _alike(line, new[j])), None)
         if match is None:
-            rows.append(_row(line, None))
+            rows.append(_row(line, None, budget))
             continue
-        rows += [_row(None, added) for added in new[at:match]]
-        rows.append(_row(line, new[match]))
+        rows += [_row(None, added, budget) for added in new[at:match]]
+        rows.append(_row(line, new[match], budget))
         at = match + 1
-    return rows + [_row(None, added) for added in new[at:]]
+    return rows + [_row(None, added, budget) for added in new[at:]]
 
 
 def compare(old_text, new_text):
@@ -85,11 +89,8 @@ def compare(old_text, new_text):
     {'skipped': n} for the unchanged lines between them. `changes` counts the
     lines that differ, and `cut` is true when not all of them are in `rows`."""
     old, new = lines_of(old_text), lines_of(new_text)
-    keys = [[line[:2] for line in lines] for lines in (old, new)]
-    if max(len(old), len(new)) > MAX_LINES:
-        codes = [('replace', 0, len(old), 0, len(new))]
-    else:
-        codes = SequenceMatcher(None, *keys, autojunk=False).get_opcodes()
+    codes = aligned(*([line[:2] for line in lines] for lines in (old, new)))
+    budget = [MAX_PAIRS]
     rows, changes, cut = [], 0, False
     for index, (tag, i1, i2, j1, j2) in enumerate(codes):
         if len(rows) >= MAX_ROWS:
@@ -98,7 +99,7 @@ def compare(old_text, new_text):
             continue
         if tag != 'equal':
             # Only what can be shown is compared word by word
-            found = _paired(old[i1:min(i2, i1 + MAX_ROWS)], new[j1:min(j2, j1 + MAX_ROWS)])
+            found = _paired(old[i1:min(i2, i1 + MAX_ROWS)], new[j1:min(j2, j1 + MAX_ROWS)], budget)
             whole = i2 - i1 <= MAX_ROWS and j2 - j1 <= MAX_ROWS
             changes += sum(row['changed'] for row in found) if whole else max(i2 - i1, j2 - j1)
             room = MAX_ROWS - len(rows)
@@ -109,9 +110,9 @@ def compare(old_text, new_text):
         after = CONTEXT if index < len(codes) - 1 else 0
         same = new[j1:j2]
         if len(same) <= before + after + 1:
-            rows += [_row(line, line) for line in same]
+            rows += [_row(line, line, budget) for line in same]
             continue
-        rows += [_row(line, line) for line in same[:before]]
+        rows += [_row(line, line, budget) for line in same[:before]]
         rows.append({'skipped': len(same) - before - after})
-        rows += [_row(line, line) for line in same[len(same) - after:]]
+        rows += [_row(line, line, budget) for line in same[len(same) - after:]]
     return {'rows': rows, 'changes': changes, 'cut': cut}
