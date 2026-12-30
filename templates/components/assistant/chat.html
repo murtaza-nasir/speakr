@@ -11,15 +11,19 @@
     of the empty composer in lines and `composer_attrs` extra attributes of
     its element (the phone layout). `download_if` is a condition for the
     Download button of an answer (an incognito recording has no downloads);
-    download=none leaves the button out. Bindings only, no ${ }
-    expressions, so one app's delimiters never matter (phase 1 guard). -#}
+    download=none leaves the button out. `header` sits above the timeline,
+    `banner` above the composer. `open_error` replaces the timeline (the
+    composer stays, disabled by the host) while `chatOpenError` is set.
+    Bindings only, no ${ } expressions, so one app's delimiters never matter
+    (phase 1 guard). -#}
 {% macro assistant_chat(timeline_class='floating-chat-messages', composer_class='floating-chat-input',
                         answer_class='bidi-auto', bubble_class='', rows=false, placeholder='chat.placeholder',
                         download='downloadChatResponse', memory=false, footer=none,
                         composer_rows=2, composer_attrs='', download_if=none,
-                        header=none, chat_header=none, banner=none) -%}
+                        header=none, chat_header=none, banner=none, open_error=none) -%}
 {%- set _header = header or chat_header %}
 {%- if _header %}{{ _header() }}{% endif %}
+{%- if open_error %}<template v-if="!chatOpenError">{% endif %}
 <div :ref="assistant.setScroller" class="{{ timeline_class }} assistant-timeline"
      @scroll.passive="assistant.onScroll" @click="assistant.onTimelineClick">
     <div v-if="assistant.historyLoading" class="assistant-loading p-3 space-y-3" role="status" aria-busy="true">
@@ -129,6 +133,11 @@
                 <i class="fas fa-circle-info" aria-hidden="true"></i>
                 <span v-text="assistant.turnStatus(message)"></span>
             </div>
+            <div v-if="message.role === 'assistant' && assistant.continueHint(message)"
+                 class="assistant-continue-hint text-xs mt-1 flex items-center gap-1.5"
+                 style="color: var(--text-muted);">
+                <span v-text="assistant.continueHint(message)"></span>
+            </div>
             <!-- A question the server refused or never received: say so and offer Retry. -->
             <div v-if="message.role === 'user' && message.notSent"
                  class="assistant-not-sent text-xs mt-1 flex items-center justify-end gap-2" role="status">
@@ -148,6 +157,12 @@
         <span class="t-meta" v-text="assistant.runningLabel"></span>
     </div>
 </div>
+{%- if open_error %}
+</template>
+<div v-else class="assistant-open-error" role="alert">
+    {{ open_error() }}
+</div>
+{%- endif %}
 
 {%- if banner %}{{ banner() }}{% endif %}
 <div class="{{ composer_class }} assistant-composer"{% if composer_attrs %} {{ composer_attrs }}{% endif %}>

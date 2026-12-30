@@ -72,6 +72,7 @@ from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
 from src.services.live_text import enabled as live_text_enabled
 from src.services.version_history import is_on as version_history_on
+from src.services.ambrose_chats import chat_history_config
 from src.services.recording_filters import (
     needs_transcription_condition,
     needs_summary_condition,
@@ -1345,6 +1346,10 @@ def index(recording_id=None, label_name=None):
                          server_recording_chunks_enabled=server_recording_chunks_enabled,
                          live_text_enabled=live_text_enabled(),
                          version_history=version_history_on(current_user),
+                         chat_history=(chat_history_config(current_user)
+                                       if current_user.is_authenticated
+                                       else {'adminEnabled': False, 'userEnabled': False,
+                                             'enabled': False, 'days': 0, 'userId': None}),
                          microphone_disabled=microphone_disabled,
                          recording_max_hours=recording_max_hours,
                          # How long the offline recorder's note lasts after

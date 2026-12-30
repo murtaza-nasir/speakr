@@ -8,6 +8,7 @@
     components/detail/desktop-*.html). A row closes the sheet and then acts,
     so a dialog an action opens is never under the sheet. -#}
 {% from 'components/phone/_sheet.html' import phone_sheet %}
+{% from 'components/assistant/chat-list.html' import chat_list with context %}
 
 {% call phone_sheet('actions', "t('help.actions')") %}
     <template v-if="!selectedRecording.incognito">
@@ -155,6 +156,31 @@
         </button>
     </template>
 {% endcall %}
+
+{#- The saved chats sheet of the Ambrose tab: 85% height, a drag handle,
+    Done in the head, search pinned at the top, the grouped list scrolling
+    inside, and a sticky New chat button. Selecting a row or New chat closes
+    the sheet (composables/recording-chats.js selectChatFromSheet/newChat). -#}
+<div v-if="phoneSheet === 'chats'" class="ph-sheet-layer" data-phone-sheet="chats">
+    <div class="ph-scrim" @click="closeChatsSheet()"></div>
+    <div class="ph-sheet ph-sheet--chat" role="dialog" aria-modal="true" tabindex="-1" :aria-label="t('chatHistory.title')">
+        <div class="ph-sheet__head">
+            <h3 class="ph-sheet__title" dir="auto" v-text="t('chatHistory.title')"></h3>
+            <button type="button" class="ph-ib ph-sheet__done" data-phone-sheet-close @click="closeChatsSheet()"
+                    :aria-label="t('chatHistory.done')" :title="t('chatHistory.done')">
+                <span v-text="t('chatHistory.done')"></span>
+            </button>
+        </div>
+        <div class="ph-chat-sheet" data-phone-chat-sheet>
+            {{ chat_list(true, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet') }}
+        </div>
+        <div class="ph-chat-sheet__foot">
+            <button type="button" class="btn btn--primary ph-chat-sheet__new" data-phone-chat-new @click="newChat()">
+                <i class="fas fa-plus" aria-hidden="true"></i><span v-text="t('chatHistory.newChat')"></span>
+            </button>
+        </div>
+    </div>
+</div>
 
 {% call phone_sheet('folder', "t('folderManagement.moveToFolder')") %}
     <button v-if="canLeaveFolder" type="button" class="ph-row" :class="{ 'is-on': !selectedRecording.folder_id }" data-phone-folder-option=""

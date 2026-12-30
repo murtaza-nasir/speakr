@@ -1,0 +1,114 @@
+{#- Saved Ambrose chats on a recording (phase 5): the desktop panel's title
+    row and stale banner, the shared list used by the desktop drawer and the
+    phone Chats sheet, the send-error banner and the open-error block.
+
+    The state comes from composables/recording-chats.js (recording chat
+    orchestrator). The shared saved-chat list lives in
+    components/assistant/chat-list.html. -#}
+{% macro recording_chat_titlebar(mobile=false) -%}
+<div v-if="persistentMode" class="recording-chat-titlebar{{ ' recording-chat-titlebar--mobile' if mobile }}" data-chat-titlebar>
+    <div class="recording-chat-titlebar__main">
+        {%- if mobile %}
+        <span class="recording-chat-titlebar__title" dir="auto" :title="chatTitle" v-text="chatTitle"></span>
+        <span v-if="chatActive" class="recording-chat-titlebar__meta">
+            <span v-if="isChatAnswering(chatActive)" class="recording-chat-row__answering">
+                <span class="spinner spinner--sm" aria-hidden="true"></span>
+                <span v-text="t('chatHistory.status.streaming')"></span>
+            </span>
+            <span v-text="chatRowCount(chatActive)"></span>
+            <span v-if="chatRowTime(chatActive).label" :title="chatRowTime(chatActive).title" v-text="chatRowTime(chatActive).label"></span>
+        </span>
+        {%- else %}
+        <template v-if="renamingChatId !== null && chatActive && String(renamingChatId) === String(chatActive.id) && !(chatListOpen && chatDrawerPlacement === 'replace')">
+            <input type="text" class="field recording-chat-titlebar__input" data-chat-rename-input
+                   v-model="chatRenameValue" maxlength="120"
+                   :placeholder="t('chatHistory.actions.renamePlaceholder')"
+                   :aria-label="t('chatHistory.actions.renameTitle')"
+                   @keydown.enter.prevent="commitChatRename()"
+                   @keydown.esc.stop.prevent="cancelChatRename()"
+                   @blur="commitChatRename()">
+        </template>
+        <template v-else>
+            <span class="recording-chat-titlebar__title" dir="auto" :title="chatTitle"
+                  @dblclick="chatSaved && beginChatRename(chatActive)" v-text="chatTitle"></span>
+        </template>
+        {%- endif %}
+        <span v-if="chatStatus.indicatorKey" class="recording-chat-status"
+              :class="chatStatus.indicatorState ? 'is-' + chatStatus.indicatorState : ''"
+              data-chat-status role="status">
+            <span v-if="chatStatus.indicatorState === 'saving'" class="spinner spinner--sm" aria-hidden="true"></span>
+            <span v-text="t(chatStatus.indicatorKey)"></span>
+        </span>
+    </div>
+    <div v-if="chatSaved && !(renamingChatId !== null && chatActive && String(renamingChatId) === String(chatActive.id))"
+         class="recording-chat-titlebar__actions">
+        <button type="button" class="btn btn--icon btn--sm recording-chat-pin"
+                :class="{ 'is-active': chatPinned }" data-chat-pin
+                @click="toggleChatPin(chatActive)"
+                :aria-pressed="chatPinned ? 'true' : 'false'"
+                :title="chatPinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+                :aria-label="chatPinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')">
+            <i class="fas fa-thumbtack" aria-hidden="true"></i>
+        </button>
+        <div class="recording-chat-titlebar__menu">
+            <button type="button" class="btn btn--icon btn--sm" data-chat-menu-toggle
+                    @click.stop="toggleChatMenu()"
+                    :aria-expanded="chatMenuOpen ? 'true' : 'false'" aria-haspopup="menu"
+                    :title="t('chatHistory.moreActions')" :aria-label="t('chatHistory.moreActions')">
+                <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+            </button>
+            <div v-if="chatMenuOpen" class="recording-chat-menu surface-raised" role="menu" @click.stop>
+                <button type="button" role="menuitem" data-chat-menu-rename
+                        @click="{{ 'promptChatRename' if mobile else 'beginChatRename' }}(chatActive)">
+                    <i class="fas fa-pen" aria-hidden="true"></i>
+                    <span v-text="t('chatHistory.actions.renameChat')"></span>
+                </button>
+                <button type="button" role="menuitem" data-chat-menu-delete
+                        @click="confirmDeleteChat(chatActive)">
+                    <i class="fas fa-trash" aria-hidden="true"></i>
+                    <span v-text="t('chatHistory.actions.deleteChat')"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{%- endmacro %}
+
+{% macro recording_chat_stale() -%}
+<div v-if="persistentMode && chatStale && !chatOpenError" class="recording-chat-stale" role="status" data-chat-stale>
+    <i class="fas fa-triangle-exclamation recording-chat-stale__icon" aria-hidden="true"></i>
+    <div class="recording-chat-stale__body">
+        <span v-text="t(chatStaleInfo.bannerKey)"></span>
+        <span v-if="chatStaleInfo.reasonKey" class="recording-chat-stale__reason" v-text="t(chatStaleInfo.reasonKey)"></span>
+    </div>
+    <button type="button" class="btn btn--ghost btn--sm recording-chat-stale__new" data-chat-stale-new
+            @click="newChat()" v-text="t('chatHistory.stale.newChat')"></button>
+</div>
+{%- endmacro %}
+
+{% macro recording_chat_header() -%}
+{{ recording_chat_titlebar(false) }}
+{{ recording_chat_stale() }}
+{%- endmacro %}
+
+{% macro recording_chat_mobile_header() -%}
+{{ recording_chat_titlebar(true) }}
+{{ recording_chat_stale() }}
+{%- endmacro %}
+
+{% macro recording_chat_banner() -%}
+<div v-if="chatSendError" class="recording-chat-banner" :class="{ 'is-offline': chatSendError.offline }"
+     role="alert" data-chat-send-error>
+    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+    <span class="recording-chat-banner__text" v-text="chatSendError.text"></span>
+</div>
+{%- endmacro %}
+
+{% macro recording_chat_open_error() -%}
+<div class="recording-chat-open-error">
+    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+    <p class="recording-chat-open-error__text" v-text="t('chatHistory.openError')"></p>
+    <button type="button" class="btn btn--ghost btn--sm" data-chat-open-retry
+            @click="retryOpenChat()" v-text="t('chatHistory.retry')"></button>
+</div>
+{%- endmacro %}

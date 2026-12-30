@@ -33,7 +33,6 @@ const ERROR_FALLBACKS = {
     turn_in_progress: 'An answer is already running in this chat.',
     chat_context_stale: 'This transcript has changed since the chat started. Start a new chat to continue.',
     chat_limit_reached: 'The chat limit was reached.',
-    chat_message_limit: 'This chat is full. Start a new chat to continue.',
     message_too_long: 'This question is too long.',
     no_message_provided: 'Type a question first.',
     no_transcription_for_recording: 'This recording has no usable transcript yet.',
@@ -370,6 +369,8 @@ export function useAssistantChat(opts) {
     const renderOptions = (thread) => ({
         t, timestamps: !!opts.timestamps,
         openRecordingId: opts.openRecordingId ? opts.openRecordingId(thread) : null,
+        historical: !!(thread && (thread.stale || thread.historical
+            || (thread.chat && thread.chat.stale_at))),
     });
     /** Render a turn, numbering its citations after those earlier in its own list. */
     const render = (turn, list = current().messages || [], thread = current()) => {
@@ -437,7 +438,7 @@ export function useAssistantChat(opts) {
         const thread = current();
         const text = (thread.input || '').trim();
         if (!text || thread.loading || (opts.isDisabled && opts.isDisabled())) return;
-        if (persisted && persist.isStale && persist.isStale()) return;
+        if (persisted && persist.isStale && persist.isStale(thread)) return;
         if (!Array.isArray(thread.messages)) thread.messages = [];
 
         const list = thread.messages;
@@ -629,7 +630,7 @@ export function useAssistantChat(opts) {
                     tr.errorCode = normalizeErrorCode(data);
                     tr.streaming = false;
                     if (persist.onError) {
-                        persist.onError({ code: tr.errorCode, text: chatErrorText(tr.errorCode, t), stage: 'stream' });
+                        persist.onError({ code: tr.errorCode, text: chatErrorText(tr.errorCode, t), stage: 'stream', thread });
                     }
                     return undefined;
                 }
@@ -641,9 +642,9 @@ export function useAssistantChat(opts) {
         try {
             let response;
             if (persisted) {
-                let rawId = persist.chatId ? await persist.chatId() : null;
+                let rawId = persist.chatId ? await persist.chatId(thread) : null;
                 chatId = shortId(rawId);
-                if (!chatId && persist.ensureChat) chatId = shortId(await persist.ensureChat());
+                if (!chatId && persist.ensureChat) chatId = shortId(await persist.ensureChat(thread));
                 if (!chatId) {
                     const err = new Error(chatErrorText('chat_not_found', t));
                     err.code = 'chat_not_found';
@@ -747,7 +748,7 @@ export function useAssistantChat(opts) {
                     }
                     if (!thread.input) thread.input = text;
                     if (persist.onError) {
-                        persist.onError({ code, text: chatErrorText(code, t), stage: 'send', status: error.status });
+                        persist.onError({ code, text: chatErrorText(code, t), stage: 'send', status: error.status, thread });
                     }
                     if (persist.onTurn) {
                         persist.onTurn({
@@ -775,7 +776,7 @@ export function useAssistantChat(opts) {
                         tr.errorCode = code === 'chat_error' ? 'network_error' : code;
                         tr.streaming = false;
                         if (persist.onError) {
-                            persist.onError({ code: 'network_error', text: chatErrorText('network_error', t), stage: 'stream' });
+                            persist.onError({ code: 'network_error', text: chatErrorText('network_error', t), stage: 'stream', thread });
                         }
                         if (persist.onTurn) {
                             persist.onTurn({
@@ -791,7 +792,7 @@ export function useAssistantChat(opts) {
                         }
                         if (!thread.input) thread.input = text;
                         if (persist.onError) {
-                            persist.onError({ code: 'network_error', text: chatErrorText('network_error', t), stage: 'send' });
+                            persist.onError({ code: 'network_error', text: chatErrorText('network_error', t), stage: 'send', thread });
                         }
                         if (persist.onTurn) {
                             persist.onTurn({
@@ -865,7 +866,7 @@ export function useAssistantChat(opts) {
         const controller = thread.controller;
         return (async () => {
             let chatId = null;
-            try { chatId = shortId(persist.chatId ? await persist.chatId() : null); } catch (_) { chatId = null; }
+            try { chatId = shortId(persist.chatId ? await persist.chatId(thread) : null); } catch (_) { chatId = null; }
             if (persist.onTurn && streamingTurn) {
                 try {
                     persist.onTurn({ type: 'stopping', chatId, assistantMessage: streamingTurn, stopRequested: true });
@@ -875,7 +876,9 @@ export function useAssistantChat(opts) {
                 const messageId = streamingTurn && streamingTurn.id !== null && streamingTurn.id !== undefined
                     ? streamingTurn.id : null;
                 if (persist.stop) {
-                    await persist.stop({ chatId, messageId });
+                    const stopParams = { chatId, messageId };
+                    if (opts.thread) stopParams.thread = thread;
+                    await persist.stop(stopParams);
                 } else if (chatId && messageId !== null) {
                     await stopRoute({ chatId, messageId });
                 }
@@ -900,8 +903,12 @@ export function useAssistantChat(opts) {
         return send();
     };
 
-    const notSentText = () => localized(t, 'chatHistory.notSent') || STATUS_FALLBACKS.notSent;
+    const notSentText = () => localized(t, 'chatHistory.status.notSent') || STATUS_FALLBACKS.notSent;
     const retryLabel = () => localized(t, 'chatHistory.retry') || STATUS_FALLBACKS.retry;
+    const continueHint = (message) => {
+        if (!message || message.role !== 'assistant' || message.status !== 'interrupted') return '';
+        return localized(t, 'chatHistory.status.continueHint') || 'Continue with a new question';
+    };
 
     const onKeydown = (event) => {
         if (event.key !== 'Enter' || event.ctrlKey || event.shiftKey || event.isComposing) return;
@@ -996,7 +1003,17 @@ export function useAssistantChat(opts) {
         send, stop, retry, onKeydown, onScroll, jumpToLatest, onTimelineClick,
         showActions, stepsOpen, messageText, copy, render,
         turnStatus: (message) => turnStatusText(message, t),
-        notSentText, retryLabel,
+        notSentText, retryLabel, continueHint,
+        rerenderCurrent: () => {
+            const thread = current();
+            const list = thread.messages || [];
+            for (let i = 0; i < list.length; i += 1) {
+                const m = list[i];
+                if (m && m.role === 'assistant' && typeof m.content === 'string' && m.content) {
+                    try { render(m, list, thread); } catch (_) { /* renderer unavailable */ }
+                }
+            }
+        },
         scrollToBottom: toBottom, focusInput,
     });
 }

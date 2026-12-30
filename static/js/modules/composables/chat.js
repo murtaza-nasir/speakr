@@ -14,11 +14,18 @@
  * arriving in the thread it started in, and a toast says when one finishes
  * while another recording is open. chatMessages, chatInput and isChatLoading
  * are then the open thread's values.
+ *
+ * With saved Ambrose chats (state.chatStore, composables/recording-chats.js)
+ * a non-incognito recording uses the persistent store and its threads; the
+ * tab-only path stays in use when persistence is off, for incognito
+ * recordings, and after a 403 turns persistence off for this tab.
  */
 
 import { filenameFromContentDisposition } from '../utils/content-disposition.js';
 import { responseWithQuestion } from '../utils/chat-turn.js';
 import { useAssistantChat } from '../assistant/chat.js';
+import { useRecordingChats } from './recording-chats.js';
+import { recordingScope } from './chat-store.js';
 
 export function useChat(state, utils) {
     const {
@@ -28,6 +35,15 @@ export function useChat(state, utils) {
 
     const { showToast, onChatComplete, t, processedTranscription } = utils;
     const threads = state.chatThreads || null;
+    const chatUtils = Object.assign({}, utils, {
+        processedTranscription,
+        // The phone layout is created after the chat; forward through the
+        // mutable channel so the orchestrator can open/close the Chats sheet.
+        openChatsSheet: (name) => (state.chatSheetOps && typeof state.chatSheetOps.open === 'function'
+            ? state.chatSheetOps.open(name) : undefined),
+        closeChatsSheet: () => (state.chatSheetOps && typeof state.chatSheetOps.close === 'function'
+            ? state.chatSheetOps.close() : undefined),
+    });
 
     // An answer finished in a recording that is no longer open: say where,
     // and open it on a click.
@@ -76,30 +92,138 @@ export function useChat(state, utils) {
         });
     };
 
+    const baseDisabled = () => !selectedRecording.value || selectedRecording.value.status !== 'COMPLETED' ||
+        !!(processedTranscription && processedTranscription.value && processedTranscription.value.isError);
+
+    // The recording a turn is about: its thread's, else the open one.
+    const openRecordingId = (thread) => {
+        if (threads && thread) return thread.recordingId;
+        return selectedRecording.value && !isIncognito() ? selectedRecording.value.id : null;
+    };
+
+    // ---- Saved chats (persistent mode) ---------------------------------
+    const orchestrator = state.chatStore ? useRecordingChats({
+        store: state.chatStore,
+        chatThreads: threads,
+        config: state.chatConfig || { chatHistory: state.chatHistory || {} },
+        runtimeDisabled: state.chatRuntimeDisabled,
+        selectedRecording,
+        processedTranscription,
+        t,
+        tc: utils.tc,
+        showToast,
+        assistantName: utils.assistantName || 'Ambrose',
+        panelState: () => (state.chatPanelState ? state.chatPanelState.value : 'floating'),
+        panelWidth: () => (state.chatPanelW ? state.chatPanelW.value : 480),
+        legacyThread: () => (threads ? threads.current() : null),
+        utils: chatUtils,
+    }) : null;
+
+    if (orchestrator) {
+        if (state.chatTransport) orchestrator.setPersistHandler(state.chatTransport);
+        if (state.chatView) {
+            const syncView = (mode) => { state.chatView.value = mode ? orchestrator.viewRefs : null; };
+            syncView(orchestrator.persistentMode.value);
+            const Vue = typeof window !== 'undefined' ? window.Vue : null;
+            if (Vue && typeof Vue.watch === 'function') {
+                Vue.watch(() => orchestrator.persistentMode.value, syncView);
+            }
+        }
+    }
+
+    // ---- Tab-only chat (legacy) -----------------------------------------
     const assistant = useAssistantChat({
         messages: chatMessages, input: chatInput, loading: isChatLoading,
         scroller: chatMessagesRef, inputEl: chatInputRef,
         t, request, timestamps: true, toast: showToast,
         thread: threads ? () => threads.current() : undefined,
         // The recording a turn is about: its thread's, else the open one.
-        openRecordingId: (thread) => {
-            if (threads && thread) return thread.recordingId;
-            return selectedRecording.value && !isIncognito() ? selectedRecording.value.id : null;
-        },
-        isDisabled: () => !selectedRecording.value || selectedRecording.value.status !== 'COMPLETED' ||
-            !!(processedTranscription && processedTranscription.value && processedTranscription.value.isError),
+        openRecordingId,
+        isDisabled: baseDisabled,
         onDone: (thread) => {
             if (onChatComplete) onChatComplete();
             if (threads) { threads.save(); announce(thread); }
         },
     });
 
-    const isChatScrolledToBottom = () => assistant.following;
-    const scrollChatToBottom = () => assistant.scrollToBottom();
-    const handleChatBubbleClick = (event) => assistant.onTimelineClick(event);
-    const chatMessageText = (message) => assistant.messageText(message);
-    const sendChatMessage = () => assistant.send();
-    const handleChatKeydown = (event) => assistant.onKeydown(event);
+    // ---- Saved chats assistant ------------------------------------------
+    const announcePersisted = (thread) => {
+        if (!thread || thread.removed || thread.incognito) return;
+        const rec = selectedRecording.value;
+        if (!thread.recordingId && thread.recordingId !== 0) return;
+        if (rec && rec.id !== undefined && rec.id !== null && rec.id !== 'incognito'
+                && String(rec.id) === String(thread.recordingId)) return;
+        const list = thread.messages || [];
+        const last = list[list.length - 1];
+        if (!last || last.role !== 'assistant') return;
+        const listed = (state.recordings && state.recordings.value || []).find((r) => String(r.id) === String(thread.recordingId));
+        const title = (listed && listed.title) || (thread.chat && thread.chat.title) || t('common.untitled');
+        const params = { name: utils.assistantName || 'Ambrose', title };
+        const open = utils.openRecordingById ? () => utils.openRecordingById(thread.recordingId) : null;
+        if (last.failed) showToast(t('chat.answerFailedIn', params), 'fa-exclamation-circle', 6000, 'info', open);
+        else showToast(t('chat.answeredIn', params), 'fa-comment-dots', 6000, 'info', open);
+    };
+
+    const persistedAssistant = orchestrator ? useAssistantChat({
+        messages: chatMessages, input: chatInput, loading: isChatLoading,
+        scroller: chatMessagesRef, inputEl: chatInputRef,
+        t, timestamps: true, toast: showToast,
+        thread: () => orchestrator.activeThread.value,
+        openRecordingId,
+        historyLoading: orchestrator.openLoading,
+        persist: orchestrator.persist,
+        isDisabled: () => baseDisabled() || !!orchestrator.composerDisabled.value,
+        onDone: (thread) => {
+            if (onChatComplete) onChatComplete();
+            orchestrator.persistDone(thread);
+            if (threads) threads.save();
+            if (thread && String(thread.key || '').startsWith('chat:')) announcePersisted(thread);
+        },
+    }) : null;
+
+    if (orchestrator && persistedAssistant) {
+        orchestrator.setRerender(() => persistedAssistant.rerenderCurrent());
+        orchestrator.setThreadShown((focus) => {
+            persistedAssistant.scrollToBottom();
+            if (focus) persistedAssistant.focusInput();
+        });
+    }
+
+    // The assistant the templates talk to: saved chats when the recording
+    // uses them, the tab-only chat otherwise (persistence off, incognito,
+    // or after a 403 turns persistence off for this tab).
+    const activeAssistant = () => (orchestrator && orchestrator.persistentMode.value && persistedAssistant
+        ? persistedAssistant
+        : assistant);
+    const assistantFacade = new Proxy({}, {
+        get(_target, prop) {
+            const target = activeAssistant();
+            const value = target[prop];
+            return typeof value === 'function' ? value.bind(target) : value;
+        },
+        set(_target, prop, value) {
+            activeAssistant()[prop] = value;
+            return true;
+        },
+        has(_target, prop) {
+            return prop in activeAssistant();
+        },
+        ownKeys() {
+            return Reflect.ownKeys(activeAssistant());
+        },
+        getOwnPropertyDescriptor(_target, prop) {
+            const descriptor = Object.getOwnPropertyDescriptor(activeAssistant(), prop);
+            if (descriptor) return Object.assign({}, descriptor, { configurable: true });
+            return { configurable: true, enumerable: true, writable: true, value: undefined };
+        },
+    });
+
+    const isChatScrolledToBottom = () => assistantFacade.following;
+    const scrollChatToBottom = () => assistantFacade.scrollToBottom();
+    const handleChatBubbleClick = (event) => assistantFacade.onTimelineClick(event);
+    const chatMessageText = (message) => assistantFacade.messageText(message);
+    const sendChatMessage = () => assistantFacade.send();
+    const handleChatKeydown = (event) => assistantFacade.onKeydown(event);
 
     const toggleChatMaximize = () => {
         if (isChatMaximized.value) {
@@ -112,11 +236,16 @@ export function useChat(state, utils) {
         }
     };
 
-    // Clear empties the open recording's thread only.
+    // Clear empties the open recording's thread only. In saved-chat mode the
+    // dialog's button is "New chat" instead (orchestrator.newChat).
     const clearChat = () => {
+        if (orchestrator && orchestrator.persistentMode.value) {
+            orchestrator.newChat();
+            return;
+        }
         if (chatMessages.value.length > 0) {
             if (threads) threads.clearCurrent();
-            else { assistant.stop(); chatMessages.value = []; }
+            else { assistantFacade.stop(); chatMessages.value = []; }
             showToast(t('chat.cleared'), 'fa-broom');
         }
     };
@@ -236,15 +365,28 @@ export function useChat(state, utils) {
 
     // The chat mark on a recording's row in the list: 'answering' while
     // Ambrose answers in that recording's chat with another one open,
-    // 'chat' when the recording has a chat in this tab, else null.
+    // 'chat' when the recording has a chat, else null. Saved chats use the
+    // recording's server list; tab-only chats keep chat-threads.js marks.
+    const savedChatMark = (id) => {
+        if (!orchestrator || !orchestrator.chatHistoryEnabled.value) return null;
+        if (!/^\d+$/.test(String(id))) return null;
+        if (!state.chatStore || !state.chatStore.state || !state.chatStore.state.listByScope) return null;
+        const scopeState = state.chatStore.state.listByScope.get(recordingScope(id));
+        const items = scopeState && Array.isArray(scopeState.items) ? scopeState.items : [];
+        if (items.some((chat) => orchestrator.isChatAnswering(chat))) return 'answering';
+        return items.length > 0 ? 'chat' : null;
+    };
     const chatRowMark = (id) => {
+        if (orchestrator && orchestrator.chatHistoryEnabled.value && /^\d+$/.test(String(id))) {
+            return savedChatMark(id);
+        }
         if (!threads) return null;
         if (threads.isAnsweringElsewhere(id)) return 'answering';
         return threads.hasChat(id) ? 'chat' : null;
     };
 
-    return {
-        assistant,
+    const result = {
+        assistant: assistantFacade,
         chatRowMark,
         isChatScrolledToBottom,
         scrollChatToBottom,
@@ -258,6 +400,27 @@ export function useChat(state, utils) {
         downloadChatResponse,
         copyMessage,
         animateCopyButton,
-        fallbackCopyTextToClipboard
+        fallbackCopyTextToClipboard,
     };
+
+    if (orchestrator) {
+        Object.assign(result, orchestrator);
+    } else {
+        Object.assign(result, {
+            persistentMode: { value: false },
+            chatHistoryEnabled: { value: false },
+            onRecordingChanged: () => {},
+            onChatContextChanged: () => {},
+            onRecordingsDeleted: () => {},
+            onSignOut: () => {},
+            dispose: () => {},
+            hasUnsavedChatDraft: () => false,
+            discardChatDraft: () => {},
+            setPersistHandler: () => {},
+            setDisabledHandler: () => {},
+            setRerender: () => {},
+            setThreadShown: () => {},
+        });
+    }
+    return result;
 }

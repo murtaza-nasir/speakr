@@ -408,6 +408,7 @@ export function createChatStore(opts = {}) {
             t,
             timestamps: !!opts.timestamps,
             openRecordingId: chat && chat.kind === 'recording' ? chat.recording_id : null,
+            historical: !!(chat && chat.stale_at),
         };
         for (let index = 0; index < messages.length; index += 1) {
             const message = messages[index];
@@ -419,13 +420,11 @@ export function createChatStore(opts = {}) {
         return messages;
     };
 
+    // Always a new array: a background stream captured the old message list
+    // (the synthetic AssistantChat thread), and must keep writing to it
+    // while another chat opens in state.current.
     const replaceCurrentMessages = (next) => {
-        const list = Array.isArray(next) ? next : [];
-        if (Array.isArray(state.current.messages)) {
-            state.current.messages.splice(0, state.current.messages.length, ...list);
-        } else {
-            state.current.messages = list;
-        }
+        state.current.messages = Array.isArray(next) ? next : [];
     };
 
     const resetCurrent = (scope = null) => {
@@ -488,6 +487,13 @@ export function createChatStore(opts = {}) {
     const upsertChatInLists = (chat, { add = false, scopeHint = null } = {}) => {
         if (!chat || chat.id === undefined || chat.id === null) return;
         const targetScope = scopeHint ? normalizeScope(scopeHint) : chatScope(chat);
+        if (add && targetScope && !state.listByScope.has(targetScope)) {
+            const listState = ensureListState(targetScope);
+            listState.items = [chat];
+            listState.total = 1;
+            listState.loaded = true;
+            return;
+        }
         for (const [scopeKey, listState] of state.listByScope.entries()) {
             const at = (listState.items || []).findIndex((item) => item && String(item.id) === String(chat.id));
             if (at >= 0) {
@@ -499,6 +505,43 @@ export function createChatStore(opts = {}) {
                 listState.items = sortChats(listState.items);
             }
         }
+    };
+    const upsertChat = (chat, options = {}) => {
+        upsertChatInLists(chat, options);
+        return chat;
+    };
+
+    /** Recording deleted (or access lost): drop its list, drafts and last-open key. */
+    const forgetRecording = (recordingId) => {
+        const scope = recordingScope(recordingId);
+        const listState = state.listByScope.get(scope);
+        const chatIds = new Set();
+        if (listState && Array.isArray(listState.items)) {
+            for (const chat of listState.items) {
+                if (chat && chat.id !== undefined && chat.id !== null) chatIds.add(String(chat.id));
+            }
+        }
+        if (state.current.scope === scope && state.current.chatId !== null
+                && state.current.chatId !== undefined) {
+            chatIds.add(String(state.current.chatId));
+        }
+        for (const key of [...state.pendingSendByChat.keys()]) {
+            if (!chatIds.has(String(key))) continue;
+            const pending = state.pendingSendByChat.get(key);
+            if (pending && pending.controller) {
+                try { pending.controller.abort(); } catch (_) { /* gone */ }
+            }
+            state.pendingSendByChat.delete(key);
+        }
+        for (const id of [...state.activeStreams]) {
+            if (chatIds.has(String(id))) state.activeStreams.delete(id);
+        }
+        state.listByScope.delete(scope);
+        clearDraftContent(scope);
+        const lastKey = lastChatStorageKey(recordingId);
+        if (lastKey) removeItem(local(), lastKey);
+        if (state.current.scope === scope) resetCurrent(scope);
+        return true;
     };
 
     // ------------------------------------------------------------ list
@@ -660,6 +703,11 @@ export function createChatStore(opts = {}) {
         const entry = draftEntry(scope, true);
         entry.filters = filters || null;
         return entry;
+    };
+    /** Forget the open chat without touching stored rows or drafts (new draft, recording switch). */
+    const clearCurrent = (scope = null) => {
+        resetCurrent(scope === null || scope === undefined ? null : normalizeScope(scope));
+        return state.current;
     };
     const clearDraftContent = (scope) => {
         const key = draftMapKey(scope);
@@ -1416,11 +1464,12 @@ export function createChatStore(opts = {}) {
     return {
         state,
         list, loadMore, get, create, ensureChatForDraft, rename, pin, remove,
+        upsertChat, forgetRecording,
         send, stop, pollUntilTerminal, reconcilePending, importLocalChats,
         assistantBindings,
         // drafts
         draftText, getDraft: draftText, setDraftText, setDraft, saveDraft: setDraftText,
-        setDraftFilters, draftFor, discardDraft,
+        setDraftFilters, draftFor, discardDraft, clearCurrent,
         // local keys
         lastChatId, rememberLastChat, isImportDismissed, dismissImportPrompt,
         isRailOpen: getRailOpen, getRailOpen, setRailOpen,

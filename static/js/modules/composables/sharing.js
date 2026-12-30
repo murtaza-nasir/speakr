@@ -220,6 +220,7 @@ export function useSharing(state, utils) {
 
             // Update the recording's share count in the UI
             await refreshRecordingShareCounts();
+            if (utils.onChatContextChanged) utils.onChatContextChanged('recording');
 
             showToast(t('sharing.linkDeleted'), 'fa-check-circle');
             showShareDeleteModal.value = false;
@@ -378,6 +379,7 @@ export function useSharing(state, utils) {
             }
             showToast(t('sharedTranscripts.accessRevoked'), 'fa-user-times');
             await refreshRecordingShareCounts();
+            if (utils.onChatContextChanged) utils.onChatContextChanged('recording');
         } catch (error) {
             recipient.confirming = false;
             setGlobalError(t('sharing.revokeFailedWithError', { error: error.message }));
@@ -791,6 +793,7 @@ export function useSharing(state, utils) {
 
             // Update the recording's share count in the UI
             await refreshRecordingShareCounts();
+            if (utils.onChatContextChanged) utils.onChatContextChanged('recording');
         } catch (error) {
             setGlobalError(t('sharing.revokeFailedWithError', { error: error.message }));
         }

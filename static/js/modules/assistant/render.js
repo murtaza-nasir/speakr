@@ -93,6 +93,14 @@ function sourcesList(sources, opts) {
     const label = document.createElement(folded ? 'summary' : 'div');
     label.className = 'chat-sources__label citation-refs__label';
     label.textContent = folded ? t('chat.sourcesCount', { count: sources.length }) : t('chat.sources');
+    if (opts.historical) {
+        const tag = document.createElement('span');
+        tag.className = 'chat-sources__historical';
+        tag.textContent = typeof t === 'function' ? t('chatHistory.stale.historical') : 'Historical';
+        if (tag.textContent === 'chatHistory.stale.historical') tag.textContent = 'Historical';
+        label.appendChild(document.createTextNode(' '));
+        label.appendChild(tag);
+    }
     wrap.appendChild(label);
     const ol = document.createElement('ol');
     for (const source of sources) {
@@ -176,7 +184,7 @@ function timestampChips(root, t) {
 /**
  * The HTML for an answer, numbered after `prior` (citations.priorNumbers).
  * Sets message.sources to the numbering shown. opts: {t, timestamps,
- * openRecordingId}.
+ * openRecordingId, historical}.
  */
 export function renderAnswer(message, prior, opts) {
     const { text, occurrences, sources } = numberAnswer(message.content, message.segmentSources, prior, message.persistedSources);
