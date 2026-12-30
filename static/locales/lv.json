@@ -5404,6 +5404,8 @@
     "restore": "Atjaunot šo versiju",
     "restored": "Iepriekšējā versija atjaunota",
     "undo": "Atsaukt",
+    "newerTitle": "Aizstāt jaunāko tekstu?",
+    "newerMessage": "Teksts tika mainīts pēc šīs versijas atvēršanas vai atjaunošanas. Jaunākais teksts tiek saglabāts versiju vēsturē.",
     "undone": "Atjaunošana atsaukta",
     "delete": "Dzēst vēsturi",
     "deleteTitle": "Vai dzēst versiju vēsturi?",
@@ -5417,6 +5419,7 @@
     "kinds": {
       "edit": "Teksts",
       "speakers": "Runātāji",
+      "times": "Laiki",
       "transcribe": "Jauna transkripcija",
       "summarize": "Jauns kopsavilkums",
       "restore": "Atjaunota"

@@ -156,7 +156,8 @@ def test_the_kinds_of_one_save(case):
     both = [dict(s) for s in first]
     both[0]['sentence'], both[-1]['speaker'] = 'Other words', 'Somebody else'
     renamed = [dict(s, speaker='Somebody else') for s in first]
-    for new, kinds in ((both, ['edit', 'speakers']), (first[1:], ['edit']), (renamed, ['speakers']),
+    moved = [dict(s, end_time=s['end_time'] + .5) for s in first]
+    for new, kinds in ((both, ['edit', 'speakers']), (first[1:], ['edit']), (renamed, ['speakers']), (moved, ['times']),
                        ([dict(s, speaker='Somebody else') for s in first[1:]], ['edit', 'speakers'])):
         assert sorted(vh._edits(vh.canonical(FIRST), vh.canonical(json.dumps(new)))) == kinds
     assert vh._edits('plain text', 'other text') == {'edit'}
@@ -647,6 +648,70 @@ def test_a_restore_updates_the_participants_that_came_from_the_transcript(case):
         vid = _versions(owner, rid)[0]['id']
         reply = owner.post(f'/api/recordings/{rid}/versions/{vid}/restore').get_json()
         assert (reply['recording']['participants'] or '') == after
+
+
+def test_notes_cleared_in_the_session_that_wrote_them_are_kept(case):
+    rid, owner, *_ = case
+    with app.app_context():
+        db.session.get(Recording, rid).notes = None
+        db.session.commit()
+    for text in ('Call', 'Call Sam about the budget', 'Call Sam about the budget on Monday', ''):
+        _save(owner, rid, notes=text)
+    assert _texts(rid, 'notes') == ['Call Sam about the budget on Monday', '']
+    # A restore over the empty notes is an entry of its own and can be undone
+    vid = _versions(owner, rid, 'notes')[0]['id']
+    url = f'/api/recordings/{rid}/versions/'
+    reply = owner.post(f'{url}{vid}/restore').get_json()
+    rows = _versions(owner, rid, 'notes')
+    assert rows[0]['kinds'] == ['restore'] and reply['undo'] == rows[0]['id'] and len(rows) == 3
+    assert owner.get(f"{url}{rows[0]['id']}").get_json()['changes'] == 1
+    undone = owner.post(f"{url}{reply['undo']}/restore", json={'undo': True}).get_json()
+    assert (undone['recording']['notes'] or '') == '' and len(_versions(owner, rid, 'notes')) == 2
+
+
+def test_most_of_a_text_deleted_within_a_session_is_kept(case):
+    rid, owner, *_ = case
+    long = 'One sentence of the summary. ' * 30
+    for text in (long, long + 'More.', long[:200], long[:150]):
+        _save(owner, rid, summary=text)
+    assert _texts(rid, 'summary') == [long + 'More.', 'First summary']
+
+
+def test_a_change_of_the_times_is_shown_and_restored(case):
+    rid, owner, *_ = case
+    moved = [dict(s) for s in json.loads(FIRST)]
+    moved[1]['start_time'] += .25
+    _transcript(owner, rid, json.dumps(moved))
+    version = _versions(owner, rid)[0]
+    assert version['kinds'] == ['times']
+    url = f"/api/recordings/{rid}/versions/{version['id']}"
+    now, was = moved[1]['start_time'], json.loads(FIRST)[1]['start_time']
+    found = owner.get(url).get_json()
+    assert found['changes'] == 1
+    changed = [row for row in found['rows'] if row.get('changed')]
+    assert [(row['times'][0][0], row['times'][1][0]) for row in changed] == [(now, was)]
+    assert owner.get(url + '?compare=edit').get_json()['changes'] == 1
+    assert owner.post(url + '/restore').status_code == 200
+    with app.app_context():
+        assert vh.canonical(db.session.get(Recording, rid).transcription) == vh.canonical(FIRST)
+
+
+@pytest.mark.parametrize('entered', ['Dana, Lee', 'Dana', 'A guest, Dana', ''])
+def test_undo_puts_the_participants_back(case, entered):
+    """Names that a person entered stay, and Undo brings back exactly what was there."""
+    rid, owner, *_ = case
+    _transcript(owner, rid, json.dumps([{**s, 'speaker': 'Kim' if s['speaker'] == 'Lee' else s['speaker']} for s in json.loads(FIRST)]))
+    for start in (entered, 'Dana, Kim'):
+        with app.app_context():
+            db.session.get(Recording, rid).participants = start
+            db.session.commit()
+        vid = _versions(owner, rid)[-1]['id']
+        url = f'/api/recordings/{rid}/versions/'
+        reply = owner.post(f'{url}{vid}/restore').get_json()
+        assert (reply['recording']['participants'] or '') == ('Dana, Lee' if start == 'Dana, Kim' else start)
+        undone = owner.post(f"{url}{reply['undo']}/restore",
+                            json={'undo': True, 'participants': reply.get('participants_before')}).get_json()
+        assert (undone['recording']['participants'] or '') == start
 
 
 def test_a_changed_name_is_shown_whole():

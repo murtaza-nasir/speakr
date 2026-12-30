@@ -33,11 +33,12 @@ logger = logging.getLogger(__name__)
 FIELDS = {'transcription': 'transcript', 'summary': 'summary', 'notes': 'notes'}
 COLUMNS = {name: column for column, name in FIELDS.items()}
 
-# edit: a person changed the text. speakers: only speaker names changed.
+# edit: a person changed the text. speakers, times: speaker names, or the start
+# or end of a segment.
 # transcribe, summarize: a new run replaced it. restore: an earlier version did.
 # A version is stored with every reason of its editing session, with commas.
-REASONS = ('edit', 'speakers', 'transcribe', 'summarize', 'restore')
-EDITS = {'edit', 'speakers'}
+REASONS = ('edit', 'speakers', 'times', 'transcribe', 'summarize', 'restore')
+EDITS = {'edit', 'speakers', 'times'}
 
 # Changes of one person this close together are one editing session, for at
 # most SESSION_LENGTH.
@@ -173,7 +174,7 @@ def _actor():
 
 
 def _edits(old, new):
-    """What a person changed in a transcript: the text, speaker names, or both."""
+    """What a person changed in a transcript: the text, speaker names, times."""
     try:
         a, b = json.loads(old), json.loads(new)
     except ValueError:
@@ -181,17 +182,31 @@ def _edits(old, new):
     if not all(isinstance(segments, list) and all(isinstance(s, dict) for s in segments) for segments in (a, b)):
         return {'edit'}
 
-    def rest(segments):
-        return [{k: v for k, v in s.items() if k not in ('speaker', 'speaker_id')} for s in segments]
+    def times(segment):
+        return [_number(segment.get(key, segment.get(older))) for key, older in (('start_time', 'start'), ('end_time', 'end'))]
+
+    def rest(segment):
+        return {k: v for k, v in segment.items()
+                if k not in ('speaker', 'speaker_id', 'start_time', 'end_time', 'start', 'end')}
 
     def names(segments):
-        return {(str(s.get('start_time')), str(s.get('end_time'))): s.get('speaker') for s in segments}
+        return {str(times(s)): s.get('speaker') for s in segments}
 
-    if rest(a) == rest(b):
-        return {'speakers'}
+    kinds = set()
     before, after = names(a), names(b)
-    renamed = any(before[at] != after[at] for at in before.keys() & after.keys())
-    return {'edit', 'speakers'} if renamed else {'edit'}
+    if any(before[at] != after[at] for at in before.keys() & after.keys()):
+        kinds.add('speakers')
+    if len(a) != len(b):
+        return kinds | {'edit'}
+    for x, y in zip(a, b):
+        if rest(x) != rest(y):
+            kinds.add('edit')
+            continue
+        if x.get('speaker') != y.get('speaker'):
+            kinds.add('speakers')
+        if times(x) != times(y):
+            kinds.add('times')
+    return kinds or {'edit'}
 
 
 def _shown(text):
@@ -248,17 +263,25 @@ def keep_replaced(session, recording, now):
                              FIELDS[column], recording.id, type(error).__name__)
 
 
+def _is_mostly_removed(old, new):
+    """Whether an edit cleared the text or took most of it away. The text from
+    before is then kept, also within an editing session."""
+    return bool(old.strip()) and (not new.strip() or len(old) - len(new) > max(200, len(old) / 2))
+
+
 def _keep(session, recording, owner, field, old, new, reason, now):
     old, new = canonical(old, field), canonical(new, field)
     if _shown(old) == _shown(new):
         return
-    if not _is_kept_text(old, field):
+    user_id, token_name = _actor()
+    # Notes a person starts, and what a restore fills, can be made empty again
+    was_empty = not old.strip() and (reason == 'restore' or field == 'notes' and reason is None and user_id is not None)
+    if not was_empty and not _is_kept_text(old, field):
         # A canceled run puts the text back: it is no earlier version then
         newest = _newest(session, recording.id, field) if new else None
         if newest is not None and _unpack(newest.data) == new:
             _drop_newest(session, newest)
         return
-    user_id, token_name = _actor()
     if reason is None:
         if user_id is None and field != 'summary':
             return  # the processing finishes its own transcript
@@ -273,7 +296,7 @@ def _keep(session, recording, owner, field, old, new, reason, now):
     newest = _newest(session, recording.id, field)
     from src.services.edit_conflicts import saved_over
     if (newest is not None and reasons <= EDITS and EDITS.issuperset(newest.reason.split(','))
-            and not saved_over(COLUMNS[field])
+            and not saved_over(COLUMNS[field]) and not _is_mostly_removed(old, new)
             and newest.user_id == user_id and newest.token_name == token_name
             and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
         _update(session, newest, last_at=now, reason=_stored(reasons, newest))

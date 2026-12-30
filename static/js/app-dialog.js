@@ -70,6 +70,8 @@
             alternateLabel: type === 'confirm' ? text(given.alternateLabel) : '',
             warning: type === 'confirm' ? text(given.warning) : '',
             danger: type === 'confirm' && !!given.danger,
+            // For a question that can open while the user is typing
+            focusCancel: type === 'confirm' && !!given.focusCancel,
             value: type === 'prompt' ? text(given.value) : '',
             placeholder: type === 'prompt' ? text(given.placeholder) : '',
             content: type === 'alert' && given.content && typeof given.content === 'object' ? given.content : null,
@@ -191,6 +193,7 @@
         panel.appendChild(footer);
         overlay.appendChild(panel);
 
+        const first = input || (spec.focusCancel && cancel) || confirm;
         const before = document.activeElement;
         let done = false;
 
@@ -237,7 +240,7 @@
         function onFocusIn(event) {
             if (!panel.contains(event.target)) {
                 event.stopPropagation();
-                (input || confirm).focus();
+                first.focus();
             }
         }
 
@@ -253,12 +256,8 @@
         document.addEventListener('focusin', onFocusIn, true);
         document.body.appendChild(overlay);
         open = { close, spec };
-        if (input) {
-            input.focus();
-            input.select();
-        } else {
-            confirm.focus();
-        }
+        first.focus();
+        if (input) input.select();
     }
 
     function next() {

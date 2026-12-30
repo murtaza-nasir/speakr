@@ -5404,6 +5404,8 @@
     "restore": "Restaurar esta versión",
     "restored": "Versión anterior restaurada",
     "undo": "Deshacer",
+    "newerTitle": "¿Reemplazar el texto más reciente?",
+    "newerMessage": "El texto se cambió después de abrir o restaurar esta versión. El texto más reciente se conserva en el historial de versiones.",
     "undone": "Restauración deshecha",
     "delete": "Eliminar historial",
     "deleteTitle": "¿Eliminar el historial de versiones?",
@@ -5417,6 +5419,7 @@
     "kinds": {
       "edit": "Texto",
       "speakers": "Hablantes",
+      "times": "Tiempos",
       "transcribe": "Nueva transcripción",
       "summarize": "Nuevo resumen",
       "restore": "Restaurada"

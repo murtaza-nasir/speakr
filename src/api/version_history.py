@@ -14,6 +14,7 @@ from src.services.recording_access import EDIT, OWN_STATE, VIEW, is_owner
 from src.services.recording_changes import iso_z
 from src.services.text_compare import compare
 from src.utils.localization import api_error
+from src.utils.speaker_labels import clean_participants
 
 version_history_bp = Blueprint('version_history', __name__)
 
@@ -79,7 +80,8 @@ def show_version(recording_id, version_id):
 @audit.emits('recording.edited')
 def restore_version(recording_id, version_id):
     """Put a version back. The text it replaces is kept as a version, whose id
-    is returned; with {"undo": true} that version is put back and removed."""
+    is returned; with {"undo": true} that version is put back and removed, and
+    `participants` puts back what the restore changed there."""
     try:
         recording, error = _own(recording_id, EDIT)
         if error:
@@ -110,6 +112,12 @@ def restore_version(recording_id, version_id):
         before = {v.id for v in version_history.versions_of(recording, field)}
         undone = data.get('undo') is True and version_history.drop_if_newest(recording, version)
         version_history.because(recording, None if undone else 'restore')
+        participants = recording.participants
+        if data.get('undo') is True:
+            if isinstance(data.get('participants'), str):
+                recording.participants = clean_participants(data['participants'])
+        elif field == 'transcript':
+            _update_participants(recording, text)
         _put_back(recording, column, text)
         audit.edited(recording, [field])
         db.session.commit()
@@ -122,7 +130,10 @@ def restore_version(recording_id, version_id):
         from src.api.recordings import _web_recording
         # The version this restore made; none when nothing was replaced
         kept = next((v.id for v in version_history.versions_of(recording, field) if v.id not in before), None)
-        return jsonify({'success': True, 'recording': _web_recording(recording), 'undo': kept})
+        reply = {'success': True, 'recording': _web_recording(recording), 'undo': kept}
+        if (recording.participants or '') != (participants or ''):
+            reply['participants_before'] = participants or ''
+        return jsonify(reply)
     except Exception as e:
         db.session.rollback()
         current_app.logger.error(f"Error restoring a version of recording {recording_id}: {type(e).__name__}")
@@ -139,19 +150,22 @@ def _segments(text):
 
 def _put_back(recording, column, text):
     if column == 'transcription':
-        segments, replaced = _segments(text), _segments(recording.transcription)
+        segments = _segments(text)
         if segments is not None:
-            from src.services.speaker import participants_from_segments
             text = json.dumps(segments, ensure_ascii=False)
-            names = participants_from_segments(segments)
-            # Participants taken from the replaced transcript go with it.
-            # Others were entered by a person and stay.
-            if names or (recording.participants or '') == participants_from_segments(replaced or []):
-                recording.participants = names
     elif column == 'summary':
         # The prompt stored with the summary made the text that is replaced
         recording.clear_summary_prompt_used()
     setattr(recording, column, text)
+
+
+def _update_participants(recording, text):
+    """Participants taken from the replaced transcript follow the restored
+    one. Others were entered by a person and stay."""
+    from src.services.speaker import participants_from_segments
+    segments, replaced = _segments(text), _segments(recording.transcription)
+    if segments is not None and (recording.participants or '') == participants_from_segments(replaced or []):
+        recording.participants = participants_from_segments(segments)
 
 
 @version_history_bp.delete(VERSIONS)

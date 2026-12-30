@@ -5404,6 +5404,8 @@
     "restore": "Diese Version wiederherstellen",
     "restored": "Frühere Version wiederhergestellt",
     "undo": "Rückgängig",
+    "newerTitle": "Neueren Text ersetzen?",
+    "newerMessage": "Der Text wurde geändert, nachdem diese Version geöffnet oder wiederhergestellt wurde. Der neuere Text bleibt im Versionsverlauf erhalten.",
     "undone": "Wiederherstellung rückgängig gemacht",
     "delete": "Verlauf löschen",
     "deleteTitle": "Versionsverlauf löschen?",
@@ -5417,6 +5419,7 @@
     "kinds": {
       "edit": "Text",
       "speakers": "Sprecher",
+      "times": "Zeiten",
       "transcribe": "Neue Transkription",
       "summarize": "Neue Zusammenfassung",
       "restore": "Wiederhergestellt"

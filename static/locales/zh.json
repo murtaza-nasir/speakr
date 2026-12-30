@@ -5404,6 +5404,8 @@
     "restore": "恢复此版本",
     "restored": "已恢复早期版本",
     "undo": "撤销",
+    "newerTitle": "替换较新的文本？",
+    "newerMessage": "打开或恢复此版本后，文本已被更改。较新的文本会保留在版本历史中。",
     "undone": "已撤销恢复",
     "delete": "删除历史",
     "deleteTitle": "删除版本历史？",
@@ -5417,6 +5419,7 @@
     "kinds": {
       "edit": "文本",
       "speakers": "说话人",
+      "times": "时间",
       "transcribe": "重新转录",
       "summarize": "新摘要",
       "restore": "已恢复"

@@ -33,6 +33,7 @@ export async function askAboutNewerText({ closed = false } = {}) {
         message: t('textChanged.message'),
         confirmLabel: t('textChanged.replace'),
         danger: true,
+        focusCancel: true,
         ...(closed ? { cancelLabel: load } : { cancelLabel: t('textChanged.keepEditing'), alternateLabel: load }),
     });
     if (answer === true) return 'replace';

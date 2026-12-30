@@ -5,6 +5,7 @@
  * (src/api/version_history.py). For the owner, while the history is on.
  */
 
+import { formatExact } from '../asr-editor/helpers.js';
 import { createApiClient } from '../utils/api.js';
 import { confirmDialog } from '../utils/dialogs.js';
 import { getPageConfig } from '../utils/page-config.js';
@@ -36,6 +37,8 @@ export function useVersionHistory(state, { t, showToast }) {
     const versionTags = (row) => tagsOf(row, t);
     /** The current text has nothing to restore, the earliest no known change. */
     const versionCompares = (row) => [...(row.restore ? ['restore'] : []), ...(row.change ? ['edit'] : [])];
+
+    const versionSpan = (times) => times.map((time) => formatExact(time) || '?').join('–');
 
     const base = () => `/api/recordings/${versionHistory.recordingId}/versions`;
     const read = async (response) => {
@@ -103,22 +106,33 @@ export function useVersionHistory(state, { t, showToast }) {
         if (index !== -1) recordings.value[index] = { ...recordings.value[index], ...recording };
     };
 
+    const askToReplace = async (undo) => (await confirmDialog({
+        title: t('versionHistory.newerTitle'), message: t('versionHistory.newerMessage'),
+        confirmLabel: t(undo ? 'versionHistory.undo' : 'versionHistory.restore'), danger: true, focusCancel: true,
+    }) === true ? 'replace' : 'keep');
+
     // Resolves to the reply, or to null when the text changed meanwhile and
-    // the user did not replace it.
+    // the user did not replace it. undo: the reply of the restore to undo.
     const putBack = async (recordingId, versionId, field, undo) => {
         const column = COLUMNS[field];
-        const shown = selectedRecording.value?.id === recordingId ? versionOf(selectedRecording.value, column) : undefined;
+        // An undo is meant for the text of the restore, not for an edit after it
+        const text = undo ? undo.recording : selectedRecording.value;
+        const shown = text?.id === recordingId ? versionOf(text, column) : undefined;
         const { outcome, data } = await saveOnVersion(column, shown, async (on) => read(await api.post(
             `/api/recordings/${recordingId}/versions/${versionId}/restore`,
-            { ...(undo ? { undo: true } : {}), ...(on ? { base_versions: { [column]: on } } : {}) })));
+            { ...(undo ? { undo: true, participants: undo.participants_before } : {}), ...(on ? { base_versions: { [column]: on } } : {}) })),
+        () => askToReplace(undo));
         if (outcome !== 'saved') return null;
         show(data.recording);
         return data;
     };
 
-    const undoRestore = async (recordingId, versionId, field) => {
+    const undoRestore = async (recordingId, restored, field) => {
         try {
-            if (await putBack(recordingId, versionId, field, true)) showToast(t('versionHistory.undone'), 'fa-undo', 3000, 'success');
+            if (!await putBack(recordingId, restored.undo, field, restored)) return;
+            showToast(t('versionHistory.undone'), 'fa-undo', 3000, 'success');
+            // The dialog was opened again meanwhile: its list has the undone restore
+            if (versionHistory.open && versionHistory.recordingId === recordingId) showVersionsOf(versionHistory.field);
         } catch (error) {
             showToast(error.message, 'fa-exclamation-circle', 5000, 'error');
         }
@@ -129,13 +143,13 @@ export function useVersionHistory(state, { t, showToast }) {
         if (!selected?.restore || versionHistory.restoring) return;
         versionHistory.restoring = true;
         try {
-            const data = await putBack(recordingId, selected.restore, field, false);
+            const data = await putBack(recordingId, selected.restore, field, null);
             if (!data) return;
             closeVersionHistory();
             const message = t('versionHistory.restored');
             if (data.undo) {
                 showToast({ text: message, actionLabel: t('versionHistory.undo') }, 'fa-check-circle', UNDO_MS, 'success',
-                    () => undoRestore(recordingId, data.undo, field));
+                    () => undoRestore(recordingId, data, field));
             } else {
                 showToast(message, 'fa-check-circle', 3000, 'success');
             }
@@ -161,7 +175,7 @@ export function useVersionHistory(state, { t, showToast }) {
     };
 
     return {
-        versionHistory, versionHistoryAvailable, versionDays, versionTime, versionTags, versionCompares,
+        versionHistory, versionHistoryAvailable, versionDays, versionTime, versionTags, versionCompares, versionSpan,
         openVersionHistory, closeVersionHistory, showVersionsOf, selectVersion, compareVersion,
         restoreVersion, deleteVersionHistory,
     };

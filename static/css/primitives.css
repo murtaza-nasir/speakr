@@ -4071,7 +4071,7 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
 .vh-panel { display: flex; flex-direction: column; }
 @media (min-width: 768px) { .vh-panel { height: min(980px, 88vh); } }
 .vh-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border-hairline) solid var(--border-primary); }
-.vh-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 292px minmax(0, 1fr); }
+.vh-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 316px minmax(0, 1fr); }
 .vh-list { overflow: auto; padding: var(--sp-2); border-inline-end: var(--border-hairline) solid var(--border-primary); }
 .vh-day { padding: var(--sp-3) var(--sp-3) var(--sp-1); font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .vh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; width: 100%; margin-bottom: 2px; padding: 10px var(--sp-3); text-align: start; color: var(--text-primary); background: none; border: 0; border-radius: var(--radius-md); }
@@ -4097,6 +4097,7 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
 .vh-line__who del, .vh-line__who ins { display: table; max-width: 100%; }
 .vh-panel .vh-line__who del + ins { margin: 2px 0 0; }
 .vh-line__text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.55em; }
+.vh-line__times { display: block; margin-bottom: 2px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .vh-gap { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 12px; color: var(--text-muted); }
 .vh-gap::before, .vh-gap::after { content: ''; flex: 1; height: 1px; background: var(--border-primary); }
 .vh-panel del, .vh-panel ins { padding: 1px 2px; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }

@@ -4,6 +4,7 @@ the words in them. Nothing here knows what a version is."""
 import re
 from collections import Counter
 from difflib import SequenceMatcher
+from itertools import groupby
 
 from src.services.text_align import aligned, pairs_to_compare
 from src.services.transcript_segments import segments_of
@@ -20,12 +21,13 @@ _WORDS = re.compile(r'\s+|[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\
 
 
 def lines_of(text):
-    """[(speaker, text, start time)] of a transcript or a plain text."""
+    """[(speaker, text, start time, end time)] of a transcript or a plain text."""
     segments = segments_of(text)
     if segments is None:
-        return [(None, line, None) for line in (text or '').split('\n')] if text else []
+        return [(None, line, None, None) for line in (text or '').split('\n')] if text else []
     # Nothing checks the values of a stored transcript
-    return [(None if seg['speaker'] is None else str(seg['speaker']), str(seg['text'] or ''), _time(seg['start_time']))
+    return [(None if seg['speaker'] is None else str(seg['speaker']), str(seg['text'] or ''),
+             _time(seg['start_time']), _time(seg['end_time']))
             for seg in segments]
 
 
@@ -71,9 +73,9 @@ def _name(old, new):
 def _row(old, new, budget):
     """One line; None for the side where the line is missing."""
     line = new or old
-    return {'time': line[2], 'speaker': _name((old or ('',))[0] or '', (new or ('',))[0] or ''),
-            'text': _parts(old[1] if old else '', new[1] if new else '', budget), 'changed': old is None or new is None
-            or old[:2] != new[:2]}
+    moved = old is not None and new is not None and old[2:] != new[2:]
+    return {'time': line[2], 'times': [old[2:], new[2:]] if moved else None, 'speaker': _name((old or ('',))[0] or '', (new or ('',))[0] or ''),
+            'text': _parts(old[1] if old else '', new[1] if new else '', budget), 'changed': old != new}
 
 
 def _alike(old, new):
@@ -99,12 +101,25 @@ def _paired(old, new, budget):
     return rows + [_row(None, added, budget) for added in new[at:]]
 
 
+def _with_times(codes, old, new):
+    """The differences, with the lines where only the times differ."""
+    for tag, i1, i2, j1, j2 in codes:
+        if tag != 'equal':
+            yield tag, i1, i2, j1, j2
+            continue
+        start = 0
+        for differs, group in groupby(range(i2 - i1), lambda at: old[i1 + at][2:] != new[j1 + at][2:]):
+            end = start + len(list(group))
+            yield 'times' if differs else 'equal', i1 + start, i1 + end, j1 + start, j1 + end
+            start = end
+
+
 def compare(old_text, new_text):
     """{'rows', 'changes', 'cut'}: the lines around each difference, with
     {'skipped': n} for the unchanged lines between them. `changes` counts the
     lines that differ, and `cut` is true when not all of them are in `rows`."""
     old, new = lines_of(old_text), lines_of(new_text)
-    codes = aligned(*([line[:2] for line in lines] for lines in (old, new)))
+    codes = list(_with_times(aligned(*([line[:2] for line in lines] for lines in (old, new))), old, new))
     budget = [MAX_PAIRS]
     rows, changes, cut = [], 0, False
     for index, (tag, i1, i2, j1, j2) in enumerate(codes):
@@ -114,7 +129,8 @@ def compare(old_text, new_text):
             continue
         if tag != 'equal':
             # Only what can be shown is compared word by word
-            found = _paired(old[i1:min(i2, i1 + MAX_ROWS)], new[j1:min(j2, j1 + MAX_ROWS)], budget)
+            shown = old[i1:min(i2, i1 + MAX_ROWS)], new[j1:min(j2, j1 + MAX_ROWS)]
+            found = [_row(*pair, budget) for pair in zip(*shown)] if tag == 'times' else _paired(*shown, budget)
             whole = i2 - i1 <= MAX_ROWS and j2 - j1 <= MAX_ROWS
             changes += sum(row['changed'] for row in found) if whole else max(i2 - i1, j2 - j1)
             room = MAX_ROWS - len(rows)

@@ -72,7 +72,7 @@
                                     <time v-if="row.time != null" v-text="formatTime(row.time)"></time>
                                     <b dir="auto"><component v-for="(part, i) in row.speaker" :key="i" :is="{ '-': 'del', '+': 'ins' }[part[0]] || 'span'" v-text="part[1]"></component></b>
                                 </span>
-                                <span class="vh-line__text" dir="auto"><component v-for="(part, i) in row.text" :key="i" :is="{ '-': 'del', '+': 'ins' }[part[0]] || 'span'" v-text="part[1]"></component></span>
+                                <span class="vh-line__text" dir="auto"><span v-if="row.times" class="vh-line__times" dir="ltr"><del v-text="versionSpan(row.times[0])"></del> <ins v-text="versionSpan(row.times[1])"></ins></span><component v-for="(part, i) in row.text" :key="i" :is="{ '-': 'del', '+': 'ins' }[part[0]] || 'span'" v-text="part[1]"></component></span>
                             </div>
                         </template>
                         <p v-if="versionHistory.view.cut" class="vh-state" v-text="t('versionHistory.cut')"></p>
@@ -85,8 +85,8 @@
             <button type="button" class="btn btn--ghost vh-list-only" :disabled="versionHistory.loading" @click="deleteVersionHistory" data-vh-delete v-text="t('versionHistory.delete')"></button>
             <div class="flex gap-2 vh-footer__main">
                 <button type="button" class="btn btn--ghost vh-wide-only" @click="closeVersionHistory" v-text="t('buttons.close')"></button>
-                <button v-if="versionHistory.selected && versionHistory.selected.restore" type="button" class="btn btn--primary" data-vh-restore
-                        :disabled="versionHistory.restoring || !versionHistory.view || (versionHistory.compare === 'restore' && !versionHistory.view.changes)"
+                <button v-if="versionHistory.selected" type="button" class="btn btn--primary" :class="{ 'vh-wide-only': !versionHistory.selected.restore }" data-vh-restore
+                        :disabled="!versionHistory.selected.restore || versionHistory.restoring || !versionHistory.view || (versionHistory.compare === 'restore' && !versionHistory.view.changes)"
                         @click="restoreVersion" v-text="t('versionHistory.restore')"></button>
             </div>
         </div>

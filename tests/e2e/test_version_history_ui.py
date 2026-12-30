@@ -121,10 +121,10 @@ def test_the_history_compares_restores_and_undoes(app):
     assert en("versionHistory.earliest") in rows.last.inner_text()
     # The current text shows its last change and has nothing to restore
     assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
-    assert not app.page.locator("[data-vh-restore], [data-vh-compare]").count()
+    assert app.page.locator("[data-vh-restore]").is_disabled() and not app.page.locator("[data-vh-compare]").count()
     app.shot("version-history-summary-current")
     rows.last.click()
-    app.page.locator("[data-vh-restore]").wait_for()
+    app.page.locator("[data-vh-restore]:enabled").wait_for()
     assert _changes(app) == {"del": ["fifteen"], "ins": ["fifty"]}
     app.shot("version-history-summary")
     app.page.locator("[data-vh-restore]").click()
@@ -156,6 +156,52 @@ def test_a_version_between_others_has_both_comparisons(app):
     assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
 
 
+def _restore_the_earliest(app):
+    _open(app, "summary")
+    app.page.locator(f"{PANEL} [data-vh-version]").last.click()
+    app.page.locator("[data-vh-restore]:enabled").click()
+    app.page.locator(PANEL).wait_for(state="detached")
+    return app.page.locator("#toastContainer").get_by_text(en("versionHistory.undo"))
+
+
+def test_undo_while_the_list_is_open_updates_the_list(app):
+    undo = _restore_the_earliest(app)
+    _open(app, "summary")
+    rows = app.page.locator(f"{PANEL} [data-vh-version]")
+    assert rows.count() == 3
+    undo.click()
+    app.wait("() => document.querySelectorAll('[data-vh-version]').length === 2")
+    assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
+
+
+def test_undo_asks_when_the_text_was_changed_after_the_restore(app):
+    undo = _restore_the_earliest(app)
+    _post(app, "/save", id=app.ids[MEETING_TITLE], summary="Written after the restore")
+    undo.click()
+    dialog = app.page.locator("[data-app-dialog]")
+    dialog.get_by_text(en("versionHistory.newerTitle")).wait_for()
+    assert app.page.evaluate("() => document.activeElement.hasAttribute('data-app-dialog-cancel')")
+    app.shot("version-history-undo-asks")
+    app.page.keyboard.press("Enter")
+    dialog.wait_for(state="detached")
+    assert app.record(MEETING_TITLE)["summary"] == "Written after the restore"
+
+
+def test_a_change_of_the_times_is_shown(app, browser):
+    segments = json.loads(app.record(MEETING_TITLE)["transcription"])
+    _delete_history(app)
+    segments[1]["start_time"] += 0.25
+    _post(app, f"/recording/{app.ids[MEETING_TITLE]}/update_transcription", transcription=json.dumps(segments))
+    app.open()
+    _open(app)
+    assert en("versionHistory.kinds.times") in app.page.locator(f"{PANEL} [data-vh-version]").first.inner_text()
+    found = _changes(app)
+    assert len(found["del"]) == len(found["ins"]) == 1 and found["del"] != found["ins"]
+    app.shot("version-history-times")
+    app.page.locator(f"{PANEL} [data-vh-version]").last.click()
+    app.page.locator("[data-vh-restore]:enabled").wait_for()
+
+
 def test_the_history_can_be_deleted(app):
     _open(app)
     app.page.locator("[data-vh-delete]").click()
@@ -176,7 +222,7 @@ def test_every_theme_on_a_computer_and_a_phone(browser, app):
             assert "Leigh" in found["ins"], (theme, found)
             assert en("versionHistory.kinds.speakers") in wide.page.locator("[data-vh-version]").first.inner_text()
             wide.page.locator("[data-vh-version]").last.click()
-            wide.page.locator("[data-vh-restore]").wait_for()
+            wide.page.locator("[data-vh-restore]:enabled").wait_for()
             assert "Leigh" in _changes(wide)["del"], theme
             footer = wide.page.locator("[data-vh-restore]").bounding_box()
             assert footer["y"] + footer["height"] <= 800, theme

@@ -5404,6 +5404,8 @@
     "restore": "Restore this version",
     "restored": "Earlier version restored",
     "undo": "Undo",
+    "newerTitle": "Replace the newer text?",
+    "newerMessage": "The text was changed after this version was opened or restored. The newer text is kept in the version history.",
     "undone": "Restore undone",
     "delete": "Delete history",
     "deleteTitle": "Delete the version history?",
@@ -5417,6 +5419,7 @@
     "kinds": {
       "edit": "Text",
       "speakers": "Speakers",
+      "times": "Times",
       "transcribe": "New transcription",
       "summarize": "New summary",
       "restore": "Restored"
