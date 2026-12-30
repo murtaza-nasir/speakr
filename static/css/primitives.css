@@ -4071,6 +4071,8 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
 .vh-panel { display: flex; flex-direction: column; }
 @media (min-width: 768px) { .vh-panel { height: min(980px, 88vh); } }
 .vh-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border-hairline) solid var(--border-primary); }
+.vh-count { margin-inline-start: 6px; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.vh-none:not(.is-active) { opacity: 0.55; }
 .vh-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 316px minmax(0, 1fr); }
 .vh-list { overflow: auto; padding: var(--sp-2); border-inline-end: var(--border-hairline) solid var(--border-primary); }
 .vh-day { padding: var(--sp-3) var(--sp-3) var(--sp-1); font-size: 12px; font-weight: 600; color: var(--text-muted); }

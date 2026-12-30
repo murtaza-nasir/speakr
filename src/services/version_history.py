@@ -20,7 +20,7 @@ import re
 import zlib
 from datetime import datetime, timedelta
 
-from sqlalchemy import inspect as sa_inspect, select
+from sqlalchemy import func, inspect as sa_inspect, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.database import db
@@ -417,6 +417,16 @@ def versions_of(recording, field):
     from src.models import TextVersion
     return _within_the_days(TextVersion.query.filter_by(recording_id=recording.id, field=field)).order_by(
         TextVersion.id.desc()).all()
+
+
+def counts_of(recording):
+    """({text: number of versions}, the text changed last or None)."""
+    from src.models import TextVersion
+    rows = _within_the_days(TextVersion.query.filter_by(recording_id=recording.id)).with_entities(
+        TextVersion.field, func.count(), func.max(TextVersion.last_at), func.max(TextVersion.id)).group_by(
+        TextVersion.field).all()
+    latest = max(rows, key=lambda row: (row[2], row[3]), default=None)
+    return {**dict.fromkeys(COLUMNS, 0), **{row[0]: row[1] for row in rows}}, latest and latest[0]
 
 
 def _within_the_days(query):

@@ -650,6 +650,24 @@ def test_a_restore_updates_the_participants_that_came_from_the_transcript(case):
         assert (reply['recording']['participants'] or '') == after
 
 
+def test_the_list_opens_on_the_text_changed_last(case):
+    rid, owner, *_ = case
+    url = f'/api/recordings/{rid}/versions'
+    reply = owner.get(url).get_json()
+    assert reply == {'field': 'transcript', 'counts': {'transcript': 0, 'summary': 0, 'notes': 0}, 'versions': []}
+    _save(owner, rid, summary='Second')
+    _pause(rid)
+    _save(owner, rid, summary='Third')
+    _pause(rid)
+    _save(owner, rid, notes='Second notes')
+    reply = owner.get(url).get_json()
+    assert reply['field'] == 'notes' and len(reply['versions']) == 1
+    assert reply['counts'] == {'transcript': 0, 'summary': 2, 'notes': 1}
+    _save(owner, rid, summary='Fourth')
+    assert owner.get(url).get_json()['field'] == 'summary'
+    assert owner.get(url + '?field=transcript').get_json()['field'] == 'transcript'
+
+
 def test_notes_cleared_in_the_session_that_wrote_them_are_kept(case):
     rid, owner, *_ = case
     with app.app_context():

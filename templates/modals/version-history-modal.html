@@ -18,9 +18,9 @@
         <div class="vh-bar vh-list-only">
             <div class="seg" role="group" :aria-label="t('versionHistory.title')">
                 <button v-for="[field, label] in [['transcript', t('transcription.title')], ['summary', t('summary.title')], ['notes', t('notes.title')]]"
-                        :key="field" type="button" :class="['seg__item', { 'is-active': versionHistory.field === field }]"
+                        :key="field" type="button" :class="['seg__item', { 'is-active': versionHistory.field === field, 'vh-none': !versionHistory.loading && !versionHistory.counts[field] }]"
                         :aria-pressed="versionHistory.field === field ? 'true' : 'false'" :data-vh-field="field"
-                        @click="showVersionsOf(field)" v-text="label"></button>
+                        @click="showVersionsOf(field)"><span v-text="label"></span><span v-if="versionHistory.counts[field]" class="vh-count" v-text="versionHistory.counts[field]"></span></button>
             </div>
         </div>
 
@@ -82,7 +82,7 @@
         </div>
 
         <div class="modal-footer modal-footer--between vh-footer">
-            <button type="button" class="btn btn--ghost vh-list-only" :disabled="versionHistory.loading" @click="deleteVersionHistory" data-vh-delete v-text="t('versionHistory.delete')"></button>
+            <button v-if="Object.values(versionHistory.counts).some(Boolean)" type="button" class="btn btn--ghost vh-list-only" :disabled="versionHistory.loading" @click="deleteVersionHistory" data-vh-delete v-text="t('versionHistory.delete')"></button>
             <div class="flex gap-2 vh-footer__main">
                 <button type="button" class="btn btn--ghost vh-wide-only" @click="closeVersionHistory" v-text="t('buttons.close')"></button>
                 <button v-if="versionHistory.selected" type="button" class="btn btn--primary" :class="{ 'vh-wide-only': !versionHistory.selected.restore }" data-vh-restore

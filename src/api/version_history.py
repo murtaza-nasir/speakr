@@ -48,13 +48,15 @@ def _row(version):
 @version_history_bp.get(VERSIONS)
 @login_required
 def list_versions(recording_id):
+    """The versions of ?field=, or of the text changed last."""
     recording, error = _own(recording_id, VIEW)
     if error:
         return error
-    field = request.args.get('field', 'transcript')
+    counts, latest = version_history.counts_of(recording)
+    field = request.args.get('field') or latest or 'transcript'
     if field not in version_history.COLUMNS:
         return jsonify(api_error('not_found')), 404
-    return jsonify({'field': field, 'versions': [_row(v) for v in version_history.versions_of(recording, field)]})
+    return jsonify({'field': field, 'counts': counts, 'versions': [_row(v) for v in version_history.versions_of(recording, field)]})
 
 
 @version_history_bp.get(VERSIONS + '/<int:version_id>')

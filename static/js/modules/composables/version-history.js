@@ -21,7 +21,7 @@ export function useVersionHistory(state, { t, showToast }) {
     const api = createApiClient(csrfToken);
 
     const versionHistory = reactive({
-        open: false, recordingId: null, title: '', field: 'transcript',
+        open: false, recordingId: null, title: '', field: '', counts: {},
         loading: false, error: '', versions: [], currentSince: null,
         selected: null, compare: 'restore', view: null, viewLoading: false, viewError: '',
         restoring: false,
@@ -78,24 +78,27 @@ export function useVersionHistory(state, { t, showToast }) {
     /** On a phone the list and one version are two screens. */
     const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
 
-    const showVersionsOf = async (field) => {
+    /** The versions of one text; without a field, of the text changed last. */
+    let requests = 0;
+    const showVersionsOf = async (field = '') => {
+        requests += 1;
+        const request = requests;
         Object.assign(versionHistory, { field, versions: [], selected: null, view: null, error: '', loading: true });
-        const asked = () => versionHistory.field === field;
+        const asked = () => request === requests;
         try {
-            const { versions } = await read(await api.get(`${base()}?field=${field}`));
+            const { versions, counts, field: shown } = await read(await api.get(`${base()}?field=${field}`));
             if (!asked()) return;
-            versionHistory.versions = versions;
-            versionHistory.loading = false;
+            Object.assign(versionHistory, { versions, counts, field: shown, loading: false });
             if (versions.length && !isPhone()) await selectVersion(versionDays.value[0].rows[0]);
         } catch (error) {
-            if (asked()) Object.assign(versionHistory, { error: error.message, loading: false });
+            if (asked()) Object.assign(versionHistory, { error: error.message, field: field || 'transcript', loading: false });
         }
     };
-    const openVersionHistory = (field = 'transcript') => {
+    const openVersionHistory = () => {
         const recording = selectedRecording.value;
         if (!versionHistoryAvailable.value) return undefined;
-        Object.assign(versionHistory, { open: true, recordingId: recording.id, title: recording.title || '' });
-        return showVersionsOf(field);
+        Object.assign(versionHistory, { open: true, recordingId: recording.id, title: recording.title || '', counts: {} });
+        return showVersionsOf();
     };
     const closeVersionHistory = () => { versionHistory.open = false; };
 
@@ -168,7 +171,7 @@ export function useVersionHistory(state, { t, showToast }) {
         if (agreed !== true) return;
         try {
             await read(await api.delete(base()));
-            Object.assign(versionHistory, { versions: [], selected: null, view: null });
+            Object.assign(versionHistory, { versions: [], counts: {}, selected: null, view: null });
         } catch (error) {
             showToast(error.message, 'fa-exclamation-circle', 5000, 'error');
         }

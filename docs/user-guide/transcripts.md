@@ -133,7 +133,7 @@ When your administrator has allowed the version history, the earlier versions of
 
 To see the versions, open the menu with the three dots on a recording and choose **Version history**. On a phone, the entry is in the **More** menu.
 
-1. Choose **Transcript**, **Summary** or **Notes**, and then a version. The current text is at the top. Tags show what was changed in each version, for example **Text**, **Speakers** and **Times**, and the name of the person when somebody else made the change.
+1. The list opens on the text that was changed last. Choose **Transcript**, **Summary** or **Notes**, and then a version. The number next to each name is the number of earlier versions. The current text is at the top. Tags show what was changed in each version, for example **Text**, **Speakers** and **Times**, and the name of the person when somebody else made the change.
 2. **Changes if restored** shows the differences between the current text and the version. **What was changed** shows the changes made in the version.
 3. Choose **Restore this version** to put the text back. The current text is kept as a version. To reverse the restore, choose **Undo** in the message.
 

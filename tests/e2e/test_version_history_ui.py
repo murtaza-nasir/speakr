@@ -156,6 +156,19 @@ def test_a_version_between_others_has_both_comparisons(app):
     assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
 
 
+def test_the_dialog_opens_on_the_text_that_has_a_history(app):
+    _delete_history(app)
+    _post(app, "/save", id=app.ids[MEETING_TITLE], summary="The budget goes up by twenty percent.")
+    app.open()
+    _open(app)
+    tab = app.page.locator('[data-vh-field="summary"]')
+    assert tab.get_attribute("aria-pressed") == "true" and tab.inner_text().split() == [en("summary.title"), "1"]
+    app.shot("version-history-opens-on-summary")
+    app.page.locator('[data-vh-field="transcript"]').click()
+    app.page.locator("[data-vh-empty]").wait_for()
+    assert app.page.locator("[data-vh-delete]").count() == 1
+
+
 def _restore_the_earliest(app):
     _open(app, "summary")
     app.page.locator(f"{PANEL} [data-vh-version]").last.click()
@@ -187,7 +200,7 @@ def test_undo_asks_when_the_text_was_changed_after_the_restore(app):
     assert app.record(MEETING_TITLE)["summary"] == "Written after the restore"
 
 
-def test_a_change_of_the_times_is_shown(app, browser):
+def test_a_change_of_the_times_is_shown(app):
     segments = json.loads(app.record(MEETING_TITLE)["transcription"])
     _delete_history(app)
     segments[1]["start_time"] += 0.25
@@ -209,6 +222,7 @@ def test_the_history_can_be_deleted(app):
     app.page.locator("[data-vh-empty]").wait_for()
     app.page.locator('[data-vh-field="summary"]').click()
     app.page.locator("[data-vh-empty]").wait_for()
+    assert not app.page.locator("[data-vh-delete], .vh-count").count()
     app.shot("version-history-empty")
 
 
@@ -217,7 +231,7 @@ def test_every_theme_on_a_computer_and_a_phone(browser, app):
         app.set_prefs(ui_theme=theme)
         for dark in (False, True) if theme in ("default", "workspace") else (False,):
             wide = _session(browser, dark=dark)
-            _open(wide)
+            _open(wide, "transcript")
             found = _changes(wide)
             assert "Leigh" in found["ins"], (theme, found)
             assert en("versionHistory.kinds.speakers") in wide.page.locator("[data-vh-version]").first.inner_text()
@@ -231,7 +245,7 @@ def test_every_theme_on_a_computer_and_a_phone(browser, app):
             wide.page.locator(PANEL).wait_for(state="detached")
             wide.close()
         phone = _session(browser, viewport=PHONE)
-        _open(phone)
+        _open(phone, "transcript")
         assert not phone.page.locator("[data-vh-restore]").count()
         phone.shot(f"version-history-{theme}-phone-list")
         phone.page.locator("[data-vh-version]").last.click()
