@@ -940,7 +940,7 @@ Any sentence-transformers compatible model name works.
 
 ### Remote (API-based) Embeddings
 
-If you would rather offload embeddings to an OpenAI-compatible HTTP endpoint (vLLM, OpenRouter, OpenAI, Together, or any other compatible provider), set `EMBEDDING_BASE_URL` and Speakr switches to API mode. The same `EMBEDDING_MODEL` env var becomes the model identifier sent in each request.
+If you would rather offload embeddings to an OpenAI-compatible HTTP endpoint (vLLM, OpenRouter, OpenAI, Together, or any other compatible provider), set `EMBEDDING_BASE_URL` and Speakr switches to API mode. The same `EMBEDDING_MODEL` env var becomes the model identifier sent in each request. If the endpoint requires an API key, set the key in `EMBEDDING_API_KEY`.
 
 ```bash
 # OpenAI directly

@@ -85,4 +85,5 @@ The Ask page and search by meaning use an index of transcript chunks, built afte
 - Each chunk has its main speaker and its start and end times, which give each citation its moment in the recording.
 - `CHUNKING_STRATEGY=legacy` keeps the older plain character windows. Chunks already in the index stay as they are until a recording is reindexed.
 - The default embedding model, all-MiniLM-L6-v2, runs on a CPU and was trained mostly on English. For other languages, choose a multilingual model, such as `paraphrase-multilingual-MiniLM-L12-v2`, or an API model, such as `openai/text-embedding-3-large`.
+- For an embedding API, set `EMBEDDING_BASE_URL`, `EMBEDDING_API_KEY` and `EMBEDDING_MODEL`. Examples are listed under [Remote (API-based) Embeddings](model-configuration.md#remote-api-based-embeddings).
 - Vectors from different models cannot be compared. After a change of `EMBEDDING_MODEL` or `EMBEDDING_BASE_URL`, re-embed the library from the [Vector Store](vector-store.md#re-embed-all) tab.
