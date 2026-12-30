@@ -45,7 +45,7 @@ export function useRecordingRefresh(state, { t, showToast }) {
             if (!updatedAt || updatedAt === recording.updated_at || selectedRecording.value !== recording) return;
             const open = edited();
             if (open.length) {
-                // Loaded for the comparison only, the page stays as it is
+                // Loaded only for the comparison; the page is not changed
                 if (told === updatedAt) return;
                 const full = await (await fetch(`/api/recordings/${recording.id}`)).json();
                 told = updatedAt;

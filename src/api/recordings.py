@@ -3068,7 +3068,7 @@ def get_recording_status_only(recording_id):
             'status': recording.status,
             'audio_ready': bool(recording.audio_path) and recording.audio_deleted_at is None,
             'audio_revision': recording.audio_revision,
-            # An open page loads the recording again when this moved on
+            # When this is newer than on an open page, the recording is loaded again there
             'updated_at': recording.updated_at_z(),
         })
     except Exception as e:

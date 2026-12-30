@@ -594,8 +594,8 @@
       "meetingCalendarLeadSecondsDesc": "Seconds before the start of a calendar meeting at which its bot is sent (0 to 600).",
       "liveTextDesc": "Show a draft of the spoken text while a recording is made in the browser. The recording is transcribed in short pieces, and once more in full after the upload, so the use of the transcription service is about doubled.",
       "liveTextAsTranscriptDesc": "Use the live text as the transcript of a recording made in the browser, without a second transcription of the recording. Only parts without live text are transcribed after the upload. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required. With any other service, recordings with speaker labels are transcribed in full.",
-      "versionHistoryDesc": "Keep the earlier versions of transcripts, summaries and notes, so that the owner of a recording can compare and restore them. Each user can turn this off for their own recordings. Off by default.",
-      "versionHistoryDaysDesc": "Days after which an earlier version is removed. 0 keeps the versions without a limit of time.",
+      "versionHistoryDesc": "Keep the earlier versions of transcripts, summaries and notes, so that the owner of a recording can compare and restore them. Each user can turn the version history off for their own recordings. Off by default.",
+      "versionHistoryDaysDesc": "Days after which an earlier version is removed. With 0, versions are kept without a time limit.",
       "versionHistoryMaxVersionsDesc": "Earlier versions kept of each transcript, summary and notes. The oldest are removed first.",
       "versionHistoryMaxKbDesc": "Space for the earlier versions of one recording, in KB of the database. The oldest are removed first."
     },
@@ -3063,8 +3063,8 @@
     "meetingBotNotice": "Post a notice in the meeting chat",
     "meetingBotNoticeHelp": "Where the platform allows it, the bot writes in the chat that it records the meeting for you. On by default.",
     "keepVersionHistory": "Keep version history",
-    "keepVersionHistoryHelp": "Earlier versions of your transcripts, summaries and notes are kept for {{days}} days, so that you can restore them. When you turn this off, the stored versions are deleted.",
-    "keepVersionHistoryHelpNoLimit": "Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this off, the stored versions are deleted.",
+    "keepVersionHistoryHelp": "Earlier versions of your transcripts, summaries and notes are kept for {{days}} days, so that you can restore them. When you turn this setting off, the stored versions are deleted.",
+    "keepVersionHistoryHelpNoLimit": "Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this setting off, the stored versions are deleted.",
     "versionHistoryOffTitle": "Turn off version history?",
     "versionHistoryOffMessage": "When you save, all earlier versions of your transcripts, summaries and notes are deleted. The current texts are kept.",
     "versionHistoryOffConfirm": "Turn off"
@@ -5387,7 +5387,7 @@
     "showLine": "Show this line"
   },
   "textChanged": {
-    "title": "This text changed while you were editing",
+    "title": "This text was changed while you were editing",
     "message": "Another version was saved after you opened this text: in another tab, by another person, or by a new transcription or summary. If you save yours, that version is replaced. If you load the newer version, your changes are discarded.",
     "replace": "Save mine",
     "load": "Load newer version",

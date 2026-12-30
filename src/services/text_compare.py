@@ -1,5 +1,5 @@
 """Two texts side by side, for the version history: the lines that differ and
-the words in them. Nothing here knows what a version is."""
+the words in them. This module is independent of the stored versions."""
 
 import re
 from collections import Counter

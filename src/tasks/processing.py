@@ -461,8 +461,8 @@ def queue_auto_summary(recording_id):
     # writes the job (SQLite has one writer).
     db.session.commit()
     params = dict(AUTO_SUMMARY_PARAMS)
-    # The job is the owner's. The version history also needs who asked for the
-    # transcription, when that was somebody else.
+    # The owner of the recording is stored with the job. For the version
+    # history, a different person who asked for the transcription is added.
     from src.services.version_history import asked_by
     if asked_by() not in (None, recording.user_id):
         params['asked_by'] = asked_by()

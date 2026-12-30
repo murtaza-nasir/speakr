@@ -133,11 +133,11 @@ When your administrator has allowed the version history, the earlier versions of
 
 To see the versions, open the menu with the three dots on a recording and choose **Version history**. On a phone, the entry is in the **More** menu.
 
-1. The list opens on the text that was changed last. Choose **Transcript**, **Summary** or **Notes**, and then a version. The number next to each name is the number of earlier versions. The current text is at the top. Tags show what was changed in each version, for example **Text**, **Speakers** and **Times**, and the name of the person when somebody else made the change.
-2. **Changes if restored** shows the differences between the current text and the version. **What was changed** shows the changes made in the version.
+1. The versions of the text that was changed last are listed first. Choose **Transcript**, **Summary** or **Notes**, and then a version. The number next to each name is the number of earlier versions. The current text is at the top. Tags show what was changed in each version, for example **Text**, **Speakers** and **Times**, and the name of the person when somebody else made the change.
+2. Choose **Changes if restored** to see the differences between the current text and the version, or **What was changed** to see the changes made in the version.
 3. Choose **Restore this version** to put the text back. The current text is kept as a version. To reverse the restore, choose **Undo** in the message.
 
-Only the owner of a recording can see its version history. The history is hidden from everyone with access to a shared recording, including people who can edit the recording.
+Only the owner of a recording can see the version history, also when other people can edit the recording.
 
 Versions are kept for 90 days unless your administrator has set another period, and the number of versions is limited. To remove all earlier versions of one recording, choose **Delete history**. When a recording is trimmed, the earlier versions of the transcript are also removed, because they contain the text of the removed parts. When a new summary is also requested for the trim, the earlier versions of the summary are removed as soon as the new summary is finished. To stop keeping versions, turn off **Keep version history** under **Account → Preferences**. The stored versions of all your recordings are then deleted.
 

@@ -1055,9 +1055,9 @@
                                     <span class="flex-1">
                                         <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="preferences.keepVersionHistory">Keep version history</span>
                                         {% if version_history_days > 0 %}
-                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelp" data-i18n-params='{"days": {{ version_history_days }}}'>Earlier versions of your transcripts, summaries and notes are kept for {{ version_history_days }} days, so that you can restore them. When you turn this off, the stored versions are deleted.</span>
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelp" data-i18n-params='{"days": {{ version_history_days }}}'>Earlier versions of your transcripts, summaries and notes are kept for {{ version_history_days }} days, so that you can restore them. When you turn this setting off, the stored versions are deleted.</span>
                                         {% else %}
-                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelpNoLimit">Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this off, the stored versions are deleted.</span>
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepVersionHistoryHelpNoLimit">Earlier versions of your transcripts, summaries and notes are kept, so that you can restore them. When you turn this setting off, the stored versions are deleted.</span>
                                         {% endif %}
                                     </span>
                                 </label>

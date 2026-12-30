@@ -411,8 +411,8 @@ def apply_limits(session):
         for versions in rows.values():
             gone += [vid for vid, _size in versions[most:]]
             del versions[most:]
-        # The text that takes the most space gives up its oldest version, so
-        # a long transcript does not push out the notes.
+        # The oldest version of the text with the most stored data is removed,
+        # so that notes are not removed because of a long transcript.
         totals = {field: sum(size for _id, size in versions) for field, versions in rows.items()}
         while sum(totals.values()) > limit:
             field = max(totals, key=totals.get)
