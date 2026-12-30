@@ -1922,6 +1922,8 @@ Ask questions about a recording's content using AI.
 
 `verified` is `true` when the quote appears in that segment (ignoring case and spacing). A citation of a segment that does not exist has `segment_index: null` and `verified: false`.
 
+**Token budget.** The tokens of each answer count toward the monthly token budget of the user. When the budget is used up, the answer is `403` with `"code": "token_budget_exceeded"` and `"budget_exceeded": true`, and no model call is made.
+
 `response` is the model's Markdown and may contain raw HTML. Show it as plain text, or sanitize the HTML you render from it, as described in "Rendering the answer" under [Ask Across Recordings](#ask-across-recordings).
 
 The notes in the chat context are the ones you can see: your own for your recordings, your personal notes for a recording shared with you. Chat sends the transcript to the chat model of the instance; `GET /api/v1/capabilities` reports `models_local`.

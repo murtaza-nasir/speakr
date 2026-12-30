@@ -3265,7 +3265,7 @@ def chat_with_recording(recording_id):
         surface='api_v1_recording_chat', target=recording, question=message,
         history=history, mode=None, user=current_user, with_sources=with_sources))
     if 'error' in result:
-        return jsonify(result), 500
+        return jsonify(result), 403 if result.get('budget_exceeded') else 500
     return jsonify(result)
 
 

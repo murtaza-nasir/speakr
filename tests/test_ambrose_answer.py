@@ -970,7 +970,7 @@ def test_api_v1_recording_chat_collect_answer_parses_sources_from_the_prompt(use
     system = seen["messages"][0]["content"]
     assert "[S1 12:34 Omar] So the budget freeze applies to travel only." in system
     assert '[S12 "exact words"]' in system
-    assert seen["kwargs"] == {"temperature": 0.7, "user_id": user_id}
+    assert seen["kwargs"] == {"temperature": 0.7, "user_id": user_id, "operation_type": "chat"}
 
 
 def test_api_v1_recording_chat_collect_answer_without_sources_keeps_markers(user_id, recording_id):

@@ -8,7 +8,7 @@ from flask import current_app
 from src.database import db
 from src.models import Recording
 from src.services.citations import parse_sources
-from src.services.llm import call_chat_completion
+from src.services.llm import TokenBudgetExceeded, call_chat_completion
 from src.services.llm_settings import get_temperature
 from src.services.recording_chat import build_chat_messages
 from src.utils.assistant_limits import bounded_history
@@ -83,8 +83,11 @@ def _recording_chat_answer(request):
         target, user, question, history, with_sources=with_sources)
     try:
         completion = call_chat_completion(
-            messages, temperature=get_temperature('chat'), user_id=user.id)
+            messages, temperature=get_temperature('chat'), user_id=user.id, operation_type='chat')
         reply = completion.choices[0].message.content
+    except TokenBudgetExceeded as error:
+        app.logger.warning(f"Token budget exceeded for user {user.id}: {error}")
+        return {'error': str(error), 'code': 'token_budget_exceeded', 'budget_exceeded': True}
     except Exception as error:
         log_failure(app.logger, 'error', f"Chat error for recording {getattr(target, 'id', None)}", error)
         payload, _status = failure_response(error, request.surface, language=language)

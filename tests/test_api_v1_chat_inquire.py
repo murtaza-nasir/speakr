@@ -418,3 +418,39 @@ def test_inquire_streaming_closes_the_answer_stream_on_early_disconnect(world):
             resp.close()
     assert closed == [True]
     assert not has_app_context()
+
+
+def test_chat_counts_toward_the_token_budget_and_stops_when_it_is_used_up(world):
+    from datetime import date
+    from src.models import TokenUsage
+    client = MagicMock()
+    client.chat.completions.create.return_value = MagicMock(
+        choices=[MagicMock(message=MagicMock(content="Travel."))],
+        usage=MagicMock(prompt_tokens=90, completion_tokens=10, total_tokens=100, cost=None))
+
+    def ask():
+        with patch("src.services.llm_config.get_client", return_value=client), \
+                patch("src.services.llm_config.is_configured", return_value=True):
+            return app.test_client().post(
+                f"/api/v1/recordings/{world['rec']}/chat", json={"message": "What is frozen?"},
+                headers={"Authorization": f"Bearer {world['tokens']['process']}"})
+
+    with app.app_context():
+        TokenUsage.query.filter_by(user_id=world["owner"]).delete()
+        db.session.get(User, world["owner"]).monthly_token_budget = 100
+        db.session.commit()
+    try:
+        assert ask().status_code == 200
+        with app.app_context():
+            row = TokenUsage.query.filter_by(user_id=world["owner"], date=date.today(), operation_type="chat").one()
+            assert row.total_tokens == 100
+        refused = ask()
+        body = refused.get_json()
+        assert refused.status_code == 403
+        assert body["code"] == "token_budget_exceeded" and body["budget_exceeded"] is True
+        assert client.chat.completions.create.call_count == 1
+    finally:
+        with app.app_context():
+            TokenUsage.query.filter_by(user_id=world["owner"]).delete()
+            db.session.get(User, world["owner"]).monthly_token_budget = None
+            db.session.commit()
