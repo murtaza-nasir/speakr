@@ -460,7 +460,13 @@ def queue_auto_summary(recording_id):
     # No write of this session may be open while the queue's own session
     # writes the job (SQLite has one writer).
     db.session.commit()
-    job_queue.enqueue(recording.user_id, recording_id, 'summarize', params=dict(AUTO_SUMMARY_PARAMS))
+    params = dict(AUTO_SUMMARY_PARAMS)
+    # The job is the owner's. The version history also needs who asked for the
+    # transcription, when that was somebody else.
+    from src.services.version_history import asked_by
+    if asked_by() not in (None, recording.user_id):
+        params['asked_by'] = asked_by()
+    job_queue.enqueue(recording.user_id, recording_id, 'summarize', params=params)
     return SUMMARY_QUEUED
 
 

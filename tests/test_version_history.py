@@ -860,3 +860,36 @@ def test_turning_the_history_off_is_in_the_audit_log(case):
             AuditEvent.id).all()
         details = [row.details if isinstance(row.details, dict) else json.loads(row.details) for row in rows]
     assert details[-2:] == [{'enabled': False, 'count': 1}, {'enabled': True, 'count': 0}]
+
+
+def test_an_automatic_summary_is_recorded_for_the_person_who_asked_for_the_transcription(case, monkeypatch):
+    """Junk that an editor saves while the recording is transcribed again is
+    replaced by the automatic summary: that is no change of the owner."""
+    from src.services.job_queue import job_queue
+    from src.tasks.processing import queue_auto_summary
+    rid, owner, editor, _x, uids = case
+    queued = []
+    monkeypatch.setattr(job_queue, 'enqueue', lambda *args, **kw: queued.append((args[0], kw['params'])))
+    for asker in uids[:2]:
+        with app.app_context(), vh.job_of(asker):
+            queue_auto_summary(rid)
+    assert [user_id for user_id, _params in queued] == [uids[0]] * 2
+    assert [params.get('asked_by') for _user_id, params in queued] == [None, uids[1]]
+
+    with app.app_context():
+        system_settings.save('version_history_max_versions', '3')
+    _save(owner, rid, summary='By the owner')
+    for i in range(6):
+        _save(editor, rid, summary=f'junk {i}')
+        _pause(rid, 61)
+        _new_summary(rid, queued[1][1]['asked_by'], f'AI {i}')
+        _pause(rid, 61)
+    texts = _texts(rid, 'summary')
+    assert 'By the owner' in texts and 'First summary' in texts
+
+
+def test_the_job_runner_names_the_person_who_asked():
+    """The params win over the owner of the job, whose id an automatic summary has."""
+    import inspect
+    from src.services import job_queue as module
+    assert "params.get('asked_by') or params.get('user_id') or job.user_id" in inspect.getsource(module)

@@ -179,6 +179,11 @@ def job_of(user_id, keep_summary=True):
         _job.reset(token)
 
 
+def asked_by():
+    """The user who asked for the job that runs, or None."""
+    return _job.get()[0]
+
+
 def _actor():
     """(user id, name of the API token) of this request, or of the job."""
     from flask import has_request_context
@@ -273,7 +278,7 @@ def keep_replaced(session, recording, now):
             # The stored text, not the one this request has read: another
             # request can have saved in between
             old = session.execute(select(getattr(Recording, column)).where(
-                Recording.id == recording.id).with_for_update()).scalar()
+                Recording.id == recording.id).with_for_update(key_share=True)).scalar()
             read = sa_inspect(recording).attrs[column].history.deleted
             try:
                 _keep(session, recording, owner, FIELDS[column], old, getattr(recording, column), reason, now,

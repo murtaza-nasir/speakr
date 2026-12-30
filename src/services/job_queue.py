@@ -795,7 +795,8 @@ class FairJobQueue:
                 # A cancel that arrived between the claim and this point.
                 control.check_cancel()
                 from src.services.version_history import job_of
-                with job_of(params.get('user_id') or job.user_id, keep_summary=not params.get('after_trim')):
+                asker = params.get('asked_by') or params.get('user_id') or job.user_id
+                with job_of(asker, keep_summary=not params.get('after_trim')):
                     runner_outcome = getattr(self, runner_name)(job, recording, params, job_type=job_type)
 
                 # Mark as completed - re-fetch to ensure we have latest state

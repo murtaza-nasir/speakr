@@ -156,8 +156,9 @@ def _before_flush(session, flush_context, instances):
             if obj.updated_at is None:
                 obj.updated_at = obj.created_at
 
-    for obj in session.dirty:
-        if isinstance(obj, Recording) and session.is_modified(obj, include_collections=False):
+    # By id: two flushes that lock several recordings do so in the same order
+    for obj in sorted((obj for obj in session.dirty if isinstance(obj, Recording)), key=lambda rec: rec.id or 0):
+        if session.is_modified(obj, include_collections=False):
             _reconcile_translation(session, obj)
             keep_replaced(session, obj, now)
             fields = _changed_fields(session, obj)
