@@ -26,6 +26,7 @@ AUDIT_CHAT_IMPORTED = 'chat.imported'
 MAX_IMPORT_CHATS = 20
 MAX_IMPORT_MESSAGES_PER_CHAT = 200
 TITLE_MAX = 120
+AUTO_TITLE_MAX = 72
 QUESTION_MAX = 10000
 
 _CITE_RE = re.compile(r'\[S(\d+)(?:\s+"([^"\]]*)")?\]')
@@ -128,7 +129,7 @@ def validate_filters(raw):
     if not isinstance(raw, dict):
         raise ChatError('invalid_parameter', 400)
     try:
-        checked = checked_filters(raw)
+        checked = checked_filters(raw, keep_disabled_folders=True)
     except FilterError as error:
         raise ChatError(error.code, 400) from None
     return {

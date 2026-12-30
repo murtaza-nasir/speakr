@@ -461,6 +461,7 @@ SCOPE_EFFECTS = {
         "+initial_prompt_template", "initial_prompt_template.name", "initial_prompt_template.template",
         "+export_template", "export_template.name", "export_template.template",
         "+naming_template", "naming_template.name", "+text_version",
+        "ambrose_chat.stale_at", "ambrose_chat.stale_reason",
         "notification.read_at", "notification.dismissed_at",
         # A group tag taken off ends the shares it made; less access needs no share scope
         "-internal_share", "+recording_tombstone",
@@ -480,10 +481,12 @@ SCOPE_EFFECTS = {
         # A new transcription or summary replaces what the earlier one made
         "recording.status", "recording.error_message", "recording.title", "recording.title_source",
         "recording.transcription", "recording.summary", "recording.export_filename", "-event", "+text_version",
+        "ambrose_chat.stale_at", "ambrose_chat.stale_reason",
     },
     "delete": {
         "-recording", "recording.audio_deleted_at", "recording.folder_id", "@storage_delete", "+recording_tombstone",
         "-event", "-processing_job", "-recording_attachment", "-recording_tags", "-share", "-internal_share",
+        "-ambrose_chat", "-ambrose_chat_message",
         "-shared_recording_state", "-transcript_chunk", "-tag", "-folder",
         "-speaker", "-speaker_snippet", "-speaker_voice_sample", "speaker_voice_sample.recording_id",
         "-transcript_template", "-initial_prompt_template", "-export_template", "-naming_template",
@@ -579,13 +582,15 @@ def test_a_route_without_a_scope_refuses_every_scoped_token(world):
 # to its owner, by the level of the share. "mine" is the person's own row about it.
 OWN_STATE = {"shared_recording_state.is_inbox (mine)", "shared_recording_state.is_highlighted (mine)",
              "shared_recording_state.is_archived (mine)", "shared_recording_state.personal_notes (mine)",
-             "+recording_tags (mine)"}
+             "+recording_tags (mine)", "+ambrose_chat (mine)"}
 EDITS = OWN_STATE | {
     "recording.title", "recording.title_source", "recording.participants", "recording.transcription",
     "recording.summary", "recording.status", "recording.export_filename", "-event", "-speaker_snippet",
     "+recording_external_ref (mine)", "+processing_job (mine)", "+text_version (mine)",
     # Work that follows from an edit is the owner's: the search index and the tokens of a new title
     "+processing_job index_chunks", "+token_usage",
+    # An edit that changes the transcript marks the chats about it stale
+    "ambrose_chat.stale_at", "ambrose_chat.stale_reason",
 }
 SHARE_EFFECTS = {
     "viewer": OWN_STATE,
@@ -823,14 +828,18 @@ MAY_CHANGE = {
     "group_tag": {"+recording_tags", "-recording_tags"} | _UNSHARED,
     "unshare_group": {"-recording_tags"} | _UNSHARED,
     "order_tags": {"recording_tags.order"},
-    "edit": _NEW_TEXT | {"-text_version", "text_version.last_at", "recording.participants", "+recording_external_ref", "-recording_external_ref"},
+    "edit": _NEW_TEXT | {"-text_version", "text_version.last_at", "recording.participants", "+recording_external_ref", "-recording_external_ref",
+                         "ambrose_chat.stale_at", "ambrose_chat.stale_reason"},
     "name_speakers": {"recording.transcription", "recording.participants", "recording.export_filename",
-                      "recording.status", "+processing_job", "+speaker_snippet", "-speaker_snippet", "+text_version"},
+                      "recording.status", "+processing_job", "+speaker_snippet", "-speaker_snippet", "+text_version",
+                      "ambrose_chat.stale_at", "ambrose_chat.stale_reason"},
     "delete_event": {"-event"},
-    "reprocess": _NEW_TEXT | {"-event"},
+    "reprocess": _NEW_TEXT | {"-event", "ambrose_chat.stale_at", "ambrose_chat.stale_reason"},
     "reset": {"recording.status", "recording.error_message"},
     "trim": {"+processing_job"},
     "index": {"+transcript_chunk", "-transcript_chunk"},
+    "ask_model": {"+ambrose_chat", "-ambrose_chat", "ambrose_chat.title",
+                  "ambrose_chat.last_activity_at"},
     "own_job": {"-processing_job", "recording.status"} | {
         f"processing_job.{column}" for column in ("status", "completed_at", "retry_after_at")},
     "share_user": _SHARED,
@@ -846,7 +855,8 @@ MAY_CHANGE = {
     "delete_audio": {"recording.audio_deleted_at"},
     "delete": {"+recording_tombstone", "speaker_voice_sample.recording_id"} | {f"-{table}" for table in (
         "recording", "event", "processing_job", "recording_attachment", "recording_external_ref", "recording_tags",
-        "share", "internal_share", "shared_recording_state", "speaker_snippet", "transcript_chunk", "text_version")},
+        "share", "internal_share", "shared_recording_state", "speaker_snippet", "transcript_chunk", "text_version",
+        "ambrose_chat")},
 }
 # Effects that no request here causes, with the test that shows them
 NOT_CAUSED = {"end_job": "tests/test_changes_by_others.py"}

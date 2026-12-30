@@ -102,6 +102,15 @@ REQUESTS = {
     "api_v1.v1_upload_attachment": UPLOAD,
     "attachments.upload_attachment": UPLOAD,
     "auth.account": {"form": {"user_name": "New name"}},
+    "chats.list_chats": {},
+    "chats.create_chat": {"json": {"kind": "recording", "recording_id": "{recording}"}},
+    "chats.get_chat": {},
+    "chats.update_chat": {"json": {"title": "Renamed"}},
+    "chats.delete_chat": {},
+    "chats.send_message": {"json": {"message": "What?", "client_message_id": "client-id-0001"}},
+    "chats.stop_message": {"json": {"message_id": "{chat_message}"}},
+    "chats.import_chats": {"json": {"chats": [{"recording_id": "{recording}", "messages": [
+        {"role": "user", "content": "What?"}, {"role": "assistant", "content": "Hello."}]}]}},
     "auth.change_password": {"form": {"current_password": "{password}", "new_password": PASSWORD + "2",
                                       "confirm_password": PASSWORD + "2"}},
     "auth.forgot_password": {"form": {"email": "{email}"}},
@@ -226,7 +235,7 @@ PARAMETERS = {
     "label_name": "inbox", "model_id": "{llm_model}", "profile_id": "{asr_profile}", "key": "none", "role": "summary",
     "provider": "vexa", "token": "none", "template_id": "{transcript_template}", "chunk_index": 1, "filename": "manifest.json",
     # share_id is the public link, except on the internal-share routes below
-    "share_id": "{share}",
+    "share_id": "{share}", "chat_id": "{chat}",
 }
 for _endpoint in ("shares.revoke_internal_share", "shares.update_internal_share", "api_v1.v1_revoke_internal_share",
                   "api_v1.v1_update_internal_share"):

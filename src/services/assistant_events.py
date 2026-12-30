@@ -103,7 +103,7 @@ def filter_list(value, code, ids=False):
     return value
 
 
-def checked_filters(data):
+def checked_filters(data, keep_disabled_folders=False):
     """The filter column of a request body (filter_tags, filter_folders,
     filter_speakers, filter_recording_ids, filter_date_from, filter_date_to),
     checked: the id filters as lists of integer ids, the speakers as a list
@@ -112,10 +112,12 @@ def checked_filters(data):
     (#627, #629)."""
     data = data or {}
     checked = {key: filter_list(data.get(key), code, ids=True) for key, code in ID_FILTERS}
-    # While folders are off, a folder filter is checked and then ignored
-    from src.services.folder_assign import folders_enabled
-    if checked['filter_folders'] and not folders_enabled():
-        checked['filter_folders'] = []
+    # While folders are off, a folder filter is checked and then ignored at request time.
+    # Stored Ask filters keep the ids so the scope returns when folders are enabled again.
+    if not keep_disabled_folders:
+        from src.services.folder_assign import folders_enabled
+        if checked['filter_folders'] and not folders_enabled():
+            checked['filter_folders'] = []
     speakers = data.get('filter_speakers')
     if speakers is None:
         speakers = []

@@ -655,6 +655,11 @@ def estate(user_id, prefix, target):
     ids["join"] = f"join{prefix}{n}"
     add(models.UploadJoinPart, user_id=user_id, group_id=ids["join"], part_index=0, part_count=2,
         audio_path="local://part.wav")
+    chat = add(models.AmbroseChat, user_id=user_id, kind="recording", recording_id=recording.id,
+               title=f"{prefix} chat", title_source="user")
+    ids["chat"] = chat.id
+    ids["chat_message"] = add(models.AmbroseChatMessage, chat_id=chat.id, seq=1, role="assistant",
+                              content="Earlier answer.", status="complete").id
     ids["target"] = target
     ids["internal_share"] = add(models.InternalShare, recording_id=second.id, owner_id=user_id,
                                 shared_with_user_id=target, can_edit=False, can_reshare=False).id
@@ -675,7 +680,8 @@ def estate(user_id, prefix, target):
 SETTINGS = {"enable_internal_sharing": "true", "enable_public_sharing": "true", "enable_folders": "true",
             "enable_attachments": "true", "enable_live_text": "true", "enable_version_history": "true", "allow_public_attachments": "true", "enable_voice_identify": "true",
             "enable_incognito_mode": "true", "meeting_calendar_enabled": "true", "user_search_scope": "groups",
-            "permission_create_groups": "selected", "enable_email_verification": "true"}
+            "permission_create_groups": "selected", "enable_email_verification": "true",
+            "enable_persistent_chats": "true"}
 
 # Features that are read from the environment
 ENVIRONMENT = {"ENABLE_INQUIRE_MODE": "true", "MEETING_BOT_PROVIDER": "vexa", "MEETING_BOT_API_URL": "http://bots.test",
@@ -688,6 +694,7 @@ ENVIRONMENT = {"ENABLE_INQUIRE_MODE": "true", "MEETING_BOT_PROVIDER": "vexa", "M
                "SMTP_HOST": "mail.test", "SMTP_USERNAME": "u", "SMTP_PASSWORD": "p",
                "APP_BASE_URL": "https://speakr.example.com"}
 CONSTANTS = {"src.api.inquire.ENABLE_INQUIRE_MODE": True, "src.api.recordings.ENABLE_INQUIRE_MODE": True,
+             "src.api.chats.ENABLE_INQUIRE_MODE": True,
              "src.file_exporter.ENABLE_AUTO_EXPORT": True, "src.api.tokens.API_MAX_TOKENS_PER_USER": 0,
              "src.auth.sso_access_tokens.SSO_API_EXCHANGE_CLIENTS": "app",
              "src.auth.sso_access_tokens.SSO_API_ALLOWED_CLIENTS": "app",
