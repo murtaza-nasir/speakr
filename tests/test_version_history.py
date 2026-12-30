@@ -596,3 +596,25 @@ def test_a_deleted_account_is_no_longer_named(case):
     with app.app_context():
         assert TextVersion.query.filter_by(recording_id=rid).one().user_id is None
     assert _versions(owner, rid, 'summary')[0]['by'] is None
+
+
+def test_a_restore_updates_the_participants_that_came_from_the_transcript(case):
+    rid, owner, *_ = case
+    labels = json.dumps([{**seg, 'speaker': 'SPEAKER_00' if seg['speaker'] == 'Dana' else 'SPEAKER_01'} for seg in json.loads(FIRST)])
+    for entered, after in (('Dana, Lee', ''), ('Dana, Lee, a guest', 'Dana, Lee, a guest')):
+        with app.app_context():
+            vh.forget([rid])
+            db.session.get(Recording, rid).transcription = labels
+            db.session.commit()
+        _transcript(owner, rid, FIRST)
+        with app.app_context():
+            db.session.get(Recording, rid).participants = entered
+            db.session.commit()
+        vid = _versions(owner, rid)[0]['id']
+        reply = owner.post(f'/api/recordings/{rid}/versions/{vid}/restore').get_json()
+        assert (reply['recording']['participants'] or '') == after
+
+
+def test_a_changed_name_is_shown_whole():
+    old, new = _segments(('Dana Lee', 'Same.')), _segments(('Dana Kim', 'Same.'))
+    assert compare(old, new)['rows'][0]['speaker'] == [['-', 'Dana Lee'], ['+', 'Dana Kim']]

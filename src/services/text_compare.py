@@ -61,10 +61,17 @@ def _parts(old, new, budget):
     return out
 
 
+def _name(old, new):
+    """The speaker of a line: a changed name is shown whole."""
+    if old == new:
+        return [['=', new]] if new else []
+    return [[kind, name] for kind, name in (('-', old), ('+', new)) if name]
+
+
 def _row(old, new, budget):
     """One line; None for the side where the line is missing."""
     line = new or old
-    return {'time': line[2], 'speaker': _parts((old or ('',))[0] or '', (new or ('',))[0] or '', budget),
+    return {'time': line[2], 'speaker': _name((old or ('',))[0] or '', (new or ('',))[0] or ''),
             'text': _parts(old[1] if old else '', new[1] if new else '', budget), 'changed': old is None or new is None
             or old[:2] != new[:2]}
 

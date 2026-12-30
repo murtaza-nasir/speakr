@@ -129,16 +129,25 @@ def restore_version(recording_id, version_id):
         return jsonify(api_error('unexpected_error')), 500
 
 
+def _segments(text):
+    try:
+        segments = json.loads(text or '')
+    except (ValueError, RecursionError):
+        return None
+    return segments if isinstance(segments, list) else None
+
+
 def _put_back(recording, column, text):
     if column == 'transcription':
-        try:
-            segments = json.loads(text)
-        except ValueError:
-            segments = None
-        if isinstance(segments, list):
+        segments, replaced = _segments(text), _segments(recording.transcription)
+        if segments is not None:
             from src.services.speaker import participants_from_segments
             text = json.dumps(segments, ensure_ascii=False)
-            recording.participants = participants_from_segments(segments) or recording.participants
+            names = participants_from_segments(segments)
+            # Participants taken from the replaced transcript go with it.
+            # Others were entered by a person and stay.
+            if names or (recording.participants or '') == participants_from_segments(replaced or []):
+                recording.participants = names
     elif column == 'summary':
         # The prompt stored with the summary made the text that is replaced
         recording.clear_summary_prompt_used()

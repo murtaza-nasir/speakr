@@ -4069,7 +4069,7 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
 
 /* ---- Version history (templates/modals/version-history-modal.html) ---- */
 .vh-panel { display: flex; flex-direction: column; }
-@media (min-width: 768px) { .vh-panel { height: min(760px, 88vh); } }
+@media (min-width: 768px) { .vh-panel { height: min(980px, 88vh); } }
 .vh-bar { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-3) var(--sp-5); border-bottom: var(--border-hairline) solid var(--border-primary); }
 .vh-main { flex: 1; min-height: 0; display: grid; grid-template-columns: 292px minmax(0, 1fr); }
 .vh-list { overflow: auto; padding: var(--sp-2); border-inline-end: var(--border-hairline) solid var(--border-primary); }
@@ -4091,7 +4091,9 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
 .vh-line--plain { grid-template-columns: minmax(0, 1fr); padding: 3px 0; }
 .vh-line__who { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 6px; font-size: 13px; }
 .vh-line__who time { color: var(--text-muted); font-size: 12px; padding-top: 1px; font-variant-numeric: tabular-nums; }
-.vh-line__who b { font-weight: 600; color: var(--text-secondary); overflow-wrap: anywhere; }
+.vh-line__who b { min-width: 0; font-weight: 600; color: var(--text-secondary); overflow-wrap: break-word; }
+.vh-line__who del, .vh-line__who ins { display: table; max-width: 100%; }
+.vh-line__who del + ins { margin: 2px 0 0; }
 .vh-line__text { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.55em; }
 .vh-gap { display: flex; align-items: center; gap: 12px; margin: 8px 0; font-size: 12px; color: var(--text-muted); }
 .vh-gap::before, .vh-gap::after { content: ''; flex: 1; height: 1px; background: var(--border-primary); }
@@ -4112,6 +4114,8 @@ html.dark .jobs-drawer-overlay { background: rgba(0, 0, 0, 0.55); }
     .vh-view { padding: var(--sp-4); }
     .vh-when { display: block; }
     .vh-line { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 9px 0; }
+    .vh-line__who del, .vh-line__who ins { display: inline; }
+    .vh-line__who del + ins { margin: 0 0 0 3px; }
     .vh-line__who { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: baseline; gap: 8px; }
     .vh-wide-only, .vh-panel--one .vh-list-only { display: none !important; }
     .vh-panel--one .vh-back { display: inline-flex; }
