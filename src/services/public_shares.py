@@ -71,6 +71,13 @@ def active_share(public_id):
     return share
 
 
+def notes_are_public(recording):
+    """Whether a public link shows the owner's notes now."""
+    from src.models import Share
+    links = Share.query.filter_by(recording_id=recording.id, share_notes=True).all()
+    return any(link_is_active(link) for link in links)
+
+
 def _audit(event, share):
     """The audit row of a public link, in the transaction of the change. The
     id and the flags; never the public_id, which is the access secret."""

@@ -45,6 +45,7 @@ SANITIZED_SINKS = {
     'customBannerHtml': 'window.renderMarkdownSafe',
     'uploadDisclaimerHtml': 'window.renderMarkdownSafe',
     'recordingDisclaimerHtml': 'window.renderMarkdownSafe',
+    'noteExport.previewHtml': 'composables/note-export.js renderMarkdown: window.renderMarkdownSafe',
     'message.html': 'assistant/render.js renderAnswer: window.renderMarkdownSafe, then DOM nodes',
 }
 # Helpers that escape the text they are given and add fixed markup only
@@ -73,3 +74,12 @@ def test_sanitized_sink_computeds_go_through_the_sanitizer():
         assert 'window.renderMarkdownSafe(' in body, name
     assert "const summaryHtml = computed(() => renderedField('summary'));" in source
     assert "const notesHtml = computed(() => renderedField('notes'));" in source
+
+
+def test_note_preview_goes_through_the_sanitizer():
+    source = _read('static', 'js', 'modules', 'composables', 'note-export.js')
+    assert re.findall(r's\.previewHtml = (.*);', source) == ['renderMarkdown(built.block)']
+    start = source.index('const renderMarkdown = ')
+    assert 'window.renderMarkdownSafe(text)' in source[start:source.index(';', start)]
+    # deps.renderMarkdown is for the tests of the module; the page passes none
+    assert 'renderMarkdown:' not in _read('static', 'js', 'app.modular.js')

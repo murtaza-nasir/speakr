@@ -8,49 +8,21 @@
  * Inputs are injected so the controller runs without Vue or the DOM in tests.
  */
 
-import {
-    MAX_NOTE_CHARS, buildChatNote, codePointLength, normalizeLegacyWarning,
-} from '../assistant/note-export.js';
-import { stripWrittenSourcesMarkdown } from '../assistant/sources-tail.js';
+import { MAX_NOTE_CHARS, buildChatNote, savableAnswer } from '../assistant/note-export.js';
 import { confirmDialog as defaultConfirmDialog } from '../utils/dialogs.js';
 import { getPageConfig } from '../utils/page-config.js';
 import { showToast as defaultShowToast } from '../utils/toast.js';
-
-const EMPTY_WARNINGS = () => ({ streaming: 0, failed: 0, stoppedEmpty: 0, unpairedQuestions: 0, thinking: 0 });
-
-function hasAnswerText(message) {
-    if (!message || message.role !== 'assistant') return false;
-    if (message.failed === true || message.streaming === true) return false;
-    const raw = typeof message.content === 'string' ? message.content : '';
-    let content = raw.replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-    content = normalizeLegacyWarning(content).content.replace(/\s+$/, '');
-    content = stripWrittenSourcesMarkdown(content).replace(/\s+$/, '');
-    return content.trim() !== '';
-}
 
 /** Whether an answer can be exported (finished, not failed, has text after cleanup). */
 export function canExportAnswer(messages, index) {
     if (!Array.isArray(messages)) return false;
     if (!Number.isInteger(index) || index < 0 || index >= messages.length) return false;
-    return hasAnswerText(messages[index]);
+    return savableAnswer(messages[index]) !== null;
 }
 
 /** Whether a chat has at least one exportable answer. */
 export function canExportChat(messages) {
-    if (!Array.isArray(messages)) return false;
-    for (let i = 0; i < messages.length; i++) {
-        if (hasAnswerText(messages[i])) return true;
-    }
-    return false;
-}
-
-function countExportableAnswers(messages) {
-    if (!Array.isArray(messages)) return 0;
-    let count = 0;
-    for (let i = 0; i < messages.length; i++) {
-        if (hasAnswerText(messages[i])) count += 1;
-    }
-    return count;
+    return Array.isArray(messages) && messages.some((message) => savableAnswer(message) !== null);
 }
 
 function cloneValue(value, seen = new WeakMap()) {
@@ -97,19 +69,15 @@ function initialFields() {
         selectedIndex: null,
         hasAnswerOption: false,
         fromAnswer: false,
-        wholeCount: 0,
+        notesArePublic: false,
         mode: 'append',
-        previewView: 'result',
         previewBlock: '',
-        block: '',
-        previewText: '',
+        previewHtml: '',
         result: '',
         characterCount: 0,
         overLimit: false,
         includedCount: 0,
-        warnings: EMPTY_WARNINGS(),
-        warningLines: [],
-        snapshotHasStreaming: false,
+        excludedText: '',
         conflictNotice: '',
         conflictReloadFailed: false,
         reloading: false,
@@ -197,7 +165,7 @@ function isOffline() {
  * state: the app state (selectedRecording, chatMessages refs)
  * utils: app utilities (t, tc, showToast, nextTick)
  * deps: injected t/tc/showToast/confirmDialog/fetchDetail/saveNote/now/getLocale/
- *       assistantName/getPageConfig/updateRecording/openTarget/canOpenTarget/
+ *       assistantName/renderMarkdown/getPageConfig/updateRecording/openTarget/canOpenTarget/
  *       onTargetUnavailable/isNotesEditorOpen/saveNotesAndContinue/focusEditor
  */
 export function useNoteExport(state = {}, utils = {}, deps = {}) {
@@ -219,6 +187,8 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     });
     const showToast = deps.showToast || utils.showToast || defaultShowToast;
     const confirmFn = deps.confirmDialog || utils.confirmDialog || defaultConfirmDialog;
+    const renderMarkdown = deps.renderMarkdown || ((text) => (typeof window !== 'undefined'
+        && typeof window.renderMarkdownSafe === 'function' ? window.renderMarkdownSafe(text) : ''));
     const fetchDetailFn = deps.fetchDetail || deps.loadRecordingDetail || defaultFetchDetail;
     const saveNoteFn = deps.saveNote || deps.saveRecording || defaultSaveNote;
     const updateRecordingFn = deps.updateRecording || utils.updateRecording;
@@ -305,24 +275,6 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         }
     }
 
-    function modeLabel(mode = s.mode) {
-        const key = mode === 'prepend' ? 'chatExport.modePrepend'
-            : mode === 'replace' ? 'chatExport.modeReplace' : 'chatExport.modeAppend';
-        return safeT(key);
-    }
-
-    function buildWarningLines(warnings, snapshotHasStreaming) {
-        const lines = [];
-        const w = warnings || EMPTY_WARNINGS();
-        if (w.streaming > 0) lines.push(tc('chatExport.excludedStreaming', w.streaming));
-        if (w.failed > 0) lines.push(tc('chatExport.excludedFailed', w.failed));
-        if (w.stoppedEmpty > 0) lines.push(tc('chatExport.excludedStoppedEmpty', w.stoppedEmpty));
-        if (w.unpairedQuestions > 0) lines.push(tc('chatExport.excludedUnpairedQuestions', w.unpairedQuestions));
-        if (w.thinking > 0) lines.push(safeT('chatExport.excludedThinking'));
-        if (snapshotHasStreaming) lines.push(safeT('chatExport.streamingSnapshotNote'));
-        return lines;
-    }
-
     function computeDisabledReason() {
         if (s.saving) return '';
         if (!s.loaded) {
@@ -360,51 +312,29 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
     }
 
     function recompute({ announce = false } = {}) {
-        if (!session.snapshot) {
-            s.result = '';
-            s.previewBlock = '';
-            s.block = '';
-            s.previewText = '';
-            s.characterCount = 0;
-            s.overLimit = false;
-            s.includedCount = 0;
-            s.warnings = EMPTY_WARNINGS();
-            s.warningLines = [];
-            s.snapshotHasStreaming = false;
-            s.notesEmpty = !/\S/.test(s.currentNotes || '');
-            refreshDerived();
-            return;
-        }
         const built = buildChatNote({
             messages: session.snapshot,
-            targetTitle: s.targetTitle,
             assistantName: session.assistantName,
             scope: s.scope,
-            selectedIndex: s.selectedIndex === null ? undefined : s.selectedIndex,
+            selectedIndex: s.selectedIndex,
             now: session.now,
             locale: session.locale,
             t,
             existingNotes: s.currentNotes,
             mode: s.mode,
         });
-        s.previewBlock = built.block;
-        s.block = built.block;
+        if (built.block !== s.previewBlock) {
+            s.previewBlock = built.block;
+            s.previewHtml = renderMarkdown(built.block);
+        }
         s.result = built.result;
-        s.previewText = s.previewView === 'block' ? built.block : built.result;
         s.characterCount = built.characterCount;
         s.overLimit = built.overLimit;
         s.includedCount = built.includedCount;
-        s.warnings = { ...built.warnings };
-        s.warningLines = buildWarningLines(built.warnings, built.snapshotHasStreaming);
-        s.snapshotHasStreaming = built.snapshotHasStreaming;
+        s.excludedText = built.excludedCount > 0 ? tc('chatExport.excluded', built.excludedCount) : '';
         s.notesEmpty = !/\S/.test(s.currentNotes || '');
         refreshDerived();
-        if (announce) {
-            s.announcement = safeT('chatExport.previewUpdated', {
-                mode: modeLabel(),
-                count: formatNumber(s.characterCount),
-            });
-        }
+        if (announce) s.announcement = safeT('chatExport.previewUpdated');
     }
 
     function clearSaveError() {
@@ -429,6 +359,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         const data = detail && typeof detail === 'object' ? detail : {};
         s.currentNotes = typeof data.notes === 'string' ? data.notes : '';
         s.baseVersion = data.text_versions ? data.text_versions.notes : undefined;
+        s.notesArePublic = data.notes_on_public_link === true;
         if (typeof data.is_owner === 'boolean') s.isOwner = data.is_owner;
         else if (initial) s.isOwner = null;
         if (initial && typeof data.title === 'string') {
@@ -714,12 +645,11 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
             s.targetId = targetId;
             s.targetTitle = initialTitle;
             s.fromAnswer = from;
-            s.hasAnswerOption = from;
+            // With one answer, that answer and the whole chat are the same
+            s.hasAnswerOption = from && snapshot.filter((message) => savableAnswer(message) !== null).length > 1;
             s.selectedIndex = from ? answerIndex : null;
             s.scope = from ? 'selected' : 'whole';
             s.mode = 'append';
-            s.previewView = 'result';
-            s.wholeCount = countExportableAnswers(snapshot);
             s.announcement = safeT('chatExport.loadingNotes');
             s.maxChars = MAX_NOTE_CHARS;
             refreshDerived();
@@ -769,21 +699,10 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         recompute({ announce: true });
     }
 
-    function setPreviewView(value) {
-        if (isLocked()) return;
-        if (value !== 'result' && value !== 'block') return;
-        if (s.previewView === value) return;
-        s.previewView = value;
-        s.previewText = value === 'block' ? s.previewBlock : s.result;
-    }
-
+    // Only the owner's notes have a version history
     function replaceHintKey() {
-        if (s.isOwner === false) return 'chatExport.replacePersonalHint';
-        if (s.isOwner !== true) return 'chatExport.replaceHistoryUnknownHint';
-        const history = readPageConfig().versionHistory;
-        if (history === true) return 'chatExport.replaceHistoryHint';
-        if (history === false) return 'chatExport.replaceNoHistoryHint';
-        return 'chatExport.replaceHistoryUnknownHint';
+        return s.isOwner === true && readPageConfig().versionHistory === true
+            ? 'chatExport.replaceHistoryHint' : 'chatExport.replaceNoHistoryHint';
     }
 
     function targetOpenable() {
@@ -801,7 +720,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
                     title: safeT('chatExport.replaceConfirmTitle'),
                     message: safeT('chatExport.replaceConfirmMessage'),
                     warning: safeT(replaceHintKey()),
-                    confirmLabel: safeT('chatExport.replaceConfirmButton'),
+                    confirmLabel: safeT('chatExport.replace'),
                     cancelLabel: safeT('common.cancel'),
                     danger: true,
                     focusCancel: true,
@@ -969,7 +888,6 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
         close,
         setScope,
         setMode,
-        setPreviewView,
         onKeydown,
         setPanel,
         setAlert,

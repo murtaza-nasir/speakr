@@ -2940,6 +2940,11 @@ def get_recording_detail(recording_id):
         # Whether the delete route would accept it (recording_deletion)
         rec_dict['can_delete'] = context.may(DELETE)
 
+        # The dialog that saves a chat to the notes warns when a public link shows them
+        from src.services import public_shares
+        rec_dict['notes_on_public_link'] = bool(
+            owns and rec_dict.get('public_share_count') and public_shares.notes_are_public(recording))
+
         # Add sharing-related fields
         if not owns:
             # This is a shared recording - get owner info and share permissions

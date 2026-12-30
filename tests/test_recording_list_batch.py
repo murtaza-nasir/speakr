@@ -353,6 +353,11 @@ def _legacy_detail(viewer_id, recording_id):
         visible_tags = recording.get_display_tags(current_user)
         has_group_tags = any(tag.is_group_tag for tag in visible_tags) if visible_tags else False
         rec_dict['has_group_tags'] = has_group_tags
+        # For the dialog that saves a chat to the notes (test_notes_export_contract.py)
+        from src.models import Share
+        from src.services.public_shares import link_is_active
+        rec_dict['notes_on_public_link'] = owns and any(
+            link.share_notes and link_is_active(link) for link in Share.query.filter_by(recording_id=recording.id))
         # The versions an edit in the browser is made on (test_text_edit_conflicts.py)
         from src.services.edit_conflicts import version_of
         rec_dict['text_versions'] = {field: version_of(rec_dict[field]) for field in (

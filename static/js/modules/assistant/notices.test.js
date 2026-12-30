@@ -8,10 +8,10 @@ import {
 } from './notices.js';
 
 const STRINGS = {
-    'chatExport.noticeTruncated': 'The answer stopped at the output token limit.',
+    'chat.responseTruncated': 'The answer stopped at the output token limit.',
     'chatExport.noticeStopped': 'The answer was stopped.',
-    'chatExport.noticeConnection': 'The connection ended before the answer was complete: {{detail}}.',
-    'chatExport.noticeConnectionNoDetail': 'The connection ended before the answer was complete.',
+    'chat.connectionEnded': 'The connection ended before the answer was complete: {{error}}.',
+    'chat.responseFailed': 'No reply',
 };
 
 const t = (key, vars = {}) => {
@@ -27,14 +27,20 @@ describe('structured notice sentences', () => {
         const escaped = noticeSentence(
             { code: 'connection', detail: 'socket\r\nclosed <tag> & more' },
             t,
-            (detail) => detail.replace(/</g, '\\<').replace(/>/g, '\\>').replace(/&/g, '\\&'),
+            { escapeDetail: (detail) => detail.replace(/</g, '\\<').replace(/>/g, '\\>').replace(/&/g, '\\&') },
         );
         expect(escaped).toBe(
             'The connection ended before the answer was complete: socket closed \\<tag\\> \\& more.');
         expect(noticeSentence({ code: 'connection', detail: '  \n\t ' }, t))
-            .toBe('The connection ended before the answer was complete.');
+            .toBe('The connection ended before the answer was complete: No reply.');
         expect(noticeSentence({ code: 'connection' }, t))
-            .toBe('The connection ended before the answer was complete.');
+            .toBe('The connection ended before the answer was complete: No reply.');
+    });
+
+    it('leaves the advice for the chat out of a saved note', () => {
+        const key = (name) => name;
+        expect(noticeSentence({ code: 'truncated' }, key)).toBe('chat.responseTruncated');
+        expect(noticeSentence({ code: 'truncated' }, key, { saved: true })).toBe('chatExport.noticeTruncated');
     });
 
     it('collapses whitespace and returns empty for unknown or missing notices', () => {
@@ -75,7 +81,7 @@ describe('answer content and readable notices', () => {
             role: 'assistant',
             content: 'Partial answer.',
             notice: { code: 'connection', detail: '   ' },
-        }, t)).toBe('⚠️ The connection ended before the answer was complete.');
+        }, t)).toBe('⚠️ The connection ended before the answer was complete: No reply.');
     });
 
     it('does not show a notice when the answer has no content', () => {

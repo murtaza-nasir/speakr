@@ -891,12 +891,11 @@ html body .ph-search input, html body .ph-search input:focus {
         -webkit-overflow-scrolling: touch;
     }
     .note-export-panel .modal-close,
-    .note-export-panel .ne-footer .btn,
-    .note-export-panel .ne-seg__item {
+    .note-export-panel .modal-footer .btn,
+    .note-export-panel .seg__item {
         min-width: 44px;
         min-height: 44px;
     }
-    .note-export-panel .ne-radio { min-height: 44px; align-items: center; }
-    .note-export-panel .ne-radio input { margin-top: 0; width: 18px; height: 18px; }
-    .note-export-panel .ne-preview__text { max-height: none; min-height: 180px; }
+    .note-export-panel .ne-body > .ne-field--preview,
+    .note-export-panel .ne-preview { flex: none; max-height: none; }
 }

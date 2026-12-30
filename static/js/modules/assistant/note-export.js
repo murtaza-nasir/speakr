@@ -3,21 +3,22 @@
  *
  * Pure module: no DOM, Vue, fetch, storage, or live clock. The export
  * timestamp, locale, assistant name, labels, and existing notes are inputs.
- * Assistant Markdown is preserved; generated fields and user questions are
- * escaped so they cannot become Markdown or HTML structure.
+ * Assistant Markdown is preserved. Titles, quotes and questions are plain text:
+ * only what would change the formatting is escaped, so they stay readable in
+ * the editor and are found by the search.
  */
 
 import {
     CITE_MARK, PLACEHOLDER_RE, citationKey, formatClock, numberAnswer, priorNumbers, sourceTitle,
 } from './citations.js';
 import { normalizeLegacyWarning, noticeSentence } from './notices.js';
-import { stripWrittenSourcesMarkdown } from './sources-tail.js';
+import { closeOpenFence, stripWrittenSourcesMarkdown } from './sources-tail.js';
 
 export { normalizeLegacyWarning } from './notices.js';
 
 export const MAX_NOTE_CHARS = 200000;
 
-const ASCII_PUNCTUATION_RE = /[!"#$%&'()*+,\-.\/:;<=>?@\[\\\]^_`{|}~]/g;
+const LETTER_RE = /[\p{L}\p{N}]/u;
 
 const collapseWhitespace = (value) => (value == null ? '' : String(value)).replace(/\s+/g, ' ').trim();
 
@@ -27,12 +28,33 @@ export function codePointLength(text) {
 }
 
 /**
- * Escape an untrusted inline value: normalize line endings, then
- * backslash-escape every CommonMark ASCII punctuation character.
+ * One line of plain text as Markdown. The escapes are the ones that both
+ * marked (the app) and Python-Markdown (md_to_html, public pages) know;
+ * characters without a common escape are written as entities.
  */
+function escapeLine(line) {
+    let text = line
+        .replace(/&(?=#?\w+;)/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\')
+        .replace(/[`*[\]]/g, '\\$&')
+        // Inside a word (chat_max_tokens) an underscore is a plain character
+        .replace(/_/g, (ch, at, all) => (LETTER_RE.test(all[at - 1] || '') && LETTER_RE.test(all[at + 1] || '') ? ch : '\\_'));
+    if (text.split('~').length > 2) text = text.replace(/~/g, '&#126;');
+    // The start of a line: code, heading, quote, list, rule, table
+    text = text.replace(/^(?: {4,}| *\t\s*)/, '   ')
+        .replace(/^(\s*)([#>])/, '$1\\$2')
+        .replace(/^(\s*)([-+])(?=[\s-]|$)/, '$1\\$2')
+        .replace(/^(\s*\d+)([.)])(?=\s|$)/, '$1\\$2')
+        .replace(/^(\s*)=(?==*\s*$)/, '$1&#61;');
+    if (text.includes('|') && /^[\s|:-]+$/.test(text)) text = text.replace('-', '\\-');
+    return text;
+}
+
+/** Plain text as Markdown that shows the same text. */
 export function escapeInline(value) {
     const text = value == null ? '' : String(value);
-    return text.replace(/\r\n?/g, '\n').replace(ASCII_PUNCTUATION_RE, (ch) => '\\' + ch);
+    return text.replace(/\r\n?/g, '\n').split('\n').map(escapeLine).join('\n');
 }
 
 const escapeOneLine = (value) => escapeInline(collapseWhitespace(value));
@@ -71,18 +93,13 @@ function formatWhen(now, locale) {
 function formatQuestion(content) {
     if (typeof content !== 'string') return '';
     const lines = content.replace(/\r\n?/g, '\n').split('\n')
-        .map((line) => line.replace(/[ \t]+$/, ''));
+        .map((line) => line.trimEnd());
     let start = 0;
     let end = lines.length;
     while (start < end && lines[start] === '') start++;
     while (end > start && lines[end - 1] === '') end--;
     if (start === end) return '';
     return lines.slice(start, end).map((line) => (line === '' ? '>' : '> ' + escapeInline(line))).join('\n');
-}
-
-function blockquoteText(text) {
-    return String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n')
-        .map((line) => (line === '' ? '>' : '> ' + line)).join('\n');
 }
 
 function isUsableQuestion(message) {
@@ -103,24 +120,21 @@ function pairQuestions(messages) {
             if (questionIndex !== undefined) paired.set(i, questionIndex);
         }
     }
-    return { paired, unpairedQuestions: pending.length };
+    return paired;
 }
 
 function prepareAssistantContent(raw) {
-    let content = (typeof raw === 'string' ? raw : '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
-    const legacy = normalizeLegacyWarning(content);
-    content = legacy.content.replace(/\s+$/, '');
-    content = stripWrittenSourcesMarkdown(content).replace(/\s+$/, '');
+    const text = (typeof raw === 'string' ? raw : '').replace(/\r\n?/g, '\n').trimEnd();
+    const legacy = normalizeLegacyWarning(text);
+    const content = closeOpenFence(stripWrittenSourcesMarkdown(legacy.content.trimEnd()).trimEnd());
     return { content, legacyWarning: legacy.warning };
 }
 
-function classifyAssistant(message) {
-    if (!message || message.role !== 'assistant') return { status: 'ignored' };
-    if (message.failed === true) return { status: 'failed' };
-    if (message.streaming === true) return { status: 'streaming' };
+/** The text of an answer that can be saved, or null for an unfinished, failed or empty one. */
+export function savableAnswer(message) {
+    if (!message || message.role !== 'assistant' || message.failed === true || message.streaming === true) return null;
     const prepared = prepareAssistantContent(message.content);
-    if (!prepared.content.trim()) return { status: 'stoppedEmpty' };
-    return { status: 'eligible', ...prepared };
+    return prepared.content.trim() ? prepared : null;
 }
 
 function resolvePlaceholders(text, occurrences) {
@@ -185,126 +199,66 @@ function formatSourceList(sources, occurrences, t) {
 }
 
 function noticeForTurn(message, legacyWarning, t) {
-    let sentence = noticeSentence(message && message.notice, t, escapeOneLine);
-    if (!sentence && legacyWarning) sentence = legacyWarning;
-    const text = collapseWhitespace(sentence);
-    return text ? blockquoteText(text) : '';
+    const sentence = noticeSentence(message.notice, t, { escapeDetail: escapeOneLine, saved: true });
+    const text = collapseWhitespace(sentence || legacyWarning).replace(/^\u26A0\uFE0F?\s*/, '');
+    return text ? `_⚠️ ${text}_` : '';
 }
 
-function metadataLines(opts, selected) {
-    const lines = [];
-    const recordingLabel = collapseWhitespace(opts.t('chatExport.recordingLabel'));
-    if (recordingLabel) {
-        const rawTitle = collapseWhitespace(opts.targetTitle);
-        const title = rawTitle || collapseWhitespace(opts.t('common.untitled'));
-        if (title) {
-            const prefix = recordingLabel.endsWith(':') ? recordingLabel : recordingLabel + ':';
-            lines.push(`${prefix} ${escapeInline(title)}`);
-        }
-    }
-    const scopeKey = selected ? 'chatExport.scopeSelectedAnswer' : 'chatExport.scopeWholeChat';
-    const scopeText = collapseWhitespace(opts.t(scopeKey));
-    if (scopeText) {
-        if (/^[^:\n]+:/.test(scopeText)) {
-            lines.push(scopeText);
-        } else {
-            const rawLabel = opts.t('chatExport.scopeLabel');
-            const labelText = rawLabel && rawLabel !== 'chatExport.scopeLabel' ? collapseWhitespace(rawLabel) : '';
-            const label = labelText || 'Scope';
-            const prefix = label.endsWith(':') ? label : label + ':';
-            lines.push(`${prefix} ${scopeText}`);
-        }
-    }
-    return lines;
-}
-
-function buildExchange(questionContent, prepared, notice, sourceText, opts, assistantName) {
-    const parts = [];
-    const question = formatQuestion(questionContent);
-    if (question) {
-        const rawYou = opts.t('chatExport.youLabel');
-        const youLabel = rawYou && rawYou !== 'chatExport.youLabel' ? collapseWhitespace(rawYou) : 'You';
-        parts.push(`**${youLabel}:**`);
-        parts.push(question);
-    }
-    parts.push(`**${assistantName}:**`);
-    parts.push(prepared.content);
-    if (notice) parts.push(notice);
-    if (sourceText) {
-        const rawSources = opts.t('chat.sources');
-        const sourcesLabel = rawSources === 'chat.sources' ? 'Sources' : collapseWhitespace(rawSources);
-        if (sourcesLabel) parts.push(`**${sourcesLabel}**`);
-        parts.push(sourceText);
-    }
-    return parts.join('\n\n');
+/** The question as a quote, then the answer, its notice and its sources. */
+function buildExchange(questionContent, answer, notice, sourceText, t) {
+    const parts = [formatQuestion(questionContent), answer, notice];
+    if (sourceText) parts.push(`**${collapseWhitespace(t('chat.sources'))}**`, sourceText);
+    return parts.filter(Boolean).join('\n\n');
 }
 
 /**
  * Build the exported block and the joined result.
  *
- * opts: {messages, targetTitle, assistantName, scope, selectedIndex, now,
- * locale, t, existingNotes, mode}. scope is `whole` (default) or `selected`.
- * Returns {block, result, characterCount, overLimit, includedCount, warnings,
- * snapshotHasStreaming}; warnings fields are streaming, failed, stoppedEmpty,
- * unpairedQuestions, and thinking. Does not mutate opts or its messages.
+ * opts: {messages, assistantName, scope, selectedIndex, now, locale, t,
+ * existingNotes, mode}. scope is `whole` (default) or `selected`.
+ * Returns {block, result, characterCount, overLimit, includedCount,
+ * excludedCount}; excludedCount is the number of unfinished, failed or empty
+ * answers left out. Does not mutate opts or its messages.
  */
 export function buildChatNote(opts = {}) {
     const t = typeof opts.t === 'function' ? opts.t : (key) => key;
-    const callOpts = { ...opts, t };
     const messages = Array.isArray(opts.messages) ? opts.messages : [];
-    const assistantName = collapseWhitespace(opts.assistantName) || 'Ambrose';
-    const selected = opts.scope === 'selected' || opts.scope === 'selectedAnswer' ||
-        opts.scope === 'selected-answer';
+    const selected = opts.scope === 'selected';
     const selectedIndex = opts.selectedIndex;
     const validSelected = selected && Number.isInteger(selectedIndex) &&
         selectedIndex >= 0 && selectedIndex < messages.length;
-    const when = formatWhen(opts.now, opts.locale);
-    const heading = '## ' + t('chatExport.heading', { name: assistantName, when });
-    const meta = metadataLines(callOpts, selected);
-
-    const snapshotHasStreaming = messages.some((m) => m && m.role === 'assistant' && m.streaming === true);
-    const { paired, unpairedQuestions } = pairQuestions(messages);
-    const warnings = { streaming: 0, failed: 0, stoppedEmpty: 0, unpairedQuestions: 0, thinking: 0 };
-    if (!selected) warnings.unpairedQuestions = unpairedQuestions;
+    const paired = pairQuestions(messages);
 
     const indices = selected
         ? (validSelected ? [selectedIndex] : [])
         : messages.map((_m, i) => i).filter((i) => messages[i] && messages[i].role === 'assistant');
-    let prior = selected && validSelected ? priorNumbers(messages, selectedIndex) : null;
+    let prior = validSelected ? priorNumbers(messages, selectedIndex) : null;
     const exchanges = [];
-    let includedCount = 0;
+    let excludedCount = 0;
 
     for (const index of indices) {
         const message = messages[index];
-        const info = classifyAssistant(message);
-        if (info.status !== 'eligible') {
-            if (info.status === 'streaming' || info.status === 'failed' || info.status === 'stoppedEmpty') {
-                warnings[info.status] += 1;
-            }
+        const prepared = savableAnswer(message);
+        if (!prepared) {
+            excludedCount += 1;
             continue;
         }
-        if (message.thinking != null && String(message.thinking).trim() !== '') warnings.thinking += 1;
-        const numbered = numberAnswer(info.content, message.segmentSources, prior);
+        const numbered = numberAnswer(prepared.content, message.segmentSources, prior);
         if (!selected) prior = advancePrior(prior, numbered.sources);
-        const answer = resolvePlaceholders(numbered.text, numbered.occurrences);
         const questionIndex = paired.get(index);
-        const questionContent = questionIndex === undefined ? '' : messages[questionIndex].content;
-        const notice = noticeForTurn(message, info.legacyWarning, t);
-        const sourceText = numbered.sources.length
-            ? formatSourceList(numbered.sources, numbered.occurrences, t) : '';
-        exchanges.push(buildExchange(questionContent, { content: answer }, notice, sourceText, callOpts, assistantName));
-        includedCount += 1;
+        exchanges.push(buildExchange(
+            questionIndex === undefined ? '' : messages[questionIndex].content,
+            resolvePlaceholders(numbered.text, numbered.occurrences),
+            noticeForTurn(message, prepared.legacyWarning, t),
+            formatSourceList(numbered.sources, numbered.occurrences, t),
+            t,
+        ));
     }
 
-    const sections = [heading];
-    if (meta.length) sections.push(meta.join('\n'));
-    for (const exchange of exchanges) {
-        sections.push('---');
-        sections.push(exchange);
-    }
-    let block = sections.join('\n\n');
-    if (block.includes(CITE_MARK)) block = block.split(CITE_MARK).join('');
-
+    const heading = '## ' + t('chatExport.heading', {
+        name: escapeOneLine(opts.assistantName) || 'Ambrose', when: formatWhen(opts.now, opts.locale),
+    });
+    const block = [heading, ...exchanges].join('\n\n').split(CITE_MARK).join('');
     const result = joinWithExistingNotes(opts.existingNotes, block, opts.mode);
     const characterCount = codePointLength(result);
     return {
@@ -312,8 +266,7 @@ export function buildChatNote(opts = {}) {
         result,
         characterCount,
         overLimit: characterCount > MAX_NOTE_CHARS,
-        includedCount,
-        warnings,
-        snapshotHasStreaming,
+        includedCount: exchanges.length,
+        excludedCount,
     };
 }

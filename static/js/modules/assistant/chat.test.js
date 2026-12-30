@@ -11,10 +11,10 @@ vi.mock('./render.js', () => ({
 }));
 
 const NOTICE_STRINGS = {
-    'chatExport.noticeTruncated': 'The answer stopped at the output token limit.',
+    'chat.responseTruncated': 'The answer stopped at the output token limit.',
     'chatExport.noticeStopped': 'The answer was stopped.',
-    'chatExport.noticeConnection': 'The connection ended before the answer was complete: {{detail}}.',
-    'chatExport.noticeConnectionNoDetail': 'The connection ended before the answer was complete.',
+    'chat.connectionEnded': 'The connection ended before the answer was complete: {{error}}.',
+    'chat.responseFailed': 'No reply',
     'chat.sources': 'Sources',
 };
 const tNotice = (key, vars = {}) => {

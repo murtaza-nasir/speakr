@@ -32,7 +32,7 @@ from seed_recordings import TITLES  # noqa: E402
 
 WAIT = 30000
 PANEL = ".note-export-panel"
-PREVIEW = ".ne-preview__text"
+PREVIEW = ".ne-preview"
 APP_DIALOG = "[data-app-dialog]"
 EDITOR = ".CodeMirror"
 TITLE = MEETING_TITLE
@@ -129,17 +129,30 @@ def _open_dialog(page, root):
 
 
 def _preview(dialog):
-    return dialog.locator(PREVIEW).text_content() or ""
+    """The Markdown that Save stores: the notes with the added text."""
+    return dialog.page.evaluate("() => document.querySelector('#app')._vnode.component.setupState.noteExport.result")
+
+
+def _shown(dialog):
+    return dialog.locator(PREVIEW).inner_text()
+
+
+def _choose(dialog, field, value):
+    dialog.locator(f"[data-note-{field}='{value}']").click()
+
+
+def _chosen(dialog, field):
+    return dialog.locator(f"[data-note-{field}][aria-checked='true']").get_attribute(f"data-note-{field}")
 
 
 def _cancel_dialog(dialog):
-    dialog.locator(".ne-footer .btn--ghost").click()
+    dialog.locator("[data-note-cancel]").click()
     dialog.wait_for(state="detached", timeout=WAIT)
 
 
 def _save_dialog(page, dialog, status=200):
     with page.expect_response(lambda r: r.url.endswith("/save") and r.request.method == "POST", timeout=WAIT) as reply:
-        dialog.locator(".ne-footer .btn--primary").click()
+        dialog.locator("[data-note-save]").click()
     assert reply.value.status == status, f"save status {reply.value.status}, expected {status}"
     if status == 200:
         assert reply.value.ok
@@ -244,35 +257,23 @@ def test_whole_chat_export_and_open_notes_action(app):
     assert dialog.get_attribute("role") == "dialog"
     assert dialog.get_attribute("aria-modal") == "true"
 
-    text = dialog.inner_text()
-    assert en("chatExport.dialogTitleChat") in text
-    assert en("chatExport.targetLabel").replace("{{title}}", TITLE) in text
-    assert en("chatExport.destinationOwner") in text
-    assert en("chatExport.destinationPersonal") not in text
-    assert en("chatExport.privateHint") in text
-    assert dialog.locator("#note-export-source-whole").is_checked()
-    assert dialog.locator("#note-export-mode-append").is_checked()
-    assert en("chatExport.exchangeCount").replace("{{count}}", "1") in dialog.inner_text()
+    # The name of the dialog and the recording are on one line
+    parts = dialog.locator("#note-export-title > span")
+    assert parts.all_inner_texts() == [en("chatExport.dialogTitleChat"), TITLE]
+    name, recording = parts.nth(0).bounding_box(), parts.nth(1).bounding_box()
+    assert recording["x"] > name["x"] + name["width"]
+    assert abs((name["y"] + name["height"]) - (recording["y"] + recording["height"])) < 6
+    assert dialog.locator("[data-note-scope]").count() == 0
+    assert _chosen(dialog, "mode") == "append"
+    assert dialog.locator("[data-note-public]").count() == 0
 
     preview = _preview(dialog)
-    assert preview.startswith("Existing note.\n\n")
-    assert "## Ambrose chat - " in preview
-    assert "Recording: Browser test\\: meeting" in preview
-    assert f"Scope: {en('chatExport.scopeWholeChat')}" in preview
-    assert "The **budget** was approved." in preview
-    assert "**You:**" in preview and "What was decided\\?" in preview
-    count = dialog.locator(".ne-count").inner_text()
-    assert en("chatExport.characterCount").split("{{")[0].strip() in count
-
-    # The preview toggle shows only the export block; the count stays the whole result.
-    whole_count = count
-    dialog.get_by_role("button", name=en("chatExport.previewBlock")).click()
-    block_preview = _preview(dialog)
-    assert "Existing note." not in block_preview
-    assert "## Ambrose chat - " in block_preview
-    assert dialog.locator(".ne-count").inner_text() == whole_count
-    dialog.get_by_role("button", name=en("chatExport.previewResult")).click()
-    assert _preview(dialog) == preview
+    assert preview.startswith("Existing note.\n\n## Ambrose chat - ")
+    assert preview.endswith("\n\n> What was decided?\n\nThe **budget** was approved.")
+    # Shown as the note will look, without the notes that are there already
+    shown = _shown(dialog)
+    assert "The budget was approved." in shown and "What was decided?" in shown
+    assert "**" not in shown and "Existing note." not in shown
 
     response = _save_dialog(app.page, dialog)
     assert response.ok
@@ -284,6 +285,10 @@ def test_whole_chat_export_and_open_notes_action(app):
     action = app.page.locator("#toastContainer .toast__action", has_text=en("chatExport.openNotes"))
     action.click()
     app.page.locator("#rightMainColumn .tabs .tab.is-active", has_text=en("notes.title")).wait_for(timeout=WAIT)
+    # The floating chat covers the notes, so it closes; the chat is kept
+    app.page.locator(".floating-chat-panel").wait_for(state="detached", timeout=WAIT)
+    _open_chat(app.page)
+    assert app.page.locator(".floating-chat-panel .user-message").count() == 1
     _close_chat(app.page)
     rendered = _notes_tab(app.page)
     app.page.get_by_text("The budget was approved.").first.wait_for(timeout=WAIT)
@@ -319,31 +324,31 @@ def test_per_answer_export_modes_and_empty_notes(app):
     dialog.locator(PREVIEW).wait_for(state="visible", timeout=WAIT)
 
     assert en("chatExport.dialogTitleAnswer") in dialog.inner_text()
-    assert dialog.locator("#note-export-source-selected").is_checked()
+    assert _chosen(dialog, "scope") == "selected"
     preview = _preview(dialog)
     assert "Second answer." in preview and "First answer." not in preview
     assert "Second question" in preview and "First question" not in preview
 
     # Switching to the whole chat keeps the timestamp and adds the other exchange.
-    dialog.locator("#note-export-source-whole").check()
+    _choose(dialog, "scope", "whole")
     whole_preview = _preview(dialog)
     assert "First answer." in whole_preview and "Second answer." in whole_preview
     assert whole_preview.count("## Ambrose chat - ") == 1
-    assert whole_preview.count("**You:**") == 2
+    assert whole_preview.count("\n> ") == 2
 
     # Prepend places the export before the existing notes and announces the update.
-    dialog.locator("#note-export-mode-prepend").check()
+    _choose(dialog, "mode", "prepend")
     prepend = _preview(dialog)
     assert prepend.endswith("Existing note.")
     assert prepend.index("## Ambrose chat - ") < prepend.index("Existing note.")
     status = dialog.locator(".ne-sr").inner_text()
-    assert en("chatExport.previewUpdated").split("{{")[0].strip() in status
+    assert status == en("chatExport.previewUpdated")
 
     # Replace asks first; Cancel writes nothing and leaves the dialog open.
-    dialog.locator("#note-export-mode-replace").check()
-    assert dialog.locator(".ne-footer .btn--primary").inner_text().strip() == en("chatExport.replace")
+    _choose(dialog, "mode", "replace")
+    assert dialog.locator("[data-note-save]").inner_text().strip() == en("chatExport.replace")
     assert "Existing note." not in _preview(dialog)
-    dialog.locator(".ne-footer .btn--primary").click()
+    dialog.locator("[data-note-save]").click()
     confirm = app.page.locator(APP_DIALOG)
     confirm.wait_for(timeout=WAIT)
     assert en("chatExport.replaceConfirmTitle") in confirm.inner_text()
@@ -356,13 +361,13 @@ def test_per_answer_export_modes_and_empty_notes(app):
     assert app.record(TITLE)["notes"] == "Existing note."
 
     # Save the selected answer in append mode.
-    dialog.locator("#note-export-source-selected").check()
-    dialog.locator("#note-export-mode-append").check()
+    _choose(dialog, "scope", "selected")
+    _choose(dialog, "mode", "append")
     selected_preview = _preview(dialog)
     _save_dialog(app.page, dialog)
     assert app.record(TITLE)["notes"] == selected_preview
 
-    # Empty notes: the hint is shown and Replace needs no confirmation.
+    # Empty notes: there is no place to choose, and nothing to confirm.
     _save(app, TITLE, notes="")
     app.open(TITLE)
     sent = _chat_route(app.page, _answer("Fresh answer."))
@@ -370,14 +375,12 @@ def test_per_answer_export_modes_and_empty_notes(app):
     _ask(app.page, root, selector, "Fresh question?", 1)
     panel = app.page.locator(".floating-chat-panel")
     dialog = _open_dialog(app.page, panel)
-    assert dialog.locator(".ne-hint").inner_text() == en("chatExport.emptyNotesHint")
+    assert dialog.locator("[data-note-mode]").count() == 0
     block = _preview(dialog)
     assert "Fresh answer." in block
     # The tab kept the earlier chat turns on the reload.
-    exchanges = block.count("**You:**")
+    exchanges = block.count("\n> ")
     assert exchanges == 3
-    dialog.locator("#note-export-mode-replace").check()
-    assert _preview(dialog) == block
     _save_dialog(app.page, dialog)
     assert app.record(TITLE)["notes"] == block
     assert app.page.locator(APP_DIALOG).count() == 0
@@ -390,7 +393,7 @@ def test_per_answer_export_modes_and_empty_notes(app):
     _save_dialog(app.page, dialog)
     notes = app.record(TITLE)["notes"]
     assert notes == second_result
-    assert notes.count("**You:**") == 2 * exchanges
+    assert notes.count("\n> ") == 2 * exchanges
     app.check("per-answer export and modes")
 
 
@@ -478,13 +481,13 @@ def test_conflict_reloads_preview_and_requires_second_save(app):
     _save(app, TITLE, notes="Changed elsewhere.")
     app.problems.expect(409, "/save")
     with app.page.expect_response(lambda r: r.url.endswith("/save"), timeout=WAIT) as first:
-        dialog.locator(".ne-footer .btn--primary").click()
+        dialog.locator("[data-note-save]").click()
     assert first.value.status == 409
-    dialog.locator(".ne-notice", has_text=en("chatExport.notesChangedUpdated")).wait_for(timeout=WAIT)
+    dialog.locator("[data-note-conflict]", has_text=en("chatExport.notesChangedUpdated")).wait_for(timeout=WAIT)
     preview = _preview(dialog)
     assert "Changed elsewhere." in preview and "Initial note." not in preview
-    assert dialog.locator("#note-export-mode-append").is_checked()
-    app.page.wait_for_function("() => !document.querySelector('.note-export-panel .ne-footer .btn--primary').disabled")
+    assert _chosen(dialog, "mode") == "append"
+    app.page.wait_for_function("() => !document.querySelector('.note-export-panel [data-note-save]').disabled")
     assert app.record(TITLE)["notes"] == "Changed elsewhere."
 
     _save_dialog(app.page, dialog)
@@ -493,24 +496,24 @@ def test_conflict_reloads_preview_and_requires_second_save(app):
 
     # Replace mode asks again after a conflict reload.
     dialog = _open_dialog(app.page, panel)
-    dialog.locator("#note-export-mode-replace").check()
+    _choose(dialog, "mode", "replace")
     _save(app, TITLE, notes="Changed again.")
     app.problems.expect(409, "/save")
-    dialog.locator(".ne-footer .btn--primary").click()
+    dialog.locator("[data-note-save]").click()
     first_confirm = app.page.locator(APP_DIALOG)
     first_confirm.wait_for(timeout=WAIT)
     with app.page.expect_response(lambda r: r.url.endswith("/save"), timeout=WAIT) as first:
         first_confirm.locator("[data-app-dialog-confirm]").click()
     first_confirm.wait_for(state="detached", timeout=WAIT)
     assert first.value.status == 409
-    dialog.locator(".ne-notice", has_text=en("chatExport.notesChangedUpdated")).wait_for(timeout=WAIT)
-    assert dialog.locator("#note-export-mode-replace").is_checked()
+    dialog.locator("[data-note-conflict]", has_text=en("chatExport.notesChangedUpdated")).wait_for(timeout=WAIT)
+    assert _chosen(dialog, "mode") == "replace"
     assert _preview(dialog).startswith("## Ambrose chat - ")
     assert "Changed again." not in _preview(dialog)
-    app.page.wait_for_function("() => !document.querySelector('.note-export-panel .ne-footer .btn--primary').disabled")
+    app.page.wait_for_function("() => !document.querySelector('.note-export-panel [data-note-save]').disabled")
 
     # The second Save asks to replace again; Cancel stops it.
-    dialog.locator(".ne-footer .btn--primary").click()
+    dialog.locator("[data-note-save]").click()
     second_confirm = app.page.locator(APP_DIALOG)
     second_confirm.wait_for(timeout=WAIT)
     assert en("chatExport.replaceConfirmTitle") in second_confirm.inner_text()
@@ -519,7 +522,7 @@ def test_conflict_reloads_preview_and_requires_second_save(app):
     assert app.record(TITLE)["notes"] == "Changed again."
     assert dialog.is_visible()
 
-    dialog.locator(".ne-footer .btn--primary").click()
+    dialog.locator("[data-note-save]").click()
     third_confirm = app.page.locator(APP_DIALOG)
     third_confirm.wait_for(timeout=WAIT)
     with app.page.expect_response(lambda r: r.url.endswith("/save") and r.request.method == "POST", timeout=WAIT) as reply:
@@ -543,8 +546,8 @@ def test_replace_with_version_history_and_restore(app):
         _basic_chat(app, answer="History answer.")
         panel = app.page.locator(".floating-chat-panel")
         dialog = _open_dialog(app.page, panel)
-        dialog.locator("#note-export-mode-replace").check()
-        dialog.locator(".ne-footer .btn--primary").click()
+        _choose(dialog, "mode", "replace")
+        dialog.locator("[data-note-save]").click()
         confirm = app.page.locator(APP_DIALOG)
         confirm.wait_for(timeout=WAIT)
         assert en("chatExport.replaceHistoryHint") in confirm.inner_text()
@@ -621,15 +624,8 @@ def test_shared_recipient_saves_personal_notes_only(browser, app):
         assert len(sent) == 1
         panel = page.locator(".floating-chat-panel")
         dialog = _open_dialog(page, panel)
-        text = dialog.inner_text()
-        assert en("chatExport.destinationPersonal") in text
-        assert en("chatExport.destinationOwner") not in text
-        assert en("chatExport.privateHint") in text
-        assert "shared notes" not in text.lower()
-
-        # Personal notes start empty: Replace needs no confirmation.
+        # The notes of the recipient are empty: the owner's are not shown.
         first_preview = _preview(dialog)
-        assert dialog.locator(".ne-hint").inner_text() == en("chatExport.emptyNotesHint")
         _save_dialog(page, dialog)
         recipient_record = page.request.get(f"{BASE}/api/recordings/{rid}").json()
         assert recipient_record["notes"] == first_preview
@@ -638,16 +634,16 @@ def test_shared_recipient_saves_personal_notes_only(browser, app):
 
         # With personal notes present, Replace warns about no history.
         dialog = _open_dialog(page, panel)
-        dialog.locator("#note-export-mode-replace").check()
-        dialog.locator(".ne-footer .btn--primary").click()
+        _choose(dialog, "mode", "replace")
+        dialog.locator("[data-note-save]").click()
         confirm = page.locator(APP_DIALOG)
         confirm.wait_for(timeout=WAIT)
-        assert en("chatExport.replacePersonalHint") in confirm.inner_text()
+        assert en("chatExport.replaceNoHistoryHint") in confirm.inner_text()
         confirm.locator("[data-app-dialog-cancel]").click()
         confirm.wait_for(state="detached", timeout=WAIT)
         assert page.request.get(f"{BASE}/api/recordings/{rid}").json()["notes"] == first_preview
 
-        dialog.locator("#note-export-mode-append").check()
+        _choose(dialog, "mode", "append")
         preview = _preview(dialog)
         assert preview.startswith(first_preview + "\n\n")
         _save_dialog(page, dialog)
@@ -710,21 +706,19 @@ def test_warnings_partials_thinking_and_preview_safety(app):
     assert "The **budget** was approved." in preview
     assert "Partial answer." in preview
     assert en("chatExport.noticeTruncated") in preview
-    assert "> " in preview
     assert "![img](http://remote.invalid/a.png)" in preview
-    assert '<img src="http://remote.invalid/raw.png" onerror="window.__xss=1">' in preview
     assert "boom" not in preview
+    # The preview is sanitized like the chat, and the CSP blocks the remote images
+    app.page.wait_for_timeout(300)
     assert remote_requests == [], f"preview loaded remote content: {remote_requests}"
-
-    warnings = dialog.locator(".ne-warnings")
-    assert warnings.get_attribute("role") == "status"
-    warn_text = warnings.inner_text()
-    assert en("chatExport.excludedFailed").replace("{{count}}", "1") in warn_text
-    assert en("chatExport.excludedThinking") in warn_text
+    assert dialog.locator(f"{PREVIEW} [onerror]").count() == 0
+    assert app.page.evaluate("() => window.__xss") is None
+    app.problems.errors[:] = [e for e in app.problems.errors if not ("remote.invalid" in e and "Content Security Policy" in e)]
+    assert dialog.locator("[data-note-excluded]").inner_text() == en("chatExport.excluded").replace("{{count}}", "1")
 
     # Failed answer is omitted from the result.
     assert "Second question" not in preview
-    expected_questions = preview.count("**You:**")
+    expected_questions = preview.count("\n> ")
     assert expected_questions == 2
     _save_dialog(app.page, dialog)
     saved = app.record(TITLE)["notes"]
@@ -750,8 +744,8 @@ def test_limits_and_server_validation_message(app):
     dialog = _open_dialog(app.page, panel)
     preview = _preview(dialog)
     assert len(preview) == 200000
-    assert "Result: 200,000 / 200,000" in dialog.locator(".ne-count").inner_text()
-    assert dialog.locator(".ne-footer .btn--primary").is_enabled()
+    assert dialog.locator("[data-note-limit]").count() == 0
+    assert dialog.locator("[data-note-save]").is_enabled()
     _save_dialog(app.page, dialog)
     assert len(app.record(TITLE)["notes"]) == 200000
 
@@ -760,12 +754,10 @@ def test_limits_and_server_validation_message(app):
     dialog = _open_dialog(app.page, panel)
     over_preview = _preview(dialog)
     assert len(over_preview) == 200000 + 2 + len(block)
-    count_text = dialog.locator(".ne-count").inner_text()
-    assert f"Result: {len(over_preview):,} / 200,000" in count_text
     reason = dialog.locator("#note-export-disabled-reason")
     assert reason.get_attribute("role") == "alert"
     assert en("chatExport.tooLong").replace("{{count}}", f"{len(over_preview):,}").replace("{{limit}}", "200,000") in reason.inner_text()
-    save_button = dialog.locator(".ne-footer .btn--primary")
+    save_button = dialog.locator("[data-note-save]")
     assert save_button.is_disabled()
     assert save_button.get_attribute("aria-describedby") == "note-export-disabled-reason"
     _cancel_dialog(dialog)
@@ -775,7 +767,6 @@ def test_limits_and_server_validation_message(app):
     dialog = _open_dialog(app.page, panel)
     astral_preview = _preview(dialog)
     assert len(astral_preview) == 5 + 2 + len(block)
-    assert f"Result: {len(astral_preview):,} / 200,000" in dialog.locator(".ne-count").inner_text()
     _cancel_dialog(dialog)
 
     # A server refusal is shown in the dialog, which stays open for correction.
@@ -789,12 +780,12 @@ def test_limits_and_server_validation_message(app):
     app.page.route(re.compile(r"/save$"), refuse)
     response = _save_dialog(app.page, dialog, status=400)
     assert response.status == 400
-    alert = dialog.locator(".ne-alert[role='alert']")
+    alert = dialog.locator("[data-note-error]")
     alert.wait_for(timeout=WAIT)
     expected = en("chatExport.invalidSave").replace("{{error}}", "notes rejected by server")
     assert expected in alert.inner_text()
     assert dialog.is_visible()
-    assert dialog.locator(".ne-footer .btn--primary").is_enabled()
+    assert dialog.locator("[data-note-save]").is_enabled()
     assert app.problems.unseen() == []
     app.page.unroute(re.compile(r"/save$"))
     _cancel_dialog(dialog)
@@ -872,12 +863,8 @@ def test_dialog_accessibility_focus_and_escape(app):
     assert dialog.get_attribute("role") == "dialog"
     assert dialog.get_attribute("aria-modal") == "true"
     title_id = dialog.get_attribute("aria-labelledby")
-    assert title_id and app.page.locator(f"#{title_id}").inner_text() == en("chatExport.dialogTitleChat")
+    assert title_id and app.page.locator(f"#{title_id}").inner_text().startswith(en("chatExport.dialogTitleChat"))
     assert dialog.evaluate("el => el.contains(document.activeElement)")
-    assert dialog.locator('input[type="radio"][name="note-export-source"]').count() == 1
-    assert dialog.locator("#note-export-source-whole").is_checked()
-    assert dialog.locator('input[type="radio"][name="note-export-mode"]').count() == 3
-
     # Focus stays inside the modal with Tab and Shift+Tab.
     app.page.keyboard.press("Shift+Tab")
     assert dialog.evaluate("el => el.contains(document.activeElement)")
@@ -915,10 +902,10 @@ def test_unavailable_target_drops_thread_and_selects_neighbour(app):
     panel.locator(f"button[aria-label='{en('chatExport.saveChatAsNote')}']").click()
     dialog = app.page.locator(PANEL)
     dialog.wait_for(state="visible", timeout=WAIT)
-    error = dialog.locator(".ne-state--error")
+    error = dialog.locator(".banner--danger")
     error.wait_for(state="visible", timeout=WAIT)
     assert en("chatExport.recordingUnavailable") in error.inner_text()
-    assert dialog.locator(".ne-footer .btn--primary").count() == 0
+    assert dialog.locator("[data-note-save]").count() == 0
     app.page.unroute(f"{BASE}{path}")
 
     assert app.page.evaluate(has_chat, rid) is False
@@ -949,6 +936,8 @@ def test_phone_chat_action_row_and_full_sheet(phone_app):
         "els => els.map((el) => { const r = el.getBoundingClientRect(); return [r.width, r.height, r.top]; })"
     )
     assert len(sizes) == 3
+    clear = actions.locator("[data-phone-clear-chat]")
+    assert clear.inner_text().strip() == en("tooltips.clearChat")
     assert all(width >= 44 and height >= 44 for width, height, _ in sizes), sizes
     assert max(top for *_, top in sizes) - min(top for *_, top in sizes) < 2, f"the action row wrapped: {sizes}"
     overflow = page.evaluate("() => { const el = document.querySelector('[data-phone-acts=\"chat\"]'); return [el.scrollWidth, el.clientWidth]; }")
@@ -971,9 +960,9 @@ def test_phone_chat_action_row_and_full_sheet(phone_app):
     viewport = page.viewport_size
     assert sheet["width"] >= viewport["width"] - 1 and sheet["height"] >= viewport["height"] - 1, sheet
     assert "Phone existing note." in _preview(dialog)
-    radio_heights = dialog.locator(".ne-radio").evaluate_all("els => els.map((el) => el.getBoundingClientRect().height)")
+    radio_heights = dialog.locator(".seg__item").evaluate_all("els => els.map((el) => el.getBoundingClientRect().height)")
     assert radio_heights and all(height >= 44 for height in radio_heights), radio_heights
-    save_button = dialog.locator(".ne-footer .btn--primary")
+    save_button = dialog.locator("[data-note-save]")
     save_box = save_button.bounding_box()
     assert save_box["y"] + save_box["height"] <= viewport["height"] + 1
     assert save_box["width"] >= 44 and save_box["height"] >= 44
@@ -1014,7 +1003,7 @@ def test_phone_chat_action_row_and_full_sheet(phone_app):
     )
     narrow_sheet = dialog.bounding_box()
     assert narrow_sheet["width"] >= 320 - 1 and narrow_sheet["height"] >= 568 - 1, narrow_sheet
-    narrow_footer = dialog.locator(".ne-footer .btn--primary").bounding_box()
+    narrow_footer = dialog.locator("[data-note-save]").bounding_box()
     assert narrow_footer["y"] + narrow_footer["height"] <= 568 + 1, narrow_footer
     assert narrow_footer["width"] >= 44 and narrow_footer["height"] >= 44
     page_overflow = page.evaluate(
@@ -1023,3 +1012,73 @@ def test_phone_chat_action_row_and_full_sheet(phone_app):
     assert page_overflow[0] <= page_overflow[1] + 1, f"the 320px page overflows: {page_overflow}"
     _cancel_dialog(dialog)
     app.check("phone chat note export")
+
+
+def test_public_link_with_notes_is_named_in_the_dialog(app):
+    """A link shows the notes unless Share notes is off for it."""
+    _save(app, TITLE, notes="Agenda.")
+    _basic_chat(app)
+    panel = app.page.locator(".floating-chat-panel")
+    rid = app.ids[TITLE]
+    headers = {"X-CSRFToken": app.csrf(), "Content-Type": "application/json",
+               "X-Forwarded-Proto": "https", "Referer": BASE.replace("http:", "https:") + "/"}
+    created = app.page.request.post(f"{BASE}/api/recording/{rid}/share", headers=headers, data="{}")
+    assert created.ok, created.text()
+    share = created.json()["share"]
+    try:
+        dialog = _open_dialog(app.page, panel)
+        assert dialog.locator("[data-note-public]").inner_text().strip() == en("chatExport.notesArePublic")
+        app.shot("save as note with a public link")
+        _cancel_dialog(dialog)
+        changed = app.page.request.put(f"{BASE}/api/share/{share['id']}", data=json.dumps({"share_notes": False}),
+                                       headers={"X-CSRFToken": app.csrf(), "Content-Type": "application/json"})
+        assert changed.ok, changed.text()
+        dialog = _open_dialog(app.page, panel)
+        assert dialog.locator("[data-note-public]").count() == 0
+        _cancel_dialog(dialog)
+    finally:
+        _delete(app, f"/api/share/{share['id']}")
+    app.check("public link warning")
+
+
+def test_a_link_in_the_preview_does_not_leave_the_dialog(app):
+    _basic_chat(app, answer="See [Budget review](/recordings/987654).")
+    dialog = _open_dialog(app.page, app.page.locator(".floating-chat-panel"))
+    url = app.page.url
+    dialog.locator(f"{PREVIEW} a").first.click()
+    app.page.wait_for_timeout(300)
+    assert app.page.url == url and dialog.is_visible()
+    _cancel_dialog(dialog)
+
+
+def test_open_notes_keeps_a_window_opened_since_the_save(app):
+    _save(app, TITLE, notes="")
+    _basic_chat(app)
+    _save_dialog(app.page, _open_dialog(app.page, app.page.locator(".floating-chat-panel")))
+    app.page.evaluate("() => document.querySelector('#app')._vnode.component.setupState.openTextEditorModal()")
+    text = app.page.locator("[data-shortcut-scope='editor'] textarea").first
+    text.wait_for(timeout=WAIT)
+    text.fill("An edit that is not saved yet")
+    app.page.locator("#toastContainer .toast__action", has_text=en("chatExport.openNotes")).click()
+    app.page.wait_for_timeout(300)
+    assert text.input_value() == "An edit that is not saved yet"
+
+
+@pytest.mark.parametrize("size", [(1280, 800), (1366, 768)])
+def test_the_preview_is_readable_on_a_laptop(app, size):
+    _chat_route(app.page, _answer("A line of the answer.\n\n" * 40), _answer("Second answer."))
+    root, selector = _open_chat(app.page)
+    _ask(app.page, root, selector, "Is it the follow-up, e.g. for team-A (Q3)?", 1)
+    _ask(app.page, root, selector, "And then?", 2)
+    app.page.set_viewport_size({"width": size[0], "height": size[1]})
+    app.page.locator(".floating-chat-panel .assistant-answer-actions").first.locator(
+        f"button[aria-label='{en('chatExport.saveAnswerAsNote')}']").click()
+    dialog = app.page.locator(PANEL)
+    dialog.locator(PREVIEW).wait_for(timeout=WAIT)
+    assert dialog.locator(PREVIEW).bounding_box()["height"] >= 250
+    # Only the preview scrolls, not the dialog around it
+    assert dialog.locator(".ne-body").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+    # Plain punctuation is not escaped, so the notes are found by the search
+    assert "> Is it the follow-up, e.g. for team-A (Q3)?" in _preview(dialog)
+    app.shot(f"save as note {size[0]}")
+    _cancel_dialog(dialog)

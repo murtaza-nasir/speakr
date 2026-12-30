@@ -3211,59 +3211,26 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (row) apply(row);
             };
 
-            const closeOtherNoteDialogs = () => {
-                showUploadModal.value = false;
-                showColorSchemeModal.value = false;
-                showDeleteModal.value = false;
-                showEditTagsModal.value = false;
-                showReprocessModal.value = false;
-                showResetModal.value = false;
-                showSpeakerModal.value = false;
-                showShareModal.value = false;
-                showSharesListModal.value = false;
-                showTextEditorModal.value = false;
-                showAsrEditorModal.value = false;
-                showRegenerateSummaryModal.value = false;
-                showEditParticipantsModal.value = false;
-                showShareDeleteModal.value = false;
-                showDateTimePicker.value = false;
-                showEditTextModal.value = false;
-                showAddSpeakerModal.value = false;
-                showTranslationModal.value = false;
-                showDuplicatesModal.value = false;
-                showUnifiedShareModal.value = false;
-                showRecordingDisclaimerModal.value = false;
-                showUploadDisclaimerModal.value = false;
-                showSystemAudioHelpModal.value = false;
-                showRecoveryModal.value = false;
-                if (modalsComposable.showDeleteAudioModal) modalsComposable.showDeleteAudioModal.value = false;
-                for (const refName of ['showBulkDeleteModal', 'showBulkTagModal', 'showBulkReprocessModal',
-                    'showBulkFolderModal', 'showBulkMergeModal']) {
-                    if (bulkOperationsComposable[refName]) bulkOperationsComposable[refName].value = false;
-                }
-                if (typeof versionHistoryComposable.closeVersionHistory === 'function') {
-                    versionHistoryComposable.closeVersionHistory();
-                }
-            };
-
             const canOpenNoteTarget = (targetId) => {
                 if (targetId == null || targetId === 'incognito') return false;
                 return recordingIdMatches(selectedRecording.value, targetId)
                     || (recordings.value || []).some((recording) => recordingIdMatches(recording, targetId));
             };
 
+            // Open Notes in the message after a save. A window that was opened
+            // since then stays open with its text: only the tab behind it changes.
             const openNoteTarget = async (targetId) => {
                 if (targetId == null || targetId === 'incognito') return;
-                closeOtherNoteDialogs();
                 if (!recordingIdMatches(selectedRecording.value, targetId)) {
-                    const selected = await recordingsComposable.selectRecordingById(targetId);
-                    if (!selected) return;
+                    if (document.querySelector('.modal-overlay')) return;
+                    if (!await recordingsComposable.selectRecordingById(targetId)) return;
                 }
-                if (recordingIdMatches(selectedRecording.value, targetId)) {
-                    if (currentView.value !== 'detail') currentView.value = 'detail';
-                    selectedTab.value = 'notes';
-                    mobileTab.value = 'notes';
-                }
+                if (!recordingIdMatches(selectedRecording.value, targetId)) return;
+                if (currentView.value !== 'detail') currentView.value = 'detail';
+                selectedTab.value = 'notes';
+                mobileTab.value = 'notes';
+                // These two forms of the chat window cover the notes
+                if (['floating', 'dock-full'].includes(chatPanelState.value)) collapseChatPanel();
             };
 
             const handleNoteTargetUnavailable = (targetId) => {

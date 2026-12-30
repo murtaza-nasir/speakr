@@ -10,17 +10,13 @@ const FIXED_NOW = new Date('2025-06-15T12:00:00Z');
 
 const STRINGS = {
     'chatExport.heading': ({ name, when }) => `${name} chat - ${when}`,
-    'chatExport.recordingLabel': () => 'Recording',
-    'chatExport.scopeLabel': () => 'Scope',
-    'chatExport.scopeWholeChat': () => 'Whole chat',
-    'chatExport.scopeSelectedAnswer': () => 'Selected answer',
-    'chatExport.youLabel': () => 'You',
     'chat.sources': () => 'Sources',
     'common.untitled': () => 'Untitled',
     'chatExport.quoteVerified': () => 'verified',
     'chat.quoteNotFound': () => 'Quote not found in the transcript',
     'chatExport.savedToast': ({ title }) => `Saved to notes in ${title}`,
-    'chatExport.previewUpdated': ({ mode, count }) => `Preview updated: ${mode}, ${count} characters.`,
+    'chatExport.excluded': ({ count }) => `${count} answer left out`,
+    'chatExport.excludedPlural': ({ count }) => `${count} answers left out`,
     'chatExport.tooLong': ({ count, limit }) =>
         `The resulting note has ${count} characters, over the ${limit} character limit. Switch to Replace or shorten the note.`,
     'chatExport.invalidSave': ({ error }) => `The note could not be saved: ${error}`,
@@ -153,6 +149,7 @@ function harness(overrides = {}) {
         getLocale: () => control.locale,
         assistantName: () => control.assistantName,
         formatNumber: (value) => String(value),
+        renderMarkdown: (text) => `<html>${text}</html>`,
         getPageConfig,
         updateRecording,
         canOpenTarget,
@@ -368,9 +365,8 @@ describe('latest detail loading and failures', () => {
         expect(h.ctrl.currentNotes).toBe('Latest existing notes.');
         expect(h.ctrl.baseVersion).toBe('v7');
         expect(h.ctrl.canSave).toBe(true);
-        expect(h.ctrl.previewText).toContain('Latest existing notes.');
-        expect(h.ctrl.previewText).toContain('The **budget** was approved.');
-        expect(h.ctrl.wholeCount).toBe(1);
+        expect(h.ctrl.result).toContain('Latest existing notes.');
+        expect(h.ctrl.result).toContain('The **budget** was approved.');
         expect(h.ctrl.notesEmpty).toBe(false);
     });
 
@@ -392,7 +388,7 @@ describe('latest detail loading and failures', () => {
         expect(h.ctrl.loadFailed).toBe(false);
         expect(h.ctrl.canSave).toBe(false);
         expect(h.ctrl.disabledReason).toBe('chatExport.recordingUnavailable');
-        expect(h.ctrl.previewText).toBe('');
+        expect(h.ctrl.result).toBe('');
         expect(h.onTargetUnavailable).toHaveBeenCalledWith(42);
         h.ctrl.close();
         expect(h.ctrl.open).toBe(false);
@@ -423,14 +419,14 @@ describe('latest detail loading and failures', () => {
         expect(h.ctrl.loaded).toBe(false);
         expect(h.ctrl.canSave).toBe(false);
         expect(h.ctrl.disabledReason).toBe('chatExport.loadFailed');
-        expect(h.ctrl.previewText).toBe('');
+        expect(h.ctrl.result).toBe('');
 
         await h.ctrl.retryLoad();
         expect(h.fetchDetail).toHaveBeenCalledTimes(2);
         expect(h.ctrl.loadFailed).toBe(false);
         expect(h.ctrl.loaded).toBe(true);
         expect(h.ctrl.canSave).toBe(true);
-        expect(h.ctrl.previewText).toContain('The **budget** was approved.');
+        expect(h.ctrl.result).toContain('The **budget** was approved.');
     });
 
     it.each([
@@ -448,7 +444,7 @@ describe('latest detail loading and failures', () => {
         expect(h.ctrl.isOwner).toBe(null);
         expect(h.ctrl.canSave).toBe(false);
         expect(h.ctrl.disabledReason).toBe('chatExport.loadFailed');
-        expect(h.ctrl.previewText).toBe('');
+        expect(h.ctrl.result).toBe('');
     });
 });
 
@@ -492,7 +488,7 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         });
 
         await h.ctrl.openChatAsNote();
-        const captured = h.ctrl.previewText;
+        const captured = h.ctrl.result;
         expect(captured).toContain('The **budget** was approved.');
         expect(captured).toContain('2025');
         expect(captured).toContain('Ambrose');
@@ -503,16 +499,16 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         assistant = 'Other assistant';
         h.ctrl.setMode('prepend');
 
-        expect(h.ctrl.previewText).toContain('The **budget** was approved.');
-        expect(h.ctrl.previewText).toContain('2025');
-        expect(h.ctrl.previewText).not.toContain('2026');
-        expect(h.ctrl.previewText).not.toContain('Rewritten later.');
-        expect(h.ctrl.previewText).not.toContain('A later answer.');
-        expect(h.ctrl.previewText).toContain('Ambrose');
-        expect(h.ctrl.previewText).not.toContain('Other assistant');
+        expect(h.ctrl.result).toContain('The **budget** was approved.');
+        expect(h.ctrl.result).toContain('2025');
+        expect(h.ctrl.result).not.toContain('2026');
+        expect(h.ctrl.result).not.toContain('Rewritten later.');
+        expect(h.ctrl.result).not.toContain('A later answer.');
+        expect(h.ctrl.result).toContain('Ambrose');
+        expect(h.ctrl.result).not.toContain('Other assistant');
     });
 
-    it('builds the whole-chat preview and recomputes it on mode, preview view, and scope changes', async () => {
+    it('builds the whole-chat preview of the added text and recomputes the result on mode changes', async () => {
         const messages = [
             { role: 'user', content: 'First question' },
             { role: 'assistant', content: 'First answer.' },
@@ -531,38 +527,27 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         await h.ctrl.openChatAsNote();
 
         const block = h.ctrl.previewBlock;
-        expect(h.ctrl.block).toBe(block);
+        expect(h.ctrl.previewHtml).toBe(`<html>${block}</html>`);
+        expect(h.ctrl.previewHtml).not.toContain('Existing note.');
         expect(h.ctrl.scope).toBe('whole');
         expect(h.ctrl.mode).toBe('append');
-        expect(h.ctrl.previewView).toBe('result');
         expect(h.ctrl.hasAnswerOption).toBe(false);
         expect(h.ctrl.fromAnswer).toBe(false);
-        expect(h.ctrl.wholeCount).toBe(2);
         expect(h.ctrl.result).toBe(`Existing note.\n\n${block}`);
-        expect(h.ctrl.previewText).toBe(h.ctrl.result);
         expect(h.ctrl.characterCount).toBe([...h.ctrl.result].length);
         expect(h.ctrl.notesEmpty).toBe(false);
         expect(h.ctrl.canSave).toBe(true);
 
-        h.ctrl.setPreviewView('block');
-        expect(h.ctrl.previewText).toBe(block);
-        expect(h.ctrl.characterCount).toBe([...h.ctrl.result].length);
-
         h.ctrl.setMode('prepend');
         expect(h.ctrl.mode).toBe('prepend');
         expect(h.ctrl.result).toBe(`${block}\n\nExisting note.`);
-        expect(h.ctrl.announcement)
-            .toBe(`Preview updated: ${t('chatExport.modePrepend')}, ${h.ctrl.characterCount} characters.`);
+        expect(h.ctrl.announcement).toBe('chatExport.previewUpdated');
 
         h.ctrl.setMode('replace');
         expect(h.ctrl.result).toBe(block);
 
         h.ctrl.setScope('selected');
         expect(h.ctrl.scope).toBe('whole');
-
-        h.ctrl.setPreviewView('result');
-        expect(h.ctrl.previewText).toBe(h.ctrl.result);
-        expect(h.ctrl.previewView).toBe('result');
     });
 
     it.each(['append', 'prepend', 'replace'])('writes only the export block when notes are whitespace in %s mode', async (mode) => {
@@ -594,7 +579,6 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         expect(h.ctrl.hasAnswerOption).toBe(true);
         expect(h.ctrl.selectedIndex).toBe(3);
         expect(h.ctrl.scope).toBe('selected');
-        expect(h.ctrl.wholeCount).toBe(2);
         expect(h.ctrl.previewBlock).toContain('Second');
 
         h.ctrl.setMode('prepend');
@@ -609,7 +593,7 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         expect(h.ctrl.previewBlock).toBe(selectedBlock);
     });
 
-    it('lists exclusions, thinking, and the streaming snapshot note above the preview', async () => {
+    it('counts the unfinished, failed and empty answers that are left out', async () => {
         const messages = [
             { role: 'user', content: 'Question one' },
             { role: 'assistant', content: 'Usable answer.', thinking: 'private reasoning' },
@@ -624,26 +608,25 @@ describe('frozen snapshot, preview, controls, and warnings', () => {
         const h = harness({ messages });
         await h.ctrl.openChatAsNote();
 
-        expect(h.ctrl.warnings).toEqual({
-            streaming: 1,
-            failed: 1,
-            stoppedEmpty: 1,
-            unpairedQuestions: 1,
-            thinking: 1,
-        });
-        expect(h.ctrl.snapshotHasStreaming).toBe(true);
-        expect(h.ctrl.warningLines).toEqual([
-            'chatExport.excludedStreaming',
-            'chatExport.excludedFailed',
-            'chatExport.excludedStoppedEmpty',
-            'chatExport.excludedUnpairedQuestions',
-            'chatExport.excludedThinking',
-            'chatExport.streamingSnapshotNote',
-        ]);
+        expect(h.ctrl.excludedText).toBe('3 answers left out');
         expect(h.ctrl.includedCount).toBe(1);
-        expect(h.ctrl.previewText).toContain('Usable answer.');
-        expect(h.ctrl.previewText).not.toContain('private reasoning');
-        expect(h.ctrl.previewText).not.toContain('Still streaming...');
+        expect(h.ctrl.result).toContain('Usable answer.');
+        expect(h.ctrl.result).not.toContain('private reasoning');
+        expect(h.ctrl.result).not.toContain('Still streaming...');
+    });
+
+    it('offers the choice of the whole chat only when there is another answer', async () => {
+        const one = harness();
+        await one.ctrl.openAnswerAsNote(1);
+        expect(one.ctrl.fromAnswer).toBe(true);
+        expect(one.ctrl.hasAnswerOption).toBe(false);
+        expect(one.ctrl.result).toContain('The **budget** was approved.');
+    });
+
+    it.each([[true, true], [false, false], [undefined, false]])('warns about a public link with the notes: %s', async (flag, expected) => {
+        const h = harness({ detail: { title: 'T', notes: '', is_owner: true, notes_on_public_link: flag, text_versions: { notes: 'v1' } } });
+        await h.ctrl.openChatAsNote();
+        expect(h.ctrl.notesArePublic).toBe(expected);
     });
 
     it('counts the whole result in code points, blocks over-limit saves, and never truncates', async () => {
@@ -812,7 +795,7 @@ describe('saving and replace confirmation', () => {
             title: 'chatExport.replaceConfirmTitle',
             message: 'chatExport.replaceConfirmMessage',
             warning: 'chatExport.replaceHistoryHint',
-            confirmLabel: 'chatExport.replaceConfirmButton',
+            confirmLabel: 'chatExport.replace',
             cancelLabel: 'common.cancel',
             danger: true,
             focusCancel: true,
@@ -825,11 +808,11 @@ describe('saving and replace confirmation', () => {
     });
 
     it.each([
-        ['recipient takes precedence over history', false, { versionHistory: true }, 'chatExport.replacePersonalHint'],
+        ['recipient takes precedence over history', false, { versionHistory: true }, 'chatExport.replaceNoHistoryHint'],
         ['owner with history on', true, { versionHistory: true }, 'chatExport.replaceHistoryHint'],
         ['owner with history off', true, { versionHistory: false }, 'chatExport.replaceNoHistoryHint'],
-        ['owner with history missing', true, {}, 'chatExport.replaceHistoryUnknownHint'],
-        ['owner with non-boolean history', true, { versionHistory: 'yes' }, 'chatExport.replaceHistoryUnknownHint'],
+        ['owner with history missing', true, {}, 'chatExport.replaceNoHistoryHint'],
+        ['owner with non-boolean history', true, { versionHistory: 'yes' }, 'chatExport.replaceNoHistoryHint'],
     ])('uses the accurate Replace warning: %s', async (_name, isOwner, pageConfig, expectedHint) => {
         const detail = {
             title: 'Weekly sync',
@@ -1144,8 +1127,6 @@ describe('saving and replace confirmation', () => {
         expect(h.ctrl.open).toBe(true);
         h.ctrl.setMode('replace');
         expect(h.ctrl.mode).toBe('append');
-        h.ctrl.setPreviewView('block');
-        expect(h.ctrl.previewView).toBe('result');
         await h.ctrl.save();
         expect(h.saveNote).toHaveBeenCalledTimes(1);
 

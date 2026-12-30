@@ -11,7 +11,7 @@ import pytest
 
 from src.app import app
 from src.database import db
-from src.models import InternalShare, Recording, SharedRecordingState, User
+from src.models import InternalShare, Recording, Share, SharedRecordingState, User
 
 
 @pytest.fixture
@@ -36,6 +36,7 @@ def world(disable_csrf):
             db.session.rollback()
             SharedRecordingState.query.filter_by(recording_id=ids['rec']).delete()
             InternalShare.query.filter_by(recording_id=ids['rec']).delete()
+            Share.query.filter_by(recording_id=ids['rec']).delete()
             Recording.query.filter_by(id=ids['rec']).delete()
             User.query.filter(User.id.in_([ids['owner'], ids['guest']])).delete(synchronize_session=False)
             db.session.commit()
@@ -96,3 +97,34 @@ def test_notes_must_be_a_string(world, value):
     assert body['code'] == 'invalid_parameter' and 'notes' in body['error']
     with app.app_context():
         assert db.session.get(Recording, world['rec']).notes == 'Owner notes'
+
+
+def test_detail_says_whether_a_public_link_shows_the_notes(world):
+    from datetime import datetime, timedelta
+
+    def shown(who='owner'):
+        return _client(world, who).get(f"/api/recordings/{world['rec']}").get_json()['notes_on_public_link']
+
+    def link(**changes):
+        with app.app_context():
+            for name, value in changes.items():
+                setattr(db.session.get(Share, share_id), name, value)
+            db.session.commit()
+
+    assert shown() is False
+    with app.app_context():
+        share = Share(recording_id=world['rec'], user_id=world['owner'], share_summary=True, share_notes=True)
+        db.session.add(share)
+        db.session.commit()
+        share_id = share.id
+    with patch('src.services.public_shares.public_sharing_enabled', return_value=True):
+        assert shown() is True
+        # A recipient saves to personal notes, which no link shows
+        assert shown('guest') is False
+        link(expires_at=datetime.utcnow() - timedelta(days=1))
+        assert shown() is False
+        link(expires_at=None, share_notes=False)
+        assert shown() is False
+        link(share_notes=True)
+    with patch('src.services.public_shares.public_sharing_enabled', return_value=False):
+        assert shown() is False

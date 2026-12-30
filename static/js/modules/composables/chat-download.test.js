@@ -81,7 +81,7 @@ describe('recording chat downloads', () => {
     it('includes a structured answer notice in the Word payload', async () => {
         const partial = { ...answer, content: 'Partial answer.', notice: { code: 'truncated' } };
         const t = (key) => ({
-            'chatExport.noticeTruncated': 'The answer stopped at the output token limit.',
+            'chat.responseTruncated': 'The answer stopped at the output token limit.',
             'chat.sources': 'Sources',
         }[key] || key);
         const chat = setup([question, partial], null, t);

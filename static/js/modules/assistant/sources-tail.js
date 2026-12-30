@@ -9,7 +9,8 @@
 // Models sometimes write their own Sources list in one of these names.
 export const SOURCES_HEADING_RE = /^(sources?|references?|quellen|fuentes|fontes|источники|来源)\s*:?$/i;
 
-const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})/;
+// Backticks after the opening ones make inline code, not a code block
+const FENCE_OPEN_RE = /^( {0,3})(`{3,}(?!.*`)|~{3,})/;
 const FENCE_CLOSE_RE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 const BOLD_LINE_RE = /^ {0,3}(?:\*\*([^*\n]+)\*\*|__([^_\n]+)__)[ \t]*$/;
 const SETEXT_UNDERLINE_RE = /^ {0,3}(?:=+|-+)[ \t]*$/;
@@ -38,6 +39,7 @@ function scanLines(text) {
     const lines = [];
     let inFence = false;
     let marker = null;
+    let indent = '';
     let start = 0;
     while (start < text.length) {
         let end = start;
@@ -59,13 +61,14 @@ function scanLines(text) {
             if (open) {
                 inCode = true;
                 inFence = true;
-                marker = open[1];
+                indent = open[1];
+                marker = open[2];
             }
         }
         lines.push({ text: line, start, next, inCode });
         start = next;
     }
-    return lines;
+    return { lines, openFence: inFence ? indent + marker : '' };
 }
 
 function boldParagraphStandalone(lines, index) {
@@ -98,7 +101,7 @@ function headingAt(lines, index) {
 export function stripWrittenSourcesMarkdown(markdown) {
     const text = typeof markdown === 'string' ? markdown : '';
     if (!text) return text;
-    const lines = scanLines(text);
+    const { lines } = scanLines(text);
     for (let i = lines.length - 1; i >= 0; i--) {
         const line = lines[i];
         if (line.inCode) continue;
@@ -111,4 +114,14 @@ export function stripWrittenSourcesMarkdown(markdown) {
         return text.slice(0, line.start).replace(/[ \t\r\n]+$/, '');
     }
     return text;
+}
+
+/**
+ * Close a code block that the text leaves open, as an answer that was cut off
+ * can. Text added after it would become part of the block.
+ */
+export function closeOpenFence(markdown) {
+    const text = typeof markdown === 'string' ? markdown : '';
+    const { openFence } = scanLines(text);
+    return openFence ? text + (/[\r\n]$/.test(text) ? '' : '\n') + openFence : text;
 }

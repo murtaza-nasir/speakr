@@ -13,15 +13,11 @@ const STRINGS = {
     'chat.sources': 'Sources',
     'chat.quoteNotFound': 'Quote not found in the transcript',
     'chatExport.heading': '{{name}} chat - {{when}}',
-    'chatExport.recordingLabel': 'Recording',
-    'chatExport.scopeWholeChat': 'Whole chat',
-    'chatExport.scopeSelectedAnswer': 'Selected answer',
-    'chatExport.youLabel': 'You',
     'chatExport.quoteVerified': 'verified',
     'chatExport.noticeTruncated': 'The answer stopped at the output token limit.',
     'chatExport.noticeStopped': 'The answer was stopped.',
-    'chatExport.noticeConnection': 'The connection ended before the answer was complete: {{detail}}.',
-    'chatExport.noticeConnectionNoDetail': 'The connection ended before the answer was complete.',
+    'chat.connectionEnded': 'The connection ended before the answer was complete: {{error}}',
+    'chat.responseFailed': 'No reply',
 };
 
 const t = (key, vars = {}) => {
@@ -37,7 +33,6 @@ const WHEN = new Intl.DateTimeFormat('en-US', DATE_OPTIONS).format(NOW);
 
 const options = (extra = {}) => ({
     messages: [],
-    targetTitle: 'Weekly sync',
     assistantName: 'Ambrose',
     scope: 'whole',
     selectedIndex: -1,
@@ -68,18 +63,22 @@ const deepFreeze = (value) => {
 };
 
 describe('escapeInline and code points', () => {
-    it('normalizes line endings and escapes every CommonMark ASCII punctuation character', () => {
+    it('leaves ordinary text as it was typed', () => {
+        const text = 'What\'s the follow-up on Q3 (budget), e.g. for team-A? 5 < 6 is no tag: chat_max_tokens; C:\\temp & more!';
+        expect(escapeInline(text)).toBe(text.replace('<', '&lt;'));
         expect(escapeInline('a\r\nb\rc')).toBe('a\nb\nc');
-        expect(escapeInline('plain text 123')).toBe('plain text 123');
-        const punctuation = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
-        expect(escapeInline(punctuation)).toBe([...punctuation].map((ch) => '\\' + ch).join(''));
-        expect(escapeInline('# heading')).toBe('\\# heading');
-        expect(escapeInline('> quote')).toBe('\\> quote');
-        expect(escapeInline('1. item')).toBe('1\\. item');
-        expect(escapeInline('[link](url)')).toBe('\\[link\\]\\(url\\)');
-        expect(escapeInline('<img src=x>')).toBe('\\<img src\\=x\\>');
-        expect(escapeInline('---')).toBe('\\-\\-\\-');
         expect(escapeInline(null)).toBe('');
+    });
+
+    it('escapes only what would change the formatting', () => {
+        const cases = {
+            '# heading': '\\# heading', '#73': '\\#73', '> quote': '\\> quote', '- item': '\\- item', '+ item': '\\+ item',
+            '1. item': '1\\. item', '2) item': '2\\) item', '---': '\\---', '===': '&#61;==', '| --- | --- |': '| \\--- | --- |',
+            '[link](url)': '\\[link\\](url)', '<img src=x>': '&lt;img src=x>', '*a* _b_ __c__ `d`': '\\*a\\* \\_b\\_ \\_\\_c\\_\\_ \\`d\\`',
+            '~~gone~~': '&#126;&#126;gone&#126;&#126;', '~5 people': '~5 people', '&amp; & AT&T': '&amp;amp; & AT&T',
+            'a \\* b': 'a \\\\\\* b', '        code': '   code', '\tcode': '   code', '3.5 hours': '3.5 hours', '-5 degrees': '-5 degrees',
+        };
+        for (const [text, expected] of Object.entries(cases)) expect(escapeInline(text), text).toBe(expected);
     });
 
     it('counts Unicode code points rather than UTF-16 units', () => {
@@ -122,45 +121,29 @@ describe('the complete whole-chat example', () => {
         expect(built.block).toBe([
             `## Ambrose chat - ${WHEN}`,
             '',
-            'Recording: Weekly sync',
-            'Scope: Whole chat',
-            '',
-            '---',
-            '',
-            '**You:**',
-            '',
-            '> Did we settle the launch date\\?',
+            '> Did we settle the launch date?',
             '>',
-            '> And who owns the follow\\-up\\?',
-            '',
-            '**Ambrose:**',
+            '> And who owns the follow-up?',
             '',
             'We settled on March 3. [1] The budget still needs sign-off. [2]',
             '',
             '**Sources**',
             '',
-            '- [1] 12:34 Omar: "We launch on March 3\\." (verified)',
+            '- [1] 12:34 Omar: "We launch on March 3." (verified)',
             '- [2] [Budget review](/recordings/73?t=125)',
             '',
-            '---',
-            '',
-            '**You:**',
-            '',
-            '> Who owns the follow\\-up\\?',
-            '',
-            '**Ambrose:**',
+            '> Who owns the follow-up?',
             '',
             'Mira owns the follow-up. [3]',
             '',
-            '> The answer stopped at the output token limit.',
+            '_⚠️ The answer stopped at the output token limit._',
             '',
             '**Sources**',
             '',
-            '- [3] 15:02 Mira: "I will send the sign\\-off request\\." (Quote not found in the transcript)',
+            '- [3] 15:02 Mira: "I will send the sign-off request." (Quote not found in the transcript)',
         ].join('\n'));
         expect(built.includedCount).toBe(2);
-        expect(built.warnings).toEqual({ streaming: 0, failed: 0, stoppedEmpty: 0, unpairedQuestions: 0, thinking: 0 });
-        expect(built.snapshotHasStreaming).toBe(false);
+        expect(built.excludedCount).toBe(0);
         expect(built.result).toBe(built.block);
         expect(built.characterCount).toBe(codePointLength(built.block));
         expect(built.overLimit).toBe(false);
@@ -177,24 +160,15 @@ describe('the complete whole-chat example', () => {
         expect(built.block).toBe([
             `## Ambrose chat - ${WHEN}`,
             '',
-            'Recording: Weekly sync',
-            'Scope: Selected answer',
-            '',
-            '---',
-            '',
-            '**You:**',
-            '',
-            '> Who owns the follow\\-up\\?',
-            '',
-            '**Ambrose:**',
+            '> Who owns the follow-up?',
             '',
             'Mira owns the follow-up. [3]',
             '',
-            '> The answer stopped at the output token limit.',
+            '_⚠️ The answer stopped at the output token limit._',
             '',
             '**Sources**',
             '',
-            '- [3] 15:02 Mira: "I will send the sign\\-off request\\." (Quote not found in the transcript)',
+            '- [3] 15:02 Mira: "I will send the sign-off request." (Quote not found in the transcript)',
         ].join('\n'));
         expect(built.includedCount).toBe(1);
     });
@@ -236,7 +210,7 @@ describe('the complete whole-chat example', () => {
 });
 
 describe('pairing, exclusions, and warnings', () => {
-    it('pairs nearest unpaired questions, consumes excluded answers, and warns by category', () => {
+    it('pairs nearest unpaired questions, consumes excluded answers, and counts them', () => {
         const messages = [
             { role: 'user', content: 'orphan one' },
             { role: 'user', content: 'first question' },
@@ -262,13 +236,11 @@ describe('pairing, exclusions, and warnings', () => {
         ];
         const built = buildChatNote(options({ messages }));
         expect(built.includedCount).toBe(2);
-        expect(built.warnings).toEqual({
-            streaming: 1, failed: 1, stoppedEmpty: 1, unpairedQuestions: 2, thinking: 1,
-        });
+        expect(built.excludedCount).toBe(3);
         expect(built.block).toContain('> first question');
         expect(built.block).not.toContain('orphan one');
         expect(built.block).toContain('> last question');
-        expect(built.block).toContain('**Ambrose:**\n\nlast answer');
+        expect(built.block).toContain('> last question\n\nlast answer');
         expect(built.block).not.toContain('> last answer');
         expect(built.block).not.toContain('standalone question');
         expect(built.block).not.toContain('Error text');
@@ -282,7 +254,6 @@ describe('pairing, exclusions, and warnings', () => {
         expect(built.block).not.toContain('searched the library');
         expect(built.block).not.toContain('not exported html');
         expect(built.block).not.toContain('keyword');
-        expect(built.snapshotHasStreaming).toBe(true);
     });
 
     it('omits an empty or whitespace-only user question and still exports the answer', () => {
@@ -293,9 +264,7 @@ describe('pairing, exclusions, and warnings', () => {
             ],
         }));
         expect(built.includedCount).toBe(1);
-        expect(built.warnings.unpairedQuestions).toBe(0);
-        expect(built.block).toContain('**Ambrose:**\n\nAnswer alone.');
-        expect(built.block).not.toContain('**You:**');
+        expect(built.block).toBe(`## Ambrose chat - ${WHEN}\n\nAnswer alone.`);
         expect(built.block).not.toContain('>');
     });
 
@@ -305,55 +274,21 @@ describe('pairing, exclusions, and warnings', () => {
             scope: 'selected',
             selectedIndex: 0,
         }));
-        expect(built.block).toContain('Scope: Selected answer');
-        expect(built.block).toContain('**Ambrose:**\n\nOnly answer.');
-        expect(built.block).not.toContain('**You:**');
+        expect(built.block).toBe(`## Ambrose chat - ${WHEN}\n\nOnly answer.`);
     });
 
-    it('reports selected warnings for the selected answer and snapshotHasStreaming for any streaming turn', () => {
-        const messages = [
-            { role: 'user', content: 'done question' },
-            { role: 'assistant', content: 'done answer' },
-            { role: 'user', content: 'live question' },
-            { role: 'assistant', content: 'live partial', streaming: true },
-        ];
-        const selected = buildChatNote(options({ messages, scope: 'selected', selectedIndex: 1 }));
-        expect(selected.includedCount).toBe(1);
-        expect(selected.warnings).toEqual({
-            streaming: 0, failed: 0, stoppedEmpty: 0, unpairedQuestions: 0, thinking: 0,
-        });
-        expect(selected.snapshotHasStreaming).toBe(true);
-        expect(selected.block).not.toContain('live question');
-
-        const whole = buildChatNote(options({ messages }));
-        expect(whole.warnings.streaming).toBe(1);
-        expect(whole.snapshotHasStreaming).toBe(true);
-    });
-
-    it('excludes a selected streaming, failed, or empty stopped answer with its warning', () => {
-        const streaming = buildChatNote(options({
-            messages: [{ role: 'assistant', content: 'partial', streaming: true }],
-            scope: 'selected', selectedIndex: 0,
-        }));
-        expect(streaming.includedCount).toBe(0);
-        expect(streaming.warnings.streaming).toBe(1);
-        expect(streaming.warnings.unpairedQuestions).toBe(0);
-        expect(streaming.block).not.toContain('partial');
-
-        const failed = buildChatNote(options({
-            messages: [{ role: 'assistant', content: 'Error', failed: true }],
-            scope: 'selected', selectedIndex: 0,
-        }));
-        expect(failed.includedCount).toBe(0);
-        expect(failed.warnings.failed).toBe(1);
-
-        const stopped = buildChatNote(options({
-            messages: [{ role: 'user', content: 'q' }, { role: 'assistant', content: ' ', notice: { code: 'stopped' } }],
+    it.each([
+        ['streaming', { content: 'partial', streaming: true }],
+        ['failed', { content: 'Error', failed: true }],
+        ['empty', { content: ' ', notice: { code: 'stopped' } }],
+    ])('excludes a selected %s answer', (_name, answer) => {
+        const built = buildChatNote(options({
+            messages: [{ role: 'user', content: 'q' }, { role: 'assistant', ...answer }],
             scope: 'selected', selectedIndex: 1,
         }));
-        expect(stopped.includedCount).toBe(0);
-        expect(stopped.warnings.stoppedEmpty).toBe(1);
-        expect(stopped.block).not.toContain('The answer was stopped.');
+        expect(built.includedCount).toBe(0);
+        expect(built.excludedCount).toBe(1);
+        expect(built.block).toBe(`## Ambrose chat - ${WHEN}`);
     });
 });
 
@@ -368,7 +303,7 @@ describe('notices and legacy warnings', () => {
             }],
         }));
         const answerAt = built.block.indexOf('Partial answer [1].');
-        const noticeAt = built.block.indexOf('> The connection ended before the answer was complete: socket closed \\<tag\\> \\& more.');
+        const noticeAt = built.block.indexOf('_⚠️ The connection ended before the answer was complete: socket closed &lt;tag> & more_');
         const sourcesAt = built.block.indexOf('**Sources**');
         expect(answerAt).toBeGreaterThan(-1);
         expect(noticeAt).toBeGreaterThan(answerAt);
@@ -378,17 +313,17 @@ describe('notices and legacy warnings', () => {
         const noDetail = buildChatNote(options({
             messages: [{ role: 'assistant', content: 'Partial.', notice: { code: 'connection', detail: '  ' } }],
         }));
-        expect(noDetail.block).toContain('> The connection ended before the answer was complete.');
+        expect(noDetail.block).toContain('_⚠️ The connection ended before the answer was complete: No reply_');
 
         const stopped = buildChatNote(options({
             messages: [{ role: 'assistant', content: 'Partial.', notice: { code: 'stopped' } }],
         }));
-        expect(stopped.block).toContain('> The answer was stopped.');
+        expect(stopped.block).toContain('Partial.\n\n_⚠️ The answer was stopped._');
 
         const unknown = buildChatNote(options({
             messages: [{ role: 'assistant', content: 'Complete.', notice: { code: 'other' } }],
         }));
-        expect(unknown.block).not.toContain('>');
+        expect(unknown.block).not.toContain('⚠️');
     });
 
     it('detects only the app legacy warning shape and keeps legitimate italic endings', () => {
@@ -417,7 +352,7 @@ describe('notices and legacy warnings', () => {
         });
     });
 
-    it('turns a legacy warning into a blockquote after the answer and before its own sources', () => {
+    it('puts a legacy warning after the answer and before its own sources', () => {
         const built = buildChatNote(options({
             messages: [{
                 role: 'assistant',
@@ -427,11 +362,9 @@ describe('notices and legacy warnings', () => {
             }],
         }));
         expect(built.block).toContain('Answer [1].');
-        expect(built.block).not.toContain('_⚠️');
-        expect(built.block).not.toContain('CHAT_MAX_TOKENS._');
         const answerAt = built.block.indexOf('Answer [1].');
-        const noticeAt = built.block.indexOf('> ⚠️ The reply stopped at the output token limit. '
-            + 'Ask for the rest, or raise CHAT_MAX_TOKENS.');
+        const noticeAt = built.block.indexOf('_⚠️ The reply stopped at the output token limit. '
+            + 'Ask for the rest, or raise CHAT_MAX_TOKENS._');
         const sourcesAt = built.block.indexOf('**Sources**');
         expect(noticeAt).toBeGreaterThan(answerAt);
         expect(sourcesAt).toBeGreaterThan(noticeAt);
@@ -446,7 +379,7 @@ describe('notices and legacy warnings', () => {
             }],
         }));
         expect(built.block).toContain('Answer. [1]');
-        expect(built.block).toContain('> ⚠️ Truncated early.');
+        expect(built.block).toContain('_⚠️ Truncated early._');
         expect(built.block).toContain('- [1] [Budget](/recordings/73)');
         expect(built.block.match(/\*\*Sources\*\*/g)).toHaveLength(1);
     });
@@ -456,34 +389,11 @@ describe('notices and legacy warnings', () => {
             messages: [{ role: 'assistant', content: 'Partial answer without a marker.' }],
         }));
         expect(built.block).toContain('Partial answer without a marker.');
-        expect(built.block).not.toContain('>');
-        expect(built.warnings.stoppedEmpty).toBe(0);
+        expect(built.block).not.toContain('⚠️');
     });
 });
 
-describe('escaping hostile metadata, questions, and sources', () => {
-    it('collapses metadata whitespace and escapes headings, links, HTML, entities, and breaks', () => {
-        const hostile = 'Weekly\n\t# Heading [link](https://example.test) <img src=x> &amp; ---';
-        const built = buildChatNote(options({ targetTitle: hostile }));
-        const collapsed = 'Weekly # Heading [link](https://example.test) <img src=x> &amp; ---';
-        expect(built.block).toContain('Recording: ' + escapeInline(collapsed));
-        expect(built.block).toContain('Recording: Weekly \\# Heading \\[link\\]\\(https\\:\\/\\/example\\.test\\) '
-            + '\\<img src\\=x\\> \\&amp\\; \\-\\-\\-');
-        expect(built.block).not.toContain('https://');
-        expect(built.block).not.toContain('<img src=x>');
-        expect(built.block).not.toContain('[link](');
-        expect(built.block).not.toContain('\t');
-    });
-
-    it('uses the localized Untitled value for an empty title and omits an empty label line', () => {
-        const untitled = buildChatNote(options({ targetTitle: '   ' }));
-        expect(untitled.block).toContain('Recording: Untitled');
-        const noLabel = (key, vars) => (key === 'chatExport.recordingLabel' ? '' : t(key, vars));
-        const omitted = buildChatNote(options({ targetTitle: 'Weekly sync', t: noLabel }));
-        expect(omitted.block).not.toContain('Recording:');
-        expect(omitted.block).toContain('Scope: Whole chat');
-    });
-
+describe('escaping hostile questions and sources', () => {
     it('escapes every hostile line of a multi-line question inside one blockquote', () => {
         const question = '# Heading\n\n> quote\n1. item\n[link](https://example.test)\n'
             + '<img src=x onerror=alert(1)>\n&amp; entity\n---\n| a | b |';
@@ -498,11 +408,11 @@ describe('escaping hostile metadata, questions, and sources', () => {
             '>',
             '> \\> quote',
             '> 1\\. item',
-            '> \\[link\\]\\(https\\:\\/\\/example\\.test\\)',
-            '> \\<img src\\=x onerror\\=alert\\(1\\)\\>',
-            '> \\&amp\\; entity',
-            '> \\-\\-\\-',
-            '> \\| a \\| b \\|',
+            '> \\[link\\](https://example.test)',
+            '> &lt;img src=x onerror=alert(1)>',
+            '> &amp;amp; entity',
+            '> \\---',
+            '> | a | b |',
         ].join('\n');
         expect(built.block).toContain(expected);
         expect(built.block).not.toContain('> <img');
@@ -519,7 +429,7 @@ describe('escaping hostile metadata, questions, and sources', () => {
                 { role: 'assistant', content: 'Answer.' },
             ],
         }));
-        expect(built.block).toContain('**You:**\n\n>   first\\?\n>\n> second\n\n**Ambrose:**');
+        expect(built.block).toContain('\n\n>   first?\n>\n> second\n\nAnswer.');
         expect(built.block).not.toContain('> \n');
     });
 });
@@ -551,10 +461,10 @@ describe('sources formatting', () => {
         expect(built.block).toContain([
             '**Sources**',
             '',
-            '- [1] 0:07 Omar: "We \\"quoted\\" \\& \\<tag\\>" (verified)',
-            '- [2] Mira: "No time\\." (Quote not found in the transcript)',
+            '- [1] 0:07 Omar: "We "quoted" & &lt;tag>" (verified)',
+            '- [2] Mira: "No time." (Quote not found in the transcript)',
             '- [3] (verified)',
-            '- [4] "Only quote\\." (Quote not found in the transcript)',
+            '- [4] "Only quote." (Quote not found in the transcript)',
         ].join('\n'));
         expect(built.block).not.toContain('()');
     });
@@ -605,7 +515,6 @@ describe('sources formatting', () => {
         expect(hostile.block).toContain(`- [1] [${escapeInline(title)}](/recordings/9?t=12)`);
         expect(hostile.block).not.toContain('http');
         expect(hostile.block).not.toContain('<tag>');
-        expect(hostile.block).not.toContain('Bad | title');
     });
 });
 
@@ -658,6 +567,37 @@ describe('preserved answer Markdown and safety', () => {
     });
 });
 
+describe('a code block that a cut-off answer leaves open', () => {
+    const cutOff = (content) => buildChatNote(options({
+        messages: [{ role: 'assistant', content, notice: { code: 'truncated' } }],
+        existingNotes: '## My own notes', mode: 'prepend',
+    })).result;
+
+    it.each([
+        ['backticks', 'Here:\n\n```python\nprint(1)', '```'],
+        ['a longer marker', '````md\n```\nx\n```', '````'],
+        ['tildes', '~~~\nx', '~~~'],
+        ['a block in a list', '- item\n\n  ```\n  x', '  ```'],
+    ])('is closed before the notice and the existing notes: %s', (_name, content, marker) => {
+        expect(cutOff(content)).toContain(`${content}\n${marker}\n\n_⚠️ The answer stopped at the output token limit._\n\n## My own notes`);
+    });
+
+    it('leaves closed blocks and inline code alone', () => {
+        for (const content of ['```\nx\n```', 'Use ```code``` here.', '```code``` first']) {
+            expect(cutOff(content)).toContain(`${content}\n\n_⚠️`);
+        }
+    });
+});
+
+describe('speed', () => {
+    it('reads an answer with thousands of empty lines quickly', () => {
+        const messages = [{ role: 'assistant', content: 'a' + '\n'.repeat(40000) + 'b' }];
+        const start = performance.now();
+        buildChatNote(options({ messages }));
+        expect(performance.now() - start).toBeLessThan(500);
+    });
+});
+
 describe('configured heading and determinism', () => {
     it('uses the configured assistant name, locale, and supplied frozen timestamp', () => {
         const when = new Date(2025, 0, 2, 3, 4);
@@ -699,9 +639,8 @@ describe('configured heading and determinism', () => {
         const second = buildChatNote(frozened);
         expect(second).toEqual(first);
         expect(second.result).toBe(first.result);
-        expect(second.warnings).not.toBe(first.warnings);
         expect(JSON.stringify(messages)).toBe(before);
-        expect(first.warnings.thinking).toBe(1);
+        expect(first.block).not.toContain('reasoning');
         expect(first.result).toBe('Earlier note.\n\n' + first.block);
     });
 });

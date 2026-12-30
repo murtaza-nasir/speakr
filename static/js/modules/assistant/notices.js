@@ -14,34 +14,27 @@ const collapseWhitespace = (value) => (value == null ? '' : String(value)).repla
  */
 export function normalizeLegacyWarning(content) {
     const text = content == null ? '' : String(content);
-    const match = LEGACY_WARNING_RE.exec(text);
+    // Checked first: the pattern is slow on long runs of empty lines
+    const match = text.includes('\u26A0') ? LEGACY_WARNING_RE.exec(text) : null;
     if (!match) return { content: text, warning: '' };
     return { content: text.slice(0, match.index), warning: match[1].trim() };
 }
 
 /**
  * Localized sentence for a structured turn notice, or '' for an unknown or
- * missing notice. `escapeDetail` optionally escapes the connection detail.
+ * missing notice. In a saved note (`saved`) the advice for the chat is left out.
  */
-export function noticeSentence(notice, t, escapeDetail) {
+export function noticeSentence(notice, t, { escapeDetail, saved = false } = {}) {
     if (!notice || typeof notice !== 'object') return '';
     const translate = typeof t === 'function' ? t : (key) => key;
     let sentence = '';
     if (notice.code === 'truncated') {
-        sentence = translate('chatExport.noticeTruncated');
+        sentence = translate(saved ? 'chatExport.noticeTruncated' : 'chat.responseTruncated');
     } else if (notice.code === 'stopped') {
         sentence = translate('chatExport.noticeStopped');
     } else if (notice.code === 'connection') {
-        const rawDetail = collapseWhitespace(notice.detail);
-        let detail = rawDetail
-            ? (typeof escapeDetail === 'function' ? escapeDetail(rawDetail) : rawDetail)
-            : '';
-        detail = collapseWhitespace(detail);
-        sentence = detail
-            ? translate('chatExport.noticeConnection', { detail })
-            : translate('chatExport.noticeConnectionNoDetail');
-    } else {
-        return '';
+        const detail = collapseWhitespace(notice.detail) || translate('chat.responseFailed');
+        sentence = translate('chat.connectionEnded', { error: escapeDetail ? escapeDetail(detail) : detail });
     }
     return collapseWhitespace(sentence);
 }
