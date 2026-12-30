@@ -618,3 +618,17 @@ def test_a_restore_updates_the_participants_that_came_from_the_transcript(case):
 def test_a_changed_name_is_shown_whole():
     old, new = _segments(('Dana Lee', 'Same.')), _segments(('Dana Kim', 'Same.'))
     assert compare(old, new)['rows'][0]['speaker'] == [['-', 'Dana Lee'], ['+', 'Dana Kim']]
+
+
+def test_a_newer_text_that_is_saved_over_is_kept(case):
+    rid, owner, *_ = case
+    base = owner.get(f'/api/recordings/{rid}').get_json()['text_versions']
+    _save(owner, rid, summary='From the first tab')
+    refused = owner.post('/save', json={'id': rid, 'summary': 'From the second tab', 'base_versions': base})
+    newer = refused.get_json()['versions']['summary']
+    # The version alone is an ordinary next save; a wrong one is refused with the mark too
+    wrong = {'id': rid, 'summary': 'From the second tab', 'base_versions': {'summary': 'over:' + base['summary']}}
+    assert owner.post('/save', json=wrong).status_code == 409
+    _save(owner, rid, summary='From the second tab', base_versions={'summary': f'over:{newer}'})
+    _save(owner, rid, summary='And one more word')
+    assert _texts(rid, 'summary') == ['From the first tab', 'First summary']

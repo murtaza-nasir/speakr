@@ -253,7 +253,9 @@ def _keep(session, recording, owner, field, old, new, reason, now):
     if user_id != owner.id:
         token_name = None
     newest = _newest(session, recording.id, field)
+    from src.services.edit_conflicts import saved_over
     if (newest is not None and reason in ('edit', 'speakers') and newest.reason == reason
+            and not saved_over(COLUMNS[field])
             and newest.user_id == user_id and newest.token_name == token_name
             and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
         _update(session, newest, last_at=now)

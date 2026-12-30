@@ -9,7 +9,7 @@ function server(text) {
     const store = { text, sent: [] };
     store.send = async (id, field, value, base) => {
         store.sent.push([id, value, base]);
-        if (base !== undefined && base !== `v:${store.text}` && value !== store.text) throw changed(`v:${store.text}`);
+        if (base !== undefined && base.replace(/^over:/, '') !== `v:${store.text}` && value !== store.text) throw changed(`v:${store.text}`);
         store.text = value;
         return { text_versions: { [field]: `v:${value}` } };
     };
@@ -51,7 +51,7 @@ describe('one edit of a text', () => {
         const e = edit(store, ['replace']);
         store.text = 'newer';
         expect(await e.save('mine')).toBe('saved');
-        expect(store.sent.map((s) => s[2])).toEqual(['v:a', 'v:newer']);
+        expect(store.sent.map((s) => s[2])).toEqual(['v:a', 'over:v:newer']);
         expect(store.text).toBe('mine');
     });
 
@@ -107,7 +107,7 @@ describe('saveOnVersion', () => {
             if (versions.length) throw changed(versions.shift());
             return 'done';
         }, async () => 'replace');
-        expect(seen).toEqual(['v1', 'v2', 'v3']);
+        expect(seen).toEqual(['v1', 'over:v2', 'over:v3']);
         expect(result).toEqual({ outcome: 'saved', data: 'done' });
     });
 

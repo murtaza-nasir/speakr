@@ -52,7 +52,8 @@ export async function saveOnVersion(field, base, send, ask = askAboutNewerText) 
             if (error.code !== 'text_changed') throw error;
             const outcome = await ask();
             if (outcome !== 'replace') return { outcome };
-            base = error.versions[field];
+            // Tells the server that the newer text is replaced on purpose, so its history keeps it
+            base = `over:${error.versions[field]}`;
         }
     }
 }
