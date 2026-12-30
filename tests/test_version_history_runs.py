@@ -88,7 +88,7 @@ def test_a_finished_transcription_keeps_the_text_it_replaced(runs, tmp_path):
     with app.app_context():
         assert 'A new transcript.' in db.session.get(Recording, rid).transcription
     assert _texts(rid, 'transcript') == [vh.canonical(FIRST)]
-    assert [r['reason'] for r in _versions(owner, rid)] == ['transcribe']
+    assert [r['kinds'] for r in _versions(owner, rid)] == [['transcribe']]
     assert _texts(rid, 'summary') == ['First summary']
 
 
@@ -153,7 +153,7 @@ def test_a_new_summary_keeps_the_one_it_replaced(runs):
     with app.app_context():
         assert db.session.get(Recording, rid).summary == 'A generated summary'
     assert _texts(rid, 'summary') == ['First summary']
-    assert [r['reason'] for r in _versions(owner, rid, 'summary')] == ['summarize']
+    assert [r['kinds'] for r in _versions(owner, rid, 'summary')] == [['summarize']]
 
 
 # ---- several people at once --------------------------------------------------------
@@ -221,7 +221,7 @@ class _Reference:
 
     def __init__(self, most):
         self.text = {'transcript': vh.canonical(FIRST), 'summary': 'First summary', 'notes': 'First notes'}
-        self.kept = {field: [] for field in self.text}      # newest first: [text, reason, who, replaced, last]
+        self.kept = {field: [] for field in self.text}      # newest first: [text, reasons, who, replaced, last]
         self.most, self.now = most, 0
 
     def replace(self, field, new, reason, who):
@@ -229,14 +229,16 @@ class _Reference:
         self.text[field] = new
         if old == new:
             return
-        if reason in ('edit', 'speakers') and rows and rows[0][1:3] == [reason, who] \
-                and self.now - rows[0][4] < 10 and self.now - rows[0][3] < 60:
+        if reason in ('edit', 'speakers') and rows and rows[0][2] == who \
+                and rows[0][1] <= {'edit', 'speakers'} and self.now - rows[0][4] < 10 and self.now - rows[0][3] < 60:
+            rows[0][1].add(reason)
             rows[0][4] = self.now
             return
         if rows and rows[0][2] == 'editor' and len(rows) >= self.most:
+            rows[0][1].add(reason)
             rows[0][2], rows[0][4] = who, self.now
             return
-        rows.insert(0, [old, reason, who, self.now, self.now])
+        rows.insert(0, [old, {reason}, who, self.now, self.now])
         del rows[self.most:]
 
 
@@ -265,7 +267,7 @@ def test_random_actions_match_a_plain_reference(case, seed):  # noqa: F811
             if action == 'line':
                 data[index]['sentence'] = f'Line {step} "x" \\ {{}}'
             elif action == 'add':
-                data.insert(index, {'speaker': 'Dana', 'sentence': f'New {step}', 'start_time': 1.5, 'end_time': 2})
+                data.insert(index, {'speaker': 'Dana', 'sentence': f'New {step}', 'start_time': step + .25, 'end_time': step + .5})
             elif action == 'drop' and len(data) > 2:
                 del data[index]
             else:
@@ -315,7 +317,7 @@ def test_random_actions_match_a_plain_reference(case, seed):  # noqa: F811
         for field in ref.kept:
             assert _texts(rid, field) == [row[0] for row in ref.kept[field]], (seed, step, action, who, field)
     for field in ref.kept:
-        assert [r['reason'] for r in _versions(owner, rid, field)] == [row[1] for row in ref.kept[field]]
+        assert [set(r['kinds']) for r in _versions(owner, rid, field)] == [row[1] for row in ref.kept[field]]
     assert len(done) >= 12
 
 

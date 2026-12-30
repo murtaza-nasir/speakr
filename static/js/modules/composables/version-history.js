@@ -9,7 +9,7 @@ import { createApiClient } from '../utils/api.js';
 import { confirmDialog } from '../utils/dialogs.js';
 import { getPageConfig } from '../utils/page-config.js';
 import { saveError, saveOnVersion, versionOf } from '../utils/text-conflict.js';
-import { byDay, clock, replacedBy } from '../utils/version-rows.js';
+import { byDay, clock, snapshots, tagsOf } from '../utils/version-rows.js';
 
 const UNDO_MS = 10000;
 const COLUMNS = { transcript: 'transcription', summary: 'summary', notes: 'notes' };
@@ -31,9 +31,11 @@ export function useVersionHistory(state, { t, showToast }) {
             && recording.id !== 'incognito';
     });
     const locale = () => window.i18n?.getIntlLocale?.();
-    const versionDays = computed(() => byDay(versionHistory.versions, { t, locale: locale() }));
-    const versionTime = (version) => clock(version.replaced_at, locale());
-    const versionReason = (version) => replacedBy(version, t);
+    const versionDays = computed(() => byDay(snapshots(versionHistory.versions), { t, locale: locale() }));
+    const versionTime = (row) => (row.change ? clock(row.change.changed_at, locale()) : t('versionHistory.earliest'));
+    const versionTags = (row) => tagsOf(row, t);
+    /** The current text has nothing to restore, the earliest no known change. */
+    const versionCompares = (row) => [...(row.restore ? ['restore'] : []), ...(row.change ? ['edit'] : [])];
 
     const base = () => `/api/recordings/${versionHistory.recordingId}/versions`;
     const read = async (response) => {
@@ -51,7 +53,8 @@ export function useVersionHistory(state, { t, showToast }) {
         versionHistory.viewError = '';
         versionHistory.viewLoading = true;
         try {
-            const view = await read(await api.get(`${base()}/${version.id}${compare === 'edit' ? '?compare=edit' : ''}`));
+            const path = compare === 'edit' ? `${version.change.id}?compare=edit` : version.restore;
+            const view = await read(await api.get(`${base()}/${path}`));
             if (asked()) versionHistory.view = view;
         } catch (error) {
             if (asked()) versionHistory.viewError = error.message;
@@ -61,7 +64,7 @@ export function useVersionHistory(state, { t, showToast }) {
     };
     const selectVersion = (version) => {
         versionHistory.selected = version;
-        versionHistory.compare = 'restore';
+        [versionHistory.compare] = versionCompares(version);
         return loadVersion();
     };
     const compareVersion = (compare) => {
@@ -80,7 +83,7 @@ export function useVersionHistory(state, { t, showToast }) {
             if (!asked()) return;
             versionHistory.versions = versions;
             versionHistory.loading = false;
-            if (versions.length && !isPhone()) await selectVersion(versions[0]);
+            if (versions.length && !isPhone()) await selectVersion(versionDays.value[0].rows[0]);
         } catch (error) {
             if (asked()) Object.assign(versionHistory, { error: error.message, loading: false });
         }
@@ -123,10 +126,10 @@ export function useVersionHistory(state, { t, showToast }) {
 
     const restoreVersion = async () => {
         const { selected, field, recordingId } = versionHistory;
-        if (!selected || versionHistory.restoring) return;
+        if (!selected?.restore || versionHistory.restoring) return;
         versionHistory.restoring = true;
         try {
-            const data = await putBack(recordingId, selected.id, field, false);
+            const data = await putBack(recordingId, selected.restore, field, false);
             if (!data) return;
             closeVersionHistory();
             const message = t('versionHistory.restored');
@@ -158,7 +161,7 @@ export function useVersionHistory(state, { t, showToast }) {
     };
 
     return {
-        versionHistory, versionHistoryAvailable, versionDays, versionTime, versionReason,
+        versionHistory, versionHistoryAvailable, versionDays, versionTime, versionTags, versionCompares,
         openVersionHistory, closeVersionHistory, showVersionsOf, selectVersion, compareVersion,
         restoreVersion, deleteVersionHistory,
     };

@@ -115,13 +115,18 @@ def _changes(app):
 
 def test_the_history_compares_restores_and_undoes(app):
     _open(app, "summary")
-    assert app.page.locator(f"{PANEL} [data-vh-version]").count() == 1
-    assert en("versionHistory.before.mine") in app.page.locator(f"{PANEL} [data-vh-version]").inner_text()
-    # What a restore brings back, and what the edit did: the other way round
+    rows = app.page.locator(f"{PANEL} [data-vh-version]")
+    assert rows.count() == 2
+    assert en("versionHistory.current") in rows.first.inner_text() and en("versionHistory.kinds.edit") in rows.first.inner_text()
+    assert en("versionHistory.earliest") in rows.last.inner_text()
+    # The current text shows its last change and has nothing to restore
+    assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
+    assert not app.page.locator("[data-vh-restore], [data-vh-compare]").count()
+    app.shot("version-history-summary-current")
+    rows.last.click()
+    app.page.locator("[data-vh-restore]").wait_for()
     assert _changes(app) == {"del": ["fifteen"], "ins": ["fifty"]}
     app.shot("version-history-summary")
-    app.page.locator('[data-vh-compare="edit"]').click()
-    app.wait("() => document.querySelector('[data-vh-changes] del')?.textContent === 'fifty'")
     app.page.locator("[data-vh-restore]").click()
     app.page.locator(PANEL).wait_for(state="detached")
     app.page.get_by_text("fifty percent").first.wait_for()
@@ -131,7 +136,24 @@ def test_the_history_compares_restores_and_undoes(app):
     app.page.get_by_text("fifteen percent").first.wait_for()
     assert "fifteen" in app.record(MEETING_TITLE)["summary"]
     _open(app, "summary")
-    assert app.page.locator(f"{PANEL} [data-vh-version]").count() == 1
+    assert app.page.locator(f"{PANEL} [data-vh-version]").count() == 2
+
+
+def test_a_version_between_others_has_both_comparisons(app):
+    rid = app.ids[MEETING_TITLE]
+    version = app.page.request.get(f"{BASE}/api/recordings/{rid}/versions?field=summary").json()["versions"][0]["id"]
+    _post(app, f"/api/recordings/{rid}/versions/{version}/restore")
+    app.open()
+    _open(app, "summary")
+    rows = app.page.locator(f"{PANEL} [data-vh-version]")
+    assert rows.count() == 3 and en("versionHistory.kinds.restore") in rows.first.inner_text()
+    rows.nth(1).click()
+    app.page.locator('[data-vh-compare="edit"]').wait_for()
+    assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
+    app.shot("version-history-between")
+    app.page.locator('[data-vh-compare="edit"]').click()
+    app.wait("() => document.querySelector('[data-vh-compare=edit]').classList.contains('is-active')")
+    assert _changes(app) == {"del": ["fifty"], "ins": ["fifteen"]}
 
 
 def test_the_history_can_be_deleted(app):
@@ -151,7 +173,11 @@ def test_every_theme_on_a_computer_and_a_phone(browser, app):
             wide = _session(browser, dark=dark)
             _open(wide)
             found = _changes(wide)
-            assert "Leigh" in found["del"], (theme, found)
+            assert "Leigh" in found["ins"], (theme, found)
+            assert en("versionHistory.kinds.speakers") in wide.page.locator("[data-vh-version]").first.inner_text()
+            wide.page.locator("[data-vh-version]").last.click()
+            wide.page.locator("[data-vh-restore]").wait_for()
+            assert "Leigh" in _changes(wide)["del"], theme
             footer = wide.page.locator("[data-vh-restore]").bounding_box()
             assert footer["y"] + footer["height"] <= 800, theme
             wide.shot(f"version-history-{theme}{'-dark' if dark else ''}")
@@ -162,7 +188,7 @@ def test_every_theme_on_a_computer_and_a_phone(browser, app):
         _open(phone)
         assert not phone.page.locator("[data-vh-restore]").count()
         phone.shot(f"version-history-{theme}-phone-list")
-        phone.page.locator("[data-vh-version]").first.click()
+        phone.page.locator("[data-vh-version]").last.click()
         _changes(phone)
         assert not phone.page.locator("[data-vh-version]:visible").count(), theme
         assert phone.page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"], theme

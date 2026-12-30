@@ -5412,15 +5412,14 @@
     "yesterday": "Hier",
     "skipped": "{{count}} ligne sans changement",
     "skippedPlural": "{{count}} lignes sans changement",
-    "before": {
-      "mine": "Avant votre modification",
-      "edit": "Avant une modification par {{name}}",
-      "unknown": "Avant une modification",
-      "token": "Avant un changement avec le jeton « {{name}} »",
-      "speakers": "Avant le changement de nom des intervenants",
-      "transcribe": "Avant une nouvelle transcription",
-      "summarize": "Avant un nouveau résumé",
-      "restore": "Avant une restauration"
+    "current": "Actuelle",
+    "earliest": "Version la plus ancienne",
+    "kinds": {
+      "edit": "Texte",
+      "speakers": "Intervenants",
+      "transcribe": "Nouvelle transcription",
+      "summarize": "Nouveau résumé",
+      "restore": "Restaurée"
     }
   }
 }

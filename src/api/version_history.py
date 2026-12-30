@@ -39,7 +39,7 @@ def _version(recording, version_id):
 
 def _row(version):
     who = version.user
-    return {'id': version.id, 'replaced_at': iso_z(version.replaced_at), 'reason': version.reason,
+    return {'id': version.id, 'changed_at': iso_z(version.last_at), 'kinds': version.reason.split(','),
             'token': version.token_name, 'by_me': version.user_id == current_user.id,
             'by': (who.name or who.username) if who else None}
 

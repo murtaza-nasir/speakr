@@ -124,10 +124,44 @@ def test_the_autosaves_of_one_session_make_one_version(case):
     # Another person makes a version of their own at once
     _save(editor, rid, summary='By the editor')
     rows = _versions(owner, rid, 'summary')
-    assert [(r['by'], r['by_me'], r['reason']) for r in rows] == [
-        ('Eddie Editor', False, 'edit'), ('Olive Owner', True, 'edit'), ('Olive Owner', True, 'edit')]
+    assert [(r['by'], r['by_me'], r['kinds']) for r in rows] == [
+        ('Eddie Editor', False, ['edit']), ('Olive Owner', True, ['edit']), ('Olive Owner', True, ['edit'])]
     # Notes and the title are not the summary
     assert _versions(owner, rid, 'notes') == [] and _versions(owner, rid) == []
+
+
+def test_corrections_and_renamed_speakers_of_one_session_are_one_version(case):
+    rid, owner, *_ = case
+    text = FIRST
+    for step in range(100):
+        data = json.loads(text)
+        if step % 2:
+            data[0]['speaker'] = f'Person {step}'
+        else:
+            data[step % len(data)]['sentence'] = f'Word {step}'
+        text = json.dumps(data)
+        _transcript(owner, rid, text)
+    assert _texts(rid, 'transcript') == [vh.canonical(FIRST)]
+    assert [r['kinds'] for r in _versions(owner, rid)] == [['edit', 'speakers']]
+    # A restore is an entry of its own, and so is the edit after it
+    version = _versions(owner, rid)[0]['id']
+    assert owner.post(f'/api/recordings/{rid}/versions/{version}/restore').status_code == 200
+    _transcript(owner, rid, _edited(0, 'After the restore'))
+    assert [r['kinds'] for r in _versions(owner, rid)] == [['edit'], ['restore'], ['edit', 'speakers']]
+
+
+def test_the_kinds_of_one_save(case):
+    rid, owner, *_ = case
+    first = json.loads(FIRST)
+    both = [dict(s) for s in first]
+    both[0]['sentence'], both[-1]['speaker'] = 'Other words', 'Somebody else'
+    renamed = [dict(s, speaker='Somebody else') for s in first]
+    for new, kinds in ((both, ['edit', 'speakers']), (first[1:], ['edit']), (renamed, ['speakers']),
+                       ([dict(s, speaker='Somebody else') for s in first[1:]], ['edit', 'speakers'])):
+        assert sorted(vh._edits(vh.canonical(FIRST), vh.canonical(json.dumps(new)))) == kinds
+    assert vh._edits('plain text', 'other text') == {'edit'}
+    _transcript(owner, rid, json.dumps(both))
+    assert [r['kinds'] for r in _versions(owner, rid)] == [['edit', 'speakers']]
 
 
 def test_every_version_is_read_back_exactly(case):
@@ -203,7 +237,7 @@ def test_errors_and_the_work_of_the_server_are_not_kept(case):
         db.session.commit()
     assert _versions(owner, rid) == []
     assert _texts(rid, 'summary') == ['A new summary of the worker', 'First summary']
-    assert {r['reason'] for r in _versions(owner, rid, 'summary')} == {'summarize'}
+    assert [r['kinds'] for r in _versions(owner, rid, 'summary')] == [['summarize']] * 2
 
 
 def test_a_canceled_run_leaves_no_version(case):
@@ -347,7 +381,7 @@ def test_restore_and_undo(case):
     assert vh.canonical(reply['recording']['transcription']) == vh.canonical(FIRST)
     assert reply['recording']['participants'] == 'Dana, Lee'
     rows = _versions(owner, rid)
-    assert [r['reason'] for r in rows] == ['restore', 'edit'] and reply['undo'] == rows[0]['id']
+    assert [r['kinds'] for r in rows] == [['restore'], ['edit', 'speakers']] and reply['undo'] == rows[0]['id']
     undone = owner.post(f"/api/recordings/{rid}/versions/{reply['undo']}/restore", json={'undo': True}).get_json()
     assert vh.canonical(undone['recording']['transcription']) == vh.canonical(changed) and undone['undo'] is None
     assert [r['id'] for r in _versions(owner, rid)] == [vid]

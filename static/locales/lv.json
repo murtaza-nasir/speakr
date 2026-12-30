@@ -5412,15 +5412,14 @@
     "yesterday": "Vakar",
     "skipped": "{{count}} rinda bez izmaiņām",
     "skippedPlural": "{{count}} rindas bez izmaiņām",
-    "before": {
-      "mine": "Pirms jūsu labojuma",
-      "edit": "Pirms lietotāja {{name}} labojuma",
-      "unknown": "Pirms labojuma",
-      "token": "Pirms izmaiņām ar marķieri “{{name}}”",
-      "speakers": "Pirms runātāju pārdēvēšanas",
-      "transcribe": "Pirms jaunas transkripcijas",
-      "summarize": "Pirms jauna kopsavilkuma",
-      "restore": "Pirms atjaunošanas"
+    "current": "Pašreizējā",
+    "earliest": "Senākā versija",
+    "kinds": {
+      "edit": "Teksts",
+      "speakers": "Runātāji",
+      "transcribe": "Jauna transkripcija",
+      "summarize": "Jauns kopsavilkums",
+      "restore": "Atjaunota"
     }
   }
 }

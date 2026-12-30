@@ -1,38 +1,52 @@
-/** The list of the version history: days, times and what replaced a version. */
+/** The list of the version history: days, times and the tags of each version. */
 
 const instant = (value) => new Date(value);
 const dayOf = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 
 export const clock = (value, locale) => instant(value).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
 
-/** [{ label, versions }] with the newest day first, in the time of the browser. */
-export function byDay(versions, { t, locale, now = new Date() }) {
+/**
+ * The texts from the current one to the earliest one kept. The server lists
+ * changes, each with the text from before the change. A row here is the text
+ * after a change: `change` is what made the text, and `restore` is the id
+ * that holds the text. The current text has no `restore`, the earliest no
+ * `change`.
+ */
+export function snapshots(changes) {
+    if (!changes.length) return [];
+    return [...changes, null].map((change, index) => ({
+        key: change ? change.id : 'earliest', change, restore: index ? changes[index - 1].id : null,
+    }));
+}
+
+/** [{ key, label, rows }] with the newest day first, in the time of the browser. */
+export function byDay(rows, { t, locale, now = new Date() }) {
     const days = [];
-    for (const version of versions) {
-        const day = dayOf(instant(version.replaced_at));
+    for (const row of rows) {
+        if (!row.change) {
+            days.push({ key: 'earliest', label: '', rows: [row] });
+            continue;
+        }
+        const day = dayOf(instant(row.change.changed_at));
         const last = days[days.length - 1];
         if (last && last.key === day.getTime()) {
-            last.versions.push(version);
+            last.rows.push(row);
             continue;
         }
         const ago = Math.round((dayOf(now) - day) / 86400000);
         const label = ago === 0 ? t('versionHistory.today') : ago === 1 ? t('versionHistory.yesterday')
             : day.toLocaleDateString(locale, { month: 'long', day: 'numeric', ...(day.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
-        days.push({ key: day.getTime(), label, versions: [version] });
+        days.push({ key: day.getTime(), label, rows: [row] });
     }
     return days;
 }
 
-const ICONS = {
-    edit: 'fa-pen', speakers: 'fa-user-tag', transcribe: 'fa-redo-alt', summarize: 'fa-sync-alt', restore: 'fa-clock-rotate-left',
-};
-
-/** { icon, text } for what replaced the version. */
-export function replacedBy(version, t) {
-    const text = (key, params) => t(`versionHistory.before.${key}`, params);
-    if (version.token) return { icon: 'fa-plug', text: text('token', { name: version.token }) };
-    const icon = ICONS[version.reason] || ICONS.edit;
-    if (version.reason !== 'edit') return { icon, text: text(version.reason) };
-    if (version.by_me) return { icon, text: text('mine') };
-    return { icon, text: version.by ? text('edit', { name: version.by }) : text('unknown') };
+/** [{ key, text, icon }] for what the change was, and who made it when it was not the user. */
+export function tagsOf({ change, restore }, t) {
+    const tags = restore ? [] : [{ key: 'current', text: t('versionHistory.current') }];
+    if (!change) return tags;
+    tags.push(...change.kinds.map((kind) => ({ key: kind, text: t(`versionHistory.kinds.${kind}`) })));
+    if (change.token) tags.push({ key: 'who', icon: 'fa-plug', text: change.token });
+    else if (change.by && !change.by_me) tags.push({ key: 'who', icon: 'fa-user', text: change.by });
+    return tags;
 }

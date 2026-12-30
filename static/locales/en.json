@@ -5412,15 +5412,14 @@
     "yesterday": "Yesterday",
     "skipped": "{{count}} line without changes",
     "skippedPlural": "{{count}} lines without changes",
-    "before": {
-      "mine": "Before your edit",
-      "edit": "Before an edit by {{name}}",
-      "unknown": "Before an edit",
-      "token": "Before a change with the token “{{name}}”",
-      "speakers": "Before speakers were renamed",
-      "transcribe": "Before a new transcription",
-      "summarize": "Before a new summary",
-      "restore": "Before a restore"
+    "current": "Current",
+    "earliest": "Earliest version",
+    "kinds": {
+      "edit": "Text",
+      "speakers": "Speakers",
+      "transcribe": "New transcription",
+      "summarize": "New summary",
+      "restore": "Restored"
     }
   }
 }

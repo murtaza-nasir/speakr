@@ -129,12 +129,12 @@ The ASR editor includes several quality-of-life features for working through lon
 
 ## Version history
 
-When your administrator has allowed the version history, the earlier versions of the transcript, the summary and the notes of your recordings are kept. A version is kept when a text is edited, when speakers are renamed, and when a text is replaced by a new transcription or summary. Changes by the same person within a few minutes of each other are kept as one version.
+When your administrator has allowed the version history, the earlier versions of the transcript, the summary and the notes of your recordings are kept. A version is kept when a text is edited, when speakers are renamed, and when a text is replaced by a new transcription or summary. Changes by the same person are kept as one version until there is a pause of 10 minutes, and for at most one hour. Many small corrections in a row are therefore one entry in the list.
 
 To see the versions, open the menu with the three dots on a recording and choose **Version history**. On a phone, the entry is in the **More** menu.
 
-1. Choose **Transcript**, **Summary** or **Notes**, and then a version. The list shows when each version was replaced, and by what.
-2. **Changes if restored** shows the differences between the current text and the version. **What was changed** shows the edit that replaced the version.
+1. Choose **Transcript**, **Summary** or **Notes**, and then a version. The current text is at the top. Tags show what was changed in each version, for example **Text** and **Speakers**, and the name of the person when somebody else made the change.
+2. **Changes if restored** shows the differences between the current text and the version. **What was changed** shows the changes made in the version.
 3. Choose **Restore this version** to put the text back. The current text is kept as a version. To reverse the restore, choose **Undo** in the message.
 
 Only the owner of a recording can see its version history. The history is hidden from everyone with access to a shared recording, including people who can edit the recording.

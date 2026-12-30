@@ -5412,15 +5412,14 @@
     "yesterday": "昨天",
     "skipped": "{{count}} 行无变化",
     "skippedPlural": "{{count}} 行无变化",
-    "before": {
-      "mine": "您编辑之前",
-      "edit": "{{name}} 编辑之前",
-      "unknown": "编辑之前",
-      "token": "使用令牌“{{name}}”更改之前",
-      "speakers": "重命名说话人之前",
-      "transcribe": "重新转录之前",
-      "summarize": "生成新摘要之前",
-      "restore": "恢复之前"
+    "current": "当前",
+    "earliest": "最早版本",
+    "kinds": {
+      "edit": "文本",
+      "speakers": "说话人",
+      "transcribe": "重新转录",
+      "summarize": "新摘要",
+      "restore": "已恢复"
     }
   }
 }

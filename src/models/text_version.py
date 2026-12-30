@@ -21,8 +21,8 @@ class TextVersion(db.Model):
     # When the text was replaced, and when the same editing session last did.
     replaced_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False, index=True)
     last_at = db.Column(db.DateTime, default=datetime.utcnow, nullable=False)
-    # What replaced it: a code of version_history.REASONS, and who.
-    reason = db.Column(db.String(16), nullable=False)
+    # What replaced it: codes of version_history.REASONS with commas, and who.
+    reason = db.Column(db.String(64), nullable=False)
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True, index=True)
     # The name of the API token, stored only for a token of the recording's owner.
     token_name = db.Column(db.String(100), nullable=True)

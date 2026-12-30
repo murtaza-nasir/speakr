@@ -35,7 +35,9 @@ COLUMNS = {name: column for column, name in FIELDS.items()}
 
 # edit: a person changed the text. speakers: only speaker names changed.
 # transcribe, summarize: a new run replaced it. restore: an earlier version did.
+# A version is stored with every reason of its editing session, with commas.
 REASONS = ('edit', 'speakers', 'transcribe', 'summarize', 'restore')
+EDITS = {'edit', 'speakers'}
 
 # Changes of one person this close together are one editing session, for at
 # most SESSION_LENGTH.
@@ -135,6 +137,12 @@ def _unpack(data):
 
 # ---- keeping -----------------------------------------------------------------
 
+def _stored(reasons, version=None):
+    """The reasons, with those of the version, as they are stored: in the order of REASONS."""
+    reasons = reasons | set(version.reason.split(',') if version else ())
+    return ','.join(r for r in REASONS if r in reasons)
+
+
 def because(recording, reason):
     """Say what replaces the texts of this recording until the commit: a
     reason, or None when the replaced texts are not to be kept."""
@@ -164,16 +172,26 @@ def _actor():
     return getattr(current_user, 'id', None), (getattr(token, 'name', None) or None) if token else None
 
 
-def _only_names_differ(old, new):
+def _edits(old, new):
+    """What a person changed in a transcript: the text, speaker names, or both."""
     try:
         a, b = json.loads(old), json.loads(new)
     except ValueError:
-        return False
-    strip = ('speaker', 'speaker_id')
-    return (isinstance(a, list) and isinstance(b, list) and len(a) == len(b) and all(
-        isinstance(x, dict) and isinstance(y, dict)
-        and {k: v for k, v in x.items() if k not in strip} == {k: v for k, v in y.items() if k not in strip}
-        for x, y in zip(a, b)))
+        return {'edit'}
+    if not all(isinstance(segments, list) and all(isinstance(s, dict) for s in segments) for segments in (a, b)):
+        return {'edit'}
+
+    def rest(segments):
+        return [{k: v for k, v in s.items() if k not in ('speaker', 'speaker_id')} for s in segments]
+
+    def names(segments):
+        return {(str(s.get('start_time')), str(s.get('end_time'))): s.get('speaker') for s in segments}
+
+    if rest(a) == rest(b):
+        return {'speakers'}
+    before, after = names(a), names(b)
+    renamed = any(before[at] != after[at] for at in before.keys() & after.keys())
+    return {'edit', 'speakers'} if renamed else {'edit'}
 
 
 def _shown(text):
@@ -246,32 +264,33 @@ def _keep(session, recording, owner, field, old, new, reason, now):
             return  # the processing finishes its own transcript
         if user_id is None:
             reason = 'summarize'
-        elif field == 'transcript' and _only_names_differ(old, new):
-            reason = 'speakers'
-        else:
-            reason = 'edit'
+    if reason is not None:
+        reasons = {reason}
+    else:
+        reasons = _edits(old, new) if field == 'transcript' else {'edit'}
     if user_id != owner.id:
         token_name = None
     newest = _newest(session, recording.id, field)
     from src.services.edit_conflicts import saved_over
-    if (newest is not None and reason in ('edit', 'speakers') and newest.reason == reason
+    if (newest is not None and reasons <= EDITS and EDITS.issuperset(newest.reason.split(','))
             and not saved_over(COLUMNS[field])
             and newest.user_id == user_id and newest.token_name == token_name
             and now - newest.last_at < SESSION and now - newest.replaced_at < SESSION_LENGTH):
-        _update(session, newest, last_at=now)
+        _update(session, newest, last_at=now, reason=_stored(reasons, newest))
         return
     data = _pack(old)
     by_other = newest is not None and newest.user_id not in (owner.id, None)
     if by_other and not _has_room(session, recording.id, field, len(data)):
         # The replaced text was written by somebody else. It never pushes out
         # what the owner had: the change is added to the newest version.
-        _update(session, newest, last_at=now, user_id=user_id, token_name=token_name)
+        _update(session, newest, last_at=now, reason=_stored(reasons, newest), user_id=user_id,
+                token_name=token_name)
         return
     if newest is not None:
         _store_as_changes(session, newest, old)
     session.execute(_table().insert().values(
-        recording_id=recording.id, field=field, replaced_at=now, last_at=now, reason=reason, user_id=user_id,
-        token_name=token_name, is_whole=True, size=len(data), data=data))
+        recording_id=recording.id, field=field, replaced_at=now, last_at=now, reason=_stored(reasons),
+        user_id=user_id, token_name=token_name, is_whole=True, size=len(data), data=data))
     session.info.setdefault('version_limits', set()).add(recording.id)
 
 

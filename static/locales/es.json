@@ -5412,15 +5412,14 @@
     "yesterday": "Ayer",
     "skipped": "{{count}} línea sin cambios",
     "skippedPlural": "{{count}} líneas sin cambios",
-    "before": {
-      "mine": "Antes de su edición",
-      "edit": "Antes de una edición de {{name}}",
-      "unknown": "Antes de una edición",
-      "token": "Antes de un cambio con el token «{{name}}»",
-      "speakers": "Antes de cambiar los nombres de los hablantes",
-      "transcribe": "Antes de una nueva transcripción",
-      "summarize": "Antes de un nuevo resumen",
-      "restore": "Antes de una restauración"
+    "current": "Actual",
+    "earliest": "Versión más antigua",
+    "kinds": {
+      "edit": "Texto",
+      "speakers": "Hablantes",
+      "transcribe": "Nueva transcripción",
+      "summarize": "Nuevo resumen",
+      "restore": "Restaurada"
     }
   }
 }
