@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     chatDrawerPlacement, chatPersistenceStatus, isPersistentRecordingChat,
-    recordingChatFooter, staleChatInfo, staleReasonKey,
+    recordingChatFooter, savedChatRowMark, staleChatInfo, staleReasonKey,
 } from './recording-chat-ui.js';
 import { chatHistoryConfig, pickNextChatAfterDelete } from './chat-history-ui.js';
 
@@ -100,6 +100,22 @@ describe('stale and persistence status', () => {
             chatHistory: cfg, recording: { id: 1, status: 'COMPLETED' }, processed: {},
             messageCount: 0, hasDraftText: true,
         })).toEqual([{ key: 'chatHistory.status.draft', kind: 'status', state: 'draft' }]);
+    });
+});
+
+describe('recording row chat mark', () => {
+    it('uses the server flag until the recording list is loaded', () => {
+        expect(savedChatRowMark({ hasSavedChats: true })).toBe('chat');
+        expect(savedChatRowMark({ hasSavedChats: false })).toBeNull();
+        expect(savedChatRowMark({ listState: { items: [], loaded: false }, hasSavedChats: true })).toBe('chat');
+        expect(savedChatRowMark({ listState: { items: [], loaded: true, query: '' }, hasSavedChats: true })).toBeNull();
+        expect(savedChatRowMark({ listState: { items: [{ id: 1 }], loaded: true, query: '' } })).toBe('chat');
+        expect(savedChatRowMark({
+            listState: { items: [], loaded: true, query: '', errorCode: 'network' }, hasSavedChats: true,
+        })).toBe('chat');
+        expect(savedChatRowMark({ listState: { items: [], loaded: true, query: 'missing' }, hasSavedChats: true })).toBe('chat');
+        expect(savedChatRowMark({ listState: { items: [], loaded: true, query: 'missing' }, hasSavedChats: false })).toBeNull();
+        expect(savedChatRowMark({ hasSavedChats: true, answering: true })).toBe('answering');
     });
 });
 

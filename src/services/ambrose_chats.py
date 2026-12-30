@@ -237,6 +237,31 @@ def _escaped_like(term):
     return f'%{value.lower()}%'
 
 
+def recording_ids_with_chats(user, recording_ids):
+    """The visible recordings of ``recording_ids`` that hold a chat with messages for ``user``.
+
+    List rows only need to know whether a recording has a saved chat before
+    the user opens it, so this mirrors the non-empty rule of :func:`list_chats`
+    (chats without messages are ignored) in one query for the whole page.
+    """
+    if not can_use(user) or not recording_ids:
+        return set()
+    ids = []
+    for value in recording_ids:
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+            ids.append(value)
+    if not ids:
+        return set()
+    has_messages = exists(select(AmbroseChatMessage.id).where(
+        AmbroseChatMessage.chat_id == AmbroseChat.id))
+    rows = db.session.query(AmbroseChat.recording_id).filter(
+        AmbroseChat.user_id == user.id,
+        AmbroseChat.kind == 'recording',
+        AmbroseChat.recording_id.in_(ids),
+        has_messages).distinct().all()
+    return {recording_id for (recording_id,) in rows if recording_id is not None}
+
+
 def list_chats(user, kind=None, recording_id=None, q=None, limit=50, offset=0):
     criteria = [AmbroseChat.user_id == user.id]
     if kind is not None:

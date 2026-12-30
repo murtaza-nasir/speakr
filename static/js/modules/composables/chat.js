@@ -26,6 +26,7 @@ import { responseWithQuestion } from '../utils/chat-turn.js';
 import { useAssistantChat } from '../assistant/chat.js';
 import { useRecordingChats } from './recording-chats.js';
 import { recordingScope } from './chat-store.js';
+import { savedChatRowMark } from '../utils/recording-chat-ui.js';
 
 export function useChat(state, utils) {
     const {
@@ -371,11 +372,19 @@ export function useChat(state, utils) {
     const savedChatMark = (id) => {
         if (!orchestrator || !orchestrator.chatHistoryEnabled.value) return null;
         if (!/^\d+$/.test(String(id))) return null;
-        if (!state.chatStore || !state.chatStore.state || !state.chatStore.state.listByScope) return null;
-        const scopeState = state.chatStore.state.listByScope.get(recordingScope(id));
+        const storeState = state.chatStore && state.chatStore.state;
+        const scopeState = storeState && storeState.listByScope
+            ? storeState.listByScope.get(recordingScope(id)) : null;
         const items = scopeState && Array.isArray(scopeState.items) ? scopeState.items : [];
-        if (items.some((chat) => orchestrator.isChatAnswering(chat))) return 'answering';
-        return items.length > 0 ? 'chat' : null;
+        const answering = items.some((chat) => orchestrator.isChatAnswering(chat));
+        const recordings = state.recordings && state.recordings.value;
+        const recording = Array.isArray(recordings)
+            ? recordings.find((item) => item && String(item.id) === String(id)) : null;
+        return savedChatRowMark({
+            listState: scopeState,
+            hasSavedChats: !!(recording && recording.has_saved_chats),
+            answering,
+        });
     };
     const chatRowMark = (id) => {
         if (orchestrator && orchestrator.chatHistoryEnabled.value && /^\d+$/.test(String(id))) {

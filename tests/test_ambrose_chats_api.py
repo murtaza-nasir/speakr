@@ -293,6 +293,28 @@ def test_list_search_order_paging_and_validation(env, monkeypatch):
     assert disabled_send.get_json()['code'] == 'inquire_disabled'
 
 
+def test_recording_list_marks_only_non_empty_viewer_chats(env, monkeypatch):
+    c = _make_chat(env['user'], recording_id=env['rec'])
+    _add_message(c, 1, 'user', 'saved question')
+    _make_chat(env['user'], recording_id=env['failed_rec'])
+    foreign = _make_chat(env['other'], recording_id=env['blank_rec'])
+    _add_message(foreign, 1, 'user', 'foreign question')
+    ask = _make_chat(env['user'], 'ask', filters={})
+    _add_message(ask, 1, 'user', 'ask question')
+
+    client = _client(env['user'])
+    response = client.get('/api/recordings?per_page=50')
+    assert response.status_code == 200
+    rows = {row['id']: row for row in response.get_json()['recordings']}
+    assert rows[env['rec']]['has_saved_chats'] is True
+    assert rows[env['failed_rec']]['has_saved_chats'] is False
+    assert rows[env['blank_rec']]['has_saved_chats'] is False
+
+    monkeypatch.setattr(chats, 'admin_enabled', lambda: False)
+    rows = {row['id']: row for row in client.get('/api/recordings?per_page=50').get_json()['recordings']}
+    assert all(row['has_saved_chats'] is False for row in rows.values())
+
+
 def test_create_recording_chat_validation_and_titles(env, monkeypatch):
     client = _client(env['user'])
     assert client.post('/api/chats').status_code == 400

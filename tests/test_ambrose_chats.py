@@ -83,6 +83,33 @@ def test_create_list_search_and_rename(case, monkeypatch):
         assert error.value.code == 'invalid_title'
 
 
+def test_recording_ids_with_chats_ignores_empty_ask_and_disabled_chats(case, monkeypatch):
+    uid, other_id, rid = case
+    monkeypatch.setattr(chats, 'admin_enabled', lambda: True)
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 0)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        other = db.session.get(User, other_id)
+        empty = chats.create_chat(user, 'recording', recording_id=rid)
+        full = chats.create_chat(user, 'recording', recording_id=rid)
+        _add_message(full.id, 1, 'user', 'saved question')
+        ask = chats.create_chat(user, 'ask', filters={})
+        _add_message(ask.id, 1, 'user', 'ask question')
+        foreign = chats.create_chat(other, 'recording', recording_id=rid)
+        _add_message(foreign.id, 1, 'user', 'foreign question')
+        assert chats.recording_ids_with_chats(user, [rid]) == {rid}
+        assert chats.recording_ids_with_chats(other, [rid]) == {rid}
+        assert chats.recording_ids_with_chats(user, []) == set()
+        assert chats.recording_ids_with_chats(user, [0, True, 'x']) == set()
+        monkeypatch.setattr(chats, 'admin_enabled', lambda: False)
+        assert chats.recording_ids_with_chats(user, [rid]) == set()
+        monkeypatch.setattr(chats, 'admin_enabled', lambda: True)
+        user.keep_chat_history = False
+        db.session.commit()
+        assert chats.recording_ids_with_chats(user, [rid]) == set()
+
+
 def test_session_limits_only_count_non_empty_chats(case, monkeypatch):
     uid, _, rid = case
     monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 1)

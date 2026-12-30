@@ -155,6 +155,22 @@ export function recordingChatFooter(options = {}) {
     return lines;
 }
 
+/**
+ * The chat mark on a recording's list row: `answering`, `chat`, or null.
+ *
+ * A loaded, unfiltered list is current and decides by its rows. Before the
+ * list has been fetched (or while a search/error hides its contents), the
+ * server's `has_saved_chats` flag keeps the mark visible on a reload.
+ */
+export function savedChatRowMark({ listState = null, hasSavedChats = false, answering = false } = {}) {
+    if (answering) return 'answering';
+    const items = listState && Array.isArray(listState.items) ? listState.items : [];
+    const query = listState && typeof listState.query === 'string' ? listState.query.trim() : '';
+    const current = !!(listState && listState.loaded && !listState.errorCode && !query);
+    if (current) return items.length > 0 ? 'chat' : null;
+    return hasSavedChats ? 'chat' : null;
+}
+
 /** Where the desktop drawer sits for the panel's dock state and width. */
 export function chatDrawerPlacement(panelState, width) {
     if (!Number.isFinite(Number(width)) || Number(width) < CHAT_DRAWER_NARROW_PX) return 'replace';

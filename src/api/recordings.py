@@ -1744,6 +1744,9 @@ def get_recordings_paginated():
             # Add edit permission info (recording_access)
             rec_dict['can_edit'] = recording.id in editable_ids
 
+            # Saved Ambrose chat mark on the list row, before opening the recording.
+            rec_dict['has_saved_chats'] = batch.has_saved_chats(recording)
+
             # Whether the delete route would accept it (recording_deletion)
             rec_dict['can_delete'] = can(current_user, recording, DELETE, may_delete=may_delete)
 
