@@ -27,7 +27,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 
 from src.app import app, db
-from src.models import InquireSession, Tag
+from src.models import InquireSession, Recording, Tag, TranscriptChunk
 
 app.config['WTF_CSRF_ENABLED'] = False
 
@@ -804,6 +804,32 @@ def test_chat_token_budget_exceeded(client):
         assert resp.status_code == 200
         events = _sse_events(resp)
         assert any(e.get('budget_exceeded') for e in events)
+
+
+def test_the_prompt_names_the_speaker_and_date_filters_when_passages_are_found(client):
+    user_id = _make_user()
+    with app.app_context():
+        rec = Recording(user_id=user_id, title="T", status="COMPLETED", participants="Alice", transcription="x")
+        db.session.add(rec)
+        db.session.commit()
+        chunk = TranscriptChunk(recording_id=rec.id, user_id=user_id, chunk_index=0, content="freeze",
+                                speaker_name="Alice")
+        db.session.add(chunk)
+        db.session.commit()
+        chunk_id = chunk.id
+    captured = {}
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many',
+               side_effect=lambda *a, **k: [[_get_chunk_pair(chunk_id, 0.9)]]), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
+               side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')),
+                                         MagicMock(side_effect=_capturing_chat_completion(captured)))):
+        _sse_events(client.post('/api/inquire/chat', json={
+            'message': 'q', 'filter_speakers': ['Alice'], 'filter_date_from': '2020-01-01'}))
+    assert '(filtered by speakers: Alice; dates: from 2020-01-01)' in str(captured)
 
 
 # --------------------------------------------------------------------------- #

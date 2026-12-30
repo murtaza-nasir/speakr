@@ -469,9 +469,9 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
         # Build organized context pieces
         context_pieces = []
 
-        for recording_id, data in recording_chunks.items():
-            recording = data['recording']
-            chunks = data['chunks']
+        for recording_id, matches in recording_chunks.items():
+            recording = matches['recording']
+            chunks = matches['chunks']
 
             # Sort chunks by their index to maintain chronological order
             chunks.sort(key=lambda x: x['chunk'].chunk_index)
