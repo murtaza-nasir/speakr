@@ -742,7 +742,7 @@ def admin_delete_user(user_id):
     # target of a share. Their foreign key has no ON DELETE, so on PostgreSQL
     # one such row refused the deletion. The rows were copied to the audit
     # log (ledger id 0009), where they remain.
-    from src.models import ShareAuditLog
+    from src.models import ShareAuditLog, TextVersion
     ShareAuditLog.query.filter_by(target_user_id=user_id).delete(synchronize_session=False)
 
     # Summaries this user generated on other users' recordings: the stored
@@ -751,6 +751,7 @@ def admin_delete_user(user_id):
         other_recording.clear_summary_prompt_used()
 
     # Groups the user created keep existing without a creator (#576)
+    TextVersion.query.filter_by(user_id=user_id).update({'user_id': None}, synchronize_session=False)
     Group.query.filter_by(created_by=user_id).update({'created_by': None}, synchronize_session=False)
 
     # The group tags and folders the user made go with the account. The

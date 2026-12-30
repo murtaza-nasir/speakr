@@ -24,7 +24,15 @@ def lines_of(text):
     segments = segments_of(text)
     if segments is None:
         return [(None, line, None) for line in (text or '').split('\n')] if text else []
-    return [(seg['speaker'], seg['text'], seg['start_time']) for seg in segments]
+    # Nothing checks the values of a stored transcript
+    return [(None if seg['speaker'] is None else str(seg['speaker']), str(seg['text'] or ''), _time(seg['start_time']))
+            for seg in segments]
+
+
+def _time(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < 1e9:
+        return None
+    return value
 
 
 def _parts(old, new, budget):

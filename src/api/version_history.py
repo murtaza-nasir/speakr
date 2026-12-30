@@ -7,7 +7,6 @@ from flask import Blueprint, current_app, jsonify, request
 from flask_login import current_user, login_required
 
 from src.database import db
-from src.models import TextVersion
 from src.services import audit, version_history
 from src.services.edit_conflicts import newer_text_refusal
 from src.api.access_http import authorized_response
@@ -21,20 +20,20 @@ version_history_bp = Blueprint('version_history', __name__)
 VERSIONS = '/api/recordings/<int:recording_id>/versions'
 
 
-def _own(recording_id, effect):
+def _own(recording_id, effect, feature=True):
     """The recording, or the refusal. Only the owner sees that there is a
     history: an earlier version can hold a text that was removed before the
     recording was shared."""
     recording, error = authorized_response(recording_id, current_user, VIEW)
     if error:
         return None, error
-    if not is_owner(recording, current_user) or not version_history.is_on(current_user):
+    if not is_owner(recording, current_user) or feature and not version_history.is_on(current_user):
         return None, (jsonify(api_error('not_found')), 404)
     return (recording, None) if effect == VIEW else authorized_response(recording_id, current_user, effect)
 
 
 def _version(recording, version_id):
-    version = TextVersion.query.filter_by(recording_id=recording.id, id=version_id).first()
+    version = version_history.version_of(recording, version_id)
     return version, None if version else (jsonify(api_error('not_found')), 404)
 
 
@@ -108,6 +107,7 @@ def restore_version(recording_id, version_id):
         if refusal:
             return refusal
 
+        before = {v.id for v in version_history.versions_of(recording, field)}
         undone = data.get('undo') is True and version_history.drop_if_newest(recording, version)
         version_history.because(recording, None if undone else 'restore')
         _put_back(recording, column, text)
@@ -120,8 +120,8 @@ def restore_version(recording_id, version_id):
             reindex_recording_chunks_async(recording.id)
         export_recording(recording.id)
         from src.api.recordings import _web_recording
-        newest = next(iter(version_history.versions_of(recording, field)), None)
-        kept = newest.id if newest is not None and not undone and newest.reason == 'restore' else None
+        # The version this restore made; none when nothing was replaced
+        kept = next((v.id for v in version_history.versions_of(recording, field) if v.id not in before), None)
         return jsonify({'success': True, 'recording': _web_recording(recording), 'undo': kept})
     except Exception as e:
         db.session.rollback()
@@ -149,7 +149,8 @@ def _put_back(recording, column, text):
 @login_required
 @audit.emits('recording.edited')
 def delete_versions(recording_id):
-    recording, error = _own(recording_id, EDIT)
+    # Also while the history is off: what is stored can always be deleted
+    recording, error = _own(recording_id, EDIT, feature=False)
     if error:
         return error
     version_history.forget([recording.id])

@@ -10,8 +10,10 @@ from bisect import bisect_left
 from collections import Counter
 from difflib import SequenceMatcher
 
-# The largest range given to difflib, as pairs of equal pieces to look at
+# The largest range given to difflib, as pairs of equal pieces to look at, and
+# the most of all ranges together
 MAX_PAIRS = 4000
+MAX_PAIRS_IN_ALL = 200000
 
 
 def pairs_to_compare(a, b):
@@ -44,7 +46,7 @@ def _unique_matches(a, b):
 
 def aligned(a, b):
     """The opcodes of difflib for two lists: (tag, a from, a to, b from, b to)."""
-    codes = []
+    codes, budget = [], [MAX_PAIRS_IN_ALL]
 
     def add(tag, i1, i2, j1, j2):
         if i1 == i2 and j1 == j2:
@@ -65,7 +67,9 @@ def aligned(a, b):
         while i2 - end > i1 and j2 - end > j1 and a[i2 - end - 1] == b[j2 - end - 1]:
             end += 1
         old, new = a[i1:i2 - end], b[j1:j2 - end]
-        if old and new and pairs_to_compare(old, new) <= MAX_PAIRS:
+        pairs = pairs_to_compare(old, new) if old and new else 0
+        budget[0] -= pairs
+        if old and new and pairs <= MAX_PAIRS and budget[0] >= 0:
             for tag, x1, x2, y1, y2 in SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
                 add(tag, i1 + x1, i1 + x2, j1 + y1, j1 + y2)
         else:

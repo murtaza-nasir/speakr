@@ -15,7 +15,7 @@ def _number(value):
         return None
     try:
         return float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         pass
     if isinstance(value, str) and ':' in value:
         try:

@@ -41,10 +41,12 @@ These settings take effect without a restart. The environment variable sets the 
 
 | Setting | Environment variable | Default | Effect |
 |---|---|---|---|
-| `enable_version_history` | `ENABLE_VERSION_HISTORY` | `false` | Earlier versions are kept from the time this setting is turned on. When it is turned off, no new versions are kept, and the stored ones are hidden until they reach their age limit. |
+| `enable_version_history` | `ENABLE_VERSION_HISTORY` | `false` | Earlier versions are kept from the time this setting is turned on. When it is turned off, no new versions are kept, and the stored ones are hidden and removed at their age limit. With an age limit of `0`, they stay in the database. |
 | `version_history_days` | `VERSION_HISTORY_DAYS` | `90` | Days after which a version is removed. `0` keeps the versions without a limit of time. |
 | `version_history_max_versions` | `VERSION_HISTORY_MAX_VERSIONS` | `20` | Versions kept of each transcript, summary and notes. The oldest are removed first. |
-| `version_history_max_kb` | `VERSION_HISTORY_MAX_KB` | `1024` | Space for the versions of one recording, in KB. The oldest are removed first. |
+| `version_history_max_kb` | `VERSION_HISTORY_MAX_KB` | `1024` | Space for the versions of one recording, in KB. The oldest versions of the text that takes the most space are removed first. |
+
+When people with edit access change a recording many times, their changes are combined into one version as soon as the limits are reached, so that the versions of the owner are kept.
 
 The versions are stored in the database. The newest version of a text is a compressed copy, about a quarter of the size of a transcript, and each older version is stored as the differences from the next one. A few corrected words take less than 1 KB. The versions are included in database backups.
 

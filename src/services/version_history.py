@@ -62,15 +62,15 @@ def _number(value):
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-def canonical(text):
+def canonical(text, field='transcript'):
     """The text in one spelling. A transcript is stored by the server and by
     the browser as different JSON of the same segments (spaces, 1.0 and 1)."""
     text = text or ''
-    if not text.startswith('['):
+    if field != 'transcript' or not text.startswith('['):
         return text
     try:
         data = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):
         return text
     if not isinstance(data, list) or not all(isinstance(seg, dict) for seg in data):
         return text
@@ -141,13 +141,16 @@ def because(recording, reason):
     db.session.info.setdefault('version_reasons', {})[recording.id] = reason
 
 
-def _is_kept_text(text):
+def _is_kept_text(text, field):
     """Whether this is a text a person would want back, not an error or a
     note of the processing."""
     from src.services.recording_filters import SUMMARY_NEEDS_PREFIXES
     from src.utils.error_formatting import is_transcription_error
-    return (bool((text or '').strip()) and not is_transcription_error(text)
-            and not text.startswith(tuple(SUMMARY_NEEDS_PREFIXES)))
+    if not (text or '').strip():
+        return False
+    if field == 'transcript':
+        return not is_transcription_error(text)
+    return field != 'summary' or not text.startswith(tuple(SUMMARY_NEEDS_PREFIXES))
 
 
 def _actor():
@@ -228,10 +231,10 @@ def keep_replaced(session, recording, now):
 
 
 def _keep(session, recording, owner, field, old, new, reason, now):
-    old, new = canonical(old), canonical(new)
+    old, new = canonical(old, field), canonical(new, field)
     if _shown(old) == _shown(new):
         return
-    if not _is_kept_text(old):
+    if not _is_kept_text(old, field):
         # A canceled run puts the text back: it is no earlier version then
         newest = _newest(session, recording.id, field) if new else None
         if newest is not None and _unpack(newest.data) == new:
@@ -256,12 +259,18 @@ def _keep(session, recording, owner, field, old, new, reason, now):
         _update(session, newest, last_at=now)
         return
     data = _pack(old)
+    by_other = newest is not None and newest.user_id not in (owner.id, None)
+    if by_other and not _has_room(session, recording.id, field, len(data)):
+        # The replaced text was written by somebody else. It never pushes out
+        # what the owner had: the change is added to the newest version.
+        _update(session, newest, last_at=now, user_id=user_id, token_name=token_name)
+        return
     if newest is not None:
         _store_as_changes(session, newest, old)
     session.execute(_table().insert().values(
         recording_id=recording.id, field=field, replaced_at=now, last_at=now, reason=reason, user_id=user_id,
         token_name=token_name, is_whole=True, size=len(data), data=data))
-    session.info.setdefault('version_limits', set()).add((recording.id, field))
+    session.info.setdefault('version_limits', set()).add(recording.id)
 
 
 def _store_as_changes(session, version, newer_text):
@@ -282,27 +291,51 @@ def _drop_newest(session, newest):
     session.execute(table.delete().where(table.c.id == newest.id))
 
 
+def _sizes(session, recording_id):
+    """{field: [(id, size)]}, newest first."""
+    table = _table()
+    rows = {}
+    for vid, field, size in session.execute(
+            select(table.c.id, table.c.field, table.c.size).where(table.c.recording_id == recording_id)
+            .order_by(table.c.id.desc())):
+        rows.setdefault(field, []).append((vid, size))
+    return rows
+
+
+def _limits():
+    return system_settings.get('version_history_max_versions'), system_settings.get('version_history_max_kb') * 1024
+
+
+def _has_room(session, recording_id, field, size):
+    """Whether one more version fits without removing another."""
+    most, limit = _limits()
+    rows = _sizes(session, recording_id)
+    total = sum(size for versions in rows.values() for _id, size in versions)
+    return len(rows.get(field, ())) < most and total + size <= limit
+
+
 def apply_limits(session):
     """Delete the oldest versions past the limits (the after_flush listener)."""
     touched = session.info.pop('version_limits', None)
     if not touched:
         return
-    table = _table()
-    most = system_settings.get('version_history_max_versions')
-    limit = system_settings.get('version_history_max_kb') * 1024
+    most, limit = _limits()
     gone = []
-    for recording_id in {rid for rid, _field in touched}:
-        count, total = {}, 0
-        # Newest first over all texts, so a limit takes the oldest of any text.
-        # A version is made from the newer ones, so none after it is needed.
-        for vid, field, size in session.execute(
-                select(table.c.id, table.c.field, table.c.size).where(table.c.recording_id == recording_id)
-                .order_by(table.c.id.desc())):
-            count[field] = count.get(field, 0) + 1
-            total += size
-            if count[field] > most or total > limit:
-                gone.append(vid)
+    for recording_id in touched:
+        rows = _sizes(session, recording_id)
+        for versions in rows.values():
+            gone += [vid for vid, _size in versions[most:]]
+            del versions[most:]
+        # The text that takes the most space gives up its oldest version, so
+        # a long transcript does not push out the notes.
+        totals = {field: sum(size for _id, size in versions) for field, versions in rows.items()}
+        while sum(totals.values()) > limit:
+            field = max(totals, key=totals.get)
+            vid, size = rows[field].pop()
+            totals[field] -= size
+            gone.append(vid)
     if gone:
+        table = _table()
         session.execute(table.delete().where(table.c.id.in_(gone)))
 
 
@@ -338,11 +371,19 @@ def forget_of_user(user):
 def versions_of(recording, field):
     """The versions of one text, newest first, without their texts."""
     from src.models import TextVersion
-    query = TextVersion.query.filter_by(recording_id=recording.id, field=field)
+    return _within_the_days(TextVersion.query.filter_by(recording_id=recording.id, field=field)).order_by(
+        TextVersion.id.desc()).all()
+
+
+def _within_the_days(query):
+    from src.models import TextVersion
     days = system_settings.get('version_history_days')
-    if days > 0:
-        query = query.filter(TextVersion.replaced_at >= datetime.utcnow() - timedelta(days=days))
-    return query.order_by(TextVersion.id.desc()).all()
+    return query.filter(TextVersion.replaced_at >= datetime.utcnow() - timedelta(days=days)) if days > 0 else query
+
+
+def version_of(recording, version_id):
+    from src.models import TextVersion
+    return _within_the_days(TextVersion.query.filter_by(recording_id=recording.id, id=version_id)).first()
 
 
 def texts_from(recording, field, version_id):
@@ -352,7 +393,7 @@ def texts_from(recording, field, version_id):
                                       TextVersion.id >= version_id).order_by(TextVersion.id.desc()).all())
     if not chain or chain[-1].id != version_id:
         return None
-    after = canonical(getattr(recording, COLUMNS[field]))
+    after = canonical(getattr(recording, COLUMNS[field]), field)
     text = None
     for version in chain:
         if text is not None:

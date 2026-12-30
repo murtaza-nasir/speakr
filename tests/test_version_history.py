@@ -279,7 +279,8 @@ def test_the_limits_remove_the_oldest(case):
         _pause(rid)
     with app.app_context():
         assert sum(r.size for r in TextVersion.query.filter_by(recording_id=rid)) <= 4 * 1024
-    assert _texts(rid, 'notes') == noise[2:0:-1] and _versions(owner, rid, 'summary') == []
+    # The notes take the space, so the notes give it up
+    assert _texts(rid, 'notes') == noise[2:0:-1] and len(_versions(owner, rid, 'summary')) == 3
 
 
 def test_old_versions_are_hidden_and_removed(case):
@@ -496,3 +497,102 @@ def test_a_long_session_makes_a_version_each_hour(case):
         db.session.commit()
     _save(owner, rid, summary='Third')
     assert _texts(rid, 'summary') == ['Second', 'First summary']
+
+
+def test_an_editor_does_not_push_out_the_versions_of_the_owner(case):
+    rid, owner, editor, *_ = case
+    with app.app_context():
+        system_settings.save('version_history_max_versions', '3')
+        system_settings.save('version_history_max_kb', '8')
+    _save(owner, rid, notes='Second notes')
+    _transcript(owner, rid, _edited(0, 'By the owner'))
+    mine = vh.canonical(_edited(0, 'By the owner'))
+    rng = random.Random(2)
+    for i in range(6):
+        junk = ''.join(rng.choices('abcdefghijklmnopqrstuvwxyz0123456789', k=6000))
+        _transcript(editor, rid, _edited(1, junk))
+        _pause(rid, 61)
+    assert mine in _texts(rid, 'transcript') and vh.canonical(FIRST) in _texts(rid, 'transcript')
+    assert _texts(rid, 'notes') == ['First notes']
+    # A text of the owner written since then is kept when the editor replaces it
+    _transcript(owner, rid, _edited(0, 'Again by the owner'))
+    _transcript(editor, rid, _edited(0, 'Replaced'))
+    assert vh.canonical(_edited(0, 'Again by the owner')) in _texts(rid, 'transcript')
+
+
+def test_a_transcript_with_odd_values_is_shown(case):
+    rid, owner, *_ = case
+    odd = '[{"speaker":5,"sentence":"x","start_time":NaN},{"speaker":{"a":1},"sentence":"y","start_time":1' + '0' * 400 + '}]'
+    with app.app_context():
+        db.session.get(Recording, rid).transcription = odd
+        db.session.commit()
+    _transcript(owner, rid, FIRST)
+    vid = _versions(owner, rid)[0]['id']
+    for mode in ('', '?compare=edit'):
+        reply = owner.get(f'/api/recordings/{rid}/versions/{vid}{mode}')
+        assert reply.status_code == 200 and b'NaN' not in reply.data
+    assert vh.canonical('[' * 100000) == '[' * 100000
+
+
+def test_notes_are_kept_as_they_were_written(case):
+    rid, owner, *_ = case
+    first = '[{"a": 1.0, "a": 2}]'
+    _save(owner, rid, notes=first, summary='[Summary of the call](https://example.com)')
+    _pause(rid)
+    _save(owner, rid, notes='Processing failed twice', summary='Second')
+    _pause(rid)
+    _save(owner, rid, notes='Third')
+    assert _texts(rid, 'notes')[:2] == ['Processing failed twice', first]
+    assert _texts(rid, 'summary')[0] == '[Summary of the call](https://example.com)'
+
+
+def test_a_restore_of_the_same_text_has_no_undo(case):
+    rid, owner, *_ = case
+    _save(owner, rid, summary='Second')
+    url = f'/api/recordings/{rid}/versions/'
+    vid = _versions(owner, rid, 'summary')[0]['id']
+    assert owner.post(f'{url}{vid}/restore').get_json()['undo']
+    assert owner.post(f'{url}{vid}/restore').get_json()['undo'] is None
+
+
+def test_an_expired_version_is_not_found_and_a_hidden_history_can_be_deleted(case):
+    rid, owner, editor, *_ = case
+    _save(owner, rid, summary='Second')
+    vid = _versions(owner, rid, 'summary')[0]['id']
+    _pause(rid, 60 * 24 * 91)
+    assert owner.get(f'/api/recordings/{rid}/versions/{vid}').status_code == 404
+    with app.app_context():
+        system_settings.save('enable_version_history', 'false')
+    assert editor.delete(f'/api/recordings/{rid}/versions').status_code == 404
+    assert owner.delete(f'/api/recordings/{rid}/versions').status_code == 200
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).count() == 0
+
+
+def test_alternating_lines_and_blank_lines_are_compared_in_time():
+    pairs = [('a\nb\n' * 1000, 'a\nc\nb\n' * 700),
+             ('\n\n'.join(f'old {i} words' for i in range(5000)), '\n\n'.join(f'new {i} text' for i in range(5000))),
+             ('a b ' * 750, 'a a b b ' * 375), ('\n'.join(['a b ' * 60] * 400), '\n'.join(['a a b b ' * 30] * 400))]
+    started = time.monotonic()
+    for old, new in pairs:
+        assert vh._apply(new, vh._changes(new, old)) == old
+        compare(old, new)
+    assert time.monotonic() - started < 20
+
+
+def test_a_deleted_account_is_no_longer_named(case):
+    rid, owner, editor, stranger, uids = case
+    _save(editor, rid, summary='By the editor')
+    assert _versions(owner, rid, 'summary')[0]['by'] == 'Eddie Editor'
+    with app.app_context():
+        db.session.get(User, uids[2]).is_admin = True
+        extra = User(username=f'vh_gone_{rid}_{uids[0]}', email=f'gone_{rid}_{uids[0]}@local.test', password='x')
+        db.session.add(extra)
+        db.session.flush()
+        TextVersion.query.filter_by(recording_id=rid).update({'user_id': extra.id})
+        gone = extra.id
+        db.session.commit()
+    assert stranger.delete(f'/admin/users/{gone}').status_code == 200
+    with app.app_context():
+        assert TextVersion.query.filter_by(recording_id=rid).one().user_id is None
+    assert _versions(owner, rid, 'summary')[0]['by'] is None
