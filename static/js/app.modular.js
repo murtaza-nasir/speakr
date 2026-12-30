@@ -3229,8 +3229,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (currentView.value !== 'detail') currentView.value = 'detail';
                 selectedTab.value = 'notes';
                 mobileTab.value = 'notes';
-                // These two forms of the chat window cover the notes
-                if (['floating', 'dock-full'].includes(chatPanelState.value)) collapseChatPanel();
+                // Only docked over the transcript does the chat window leave the notes visible
+                if (!['collapsed', 'dock-left'].includes(chatPanelState.value)) collapseChatPanel();
             };
 
             const handleNoteTargetUnavailable = (targetId) => {

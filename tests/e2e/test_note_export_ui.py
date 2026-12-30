@@ -1054,6 +1054,20 @@ def test_a_link_in_the_preview_does_not_leave_the_dialog(app):
     _cancel_dialog(dialog)
 
 
+@pytest.mark.parametrize("state, stays", [("floating", 0), ("dock-right", 0), ("dock-full", 0), ("dock-left", 1)])
+def test_open_notes_shows_the_notes(app, state, stays):
+    _save(app, TITLE, notes="")
+    _basic_chat(app)
+    app.page.evaluate("state => { document.querySelector('#app')._vnode.component.setupState.chatPanelState = state; }", state)
+    chat = app.page.locator(".floating-chat-panel")
+    _save_dialog(app.page, _open_dialog(app.page, chat))
+    app.page.locator("#toastContainer .toast__action", has_text=en("chatExport.openNotes")).click()
+    app.page.wait_for_timeout(400)
+    assert chat.count() == stays
+    # A click on the notes meets the notes, not a window over them
+    app.page.locator("#rightMainColumn h2", has_text="Ambrose chat").first.click(timeout=WAIT)
+
+
 def test_open_notes_keeps_a_window_opened_since_the_save(app):
     _save(app, TITLE, notes="")
     _basic_chat(app)
