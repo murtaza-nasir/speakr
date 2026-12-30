@@ -1,6 +1,5 @@
 """Saved Ambrose chats: schema, service, limits, citations, retention."""
 
-import json
 import secrets
 from datetime import datetime, timedelta
 
@@ -128,12 +127,27 @@ def test_delete_removes_messages_and_stale_and_prune(case, monkeypatch):
         assert db.session.get(AmbroseChat, c2id) is None
 
 
+def test_mark_stale_never_touches_ask_chats(case, monkeypatch):
+    uid, _, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 0)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        recording_chat = chats.create_chat(user, 'recording', recording_id=rid)
+        ask_chat = chats.create_chat(user, 'ask', filters={})
+        _add_message(recording_chat.id, 1, 'user', 'recording question')
+        _add_message(ask_chat.id, 1, 'user', 'ask question')
+        for reason in ('trim', 'transcription', 'edit'):
+            # Only the first mark lands; later reasons must not overwrite it.
+            chats.mark_stale(rid, reason)
+            db.session.expire_all()
+            assert db.session.get(AmbroseChat, ask_chat.id).stale_at is None
+            assert db.session.get(AmbroseChat, ask_chat.id).stale_reason is None
+        assert db.session.get(AmbroseChat, recording_chat.id).stale_reason == 'trim'
+
+
 def test_citation_sources_store_no_quote_text_and_continue_numbers(case):
     with app.app_context():
-        segments = [
-            {'n': 1, 'segment_index': 3, 'start_time': 10.0, 'end_time': 12.0,
-             'speaker': 'Dana', 'verified': True},
-        ]
         content = 'We agreed [S3 "pricing is fixed"]. See [Sales @ 01:00](/recordings/7?t=60).'
         observed = [{'marker': '[S3 "pricing is fixed"]', 'segment_index': 3, 'start_time': 10.0,
                      'end_time': 12.0, 'speaker': 'Dana', 'verified': True}]
@@ -192,3 +206,96 @@ def test_serialize_hides_stop_requested_after_stream(case, monkeypatch):
         message.status = 'streaming'
         db.session.commit()
         assert chats.serialize_message(message, user)['stop_requested'] is True
+
+
+def test_serialize_user_message_has_exact_minimal_keys(case, monkeypatch):
+    uid, _, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        chat = chats.create_chat(user, 'recording', recording_id=rid)
+        message = _add_message(chat.id, 1, 'user', 'hello', client_message_id='client-id-0001')
+        payload = chats.serialize_message(message, user)
+        assert set(payload) == {
+            'id', 'seq', 'role', 'content', 'status', 'client_message_id',
+            'created_at', 'finished_at',
+        }
+        assert payload['role'] == 'user' and payload['status'] == 'complete'
+        assert payload['content'] == 'hello' and payload['client_message_id'] == 'client-id-0001'
+
+
+def test_serialize_chats_returns_batched_counts_and_active_flags(case, monkeypatch):
+    uid, _, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        active_chat = chats.create_chat(user, 'recording', recording_id=rid, title='Active')
+        _add_message(active_chat.id, 1, 'user', 'q1')
+        _add_message(active_chat.id, 2, 'assistant', 'a1')
+        _add_message(active_chat.id, 3, 'assistant', 'partial', status='streaming')
+
+        complete_chat = chats.create_chat(user, 'recording', recording_id=rid, title='Complete')
+        _add_message(complete_chat.id, 1, 'user', 'q2')
+        _add_message(complete_chat.id, 2, 'assistant', 'a2')
+
+        user_streaming = chats.create_chat(user, 'recording', recording_id=rid, title='User stream')
+        _add_message(user_streaming.id, 1, 'user', 'q3', status='streaming')
+
+        empty_chat = chats.create_chat(user, 'recording', recording_id=rid, title='Empty')
+
+        def fail_per_chat(*args, **kwargs):
+            raise AssertionError('serialize_chats must batch counts and active queries')
+
+        monkeypatch.setattr(chats, '_message_count', fail_per_chat)
+        monkeypatch.setattr(chats, '_has_active_stream', fail_per_chat)
+        summaries = chats.serialize_chats(
+            [active_chat, complete_chat, user_streaming, empty_chat], user)
+        by_id = {item['id']: item for item in summaries}
+        assert [item['id'] for item in summaries] == [
+            active_chat.id, complete_chat.id, user_streaming.id, empty_chat.id]
+        assert (by_id[active_chat.id]['message_count'],
+                by_id[active_chat.id]['has_active_stream']) == (3, True)
+        assert (by_id[complete_chat.id]['message_count'],
+                by_id[complete_chat.id]['has_active_stream']) == (2, False)
+        assert (by_id[user_streaming.id]['message_count'],
+                by_id[user_streaming.id]['has_active_stream']) == (1, False)
+        assert (by_id[empty_chat.id]['message_count'],
+                by_id[empty_chat.id]['has_active_stream']) == (0, False)
+
+
+def test_delete_helpers_scope_chats_and_messages(case, monkeypatch):
+    uid, other_id, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 0)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        other = db.session.get(User, other_id)
+        owner_recording = chats.create_chat(user, 'recording', recording_id=rid)
+        shared_recording = chats.create_chat(other, 'recording', recording_id=rid)
+        owner_ask = chats.create_chat(user, 'ask', filters={})
+        other_ask = chats.create_chat(other, 'ask', filters={})
+        for chat in (owner_recording, shared_recording, owner_ask, other_ask):
+            _add_message(chat.id, 1, 'user', f'message for {chat.id}')
+        ids = {
+            'owner_recording': owner_recording.id,
+            'shared_recording': shared_recording.id,
+            'owner_ask': owner_ask.id,
+            'other_ask': other_ask.id,
+        }
+
+        assert chats.delete_for_recording_recipient(rid, other_id) == 1
+        assert db.session.get(AmbroseChat, ids['shared_recording']) is None
+        assert AmbroseChatMessage.query.filter_by(chat_id=ids['shared_recording']).count() == 0
+        for key in ('owner_recording', 'owner_ask', 'other_ask'):
+            assert db.session.get(AmbroseChat, ids[key]) is not None
+
+        assert chats.delete_for_recording(rid) == 1
+        assert db.session.get(AmbroseChat, ids['owner_recording']) is None
+        assert AmbroseChatMessage.query.filter_by(chat_id=ids['owner_recording']).count() == 0
+        for key in ('owner_ask', 'other_ask'):
+            assert db.session.get(AmbroseChat, ids[key]) is not None
+
+        assert chats.delete_for_user(uid) == 1
+        assert db.session.get(AmbroseChat, ids['owner_ask']) is None
+        assert AmbroseChatMessage.query.filter_by(chat_id=ids['owner_ask']).count() == 0
+        assert db.session.get(AmbroseChat, ids['other_ask']) is not None

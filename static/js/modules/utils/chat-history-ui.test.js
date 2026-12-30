@@ -4,9 +4,10 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import {
-    CHAT_GROUPS, CHAT_TITLE_MAX, chatActivityTime, chatActivityTimestamp,
+    CHAT_GROUPS, CHAT_POLL_BACKOFF_AFTER_MS, CHAT_POLL_BACKOFF_MS, CHAT_POLL_INTERVAL_MS,
+    CHAT_TITLE_MAX, chatActivityTime, chatActivityTimestamp,
     chatGroupKey, chatHistoryConfig, chatHistoryErrorStatus, chatListViewState,
-    chatMessageCount, chatTitle, chatTitleErrorKey, createDebouncer, groupChats,
+    chatMessageCount, chatPollDelay, chatTitle, chatTitleErrorKey, createDebouncer, groupChats,
     latestChatByActivity, messageCountText, normalizeChatTitle,
     pickNextChatAfterDelete, sortChats,
 } from './chat-history-ui.js';
@@ -156,6 +157,23 @@ describe('ordering, grouping and states', () => {
         expect(chatHistoryErrorStatus('no_message_provided')).toBe(400);
         expect(chatHistoryErrorStatus('message_too_long')).toBe(400);
         expect(chatHistoryErrorStatus('unexpected_error')).toBe(500);
+    });
+});
+
+describe('poll delay (spec 8.5)', () => {
+    it('polls every 2 seconds before 30 seconds and backs off to 5 seconds after', () => {
+        expect(CHAT_POLL_INTERVAL_MS).toBe(2000);
+        expect(CHAT_POLL_BACKOFF_MS).toBe(5000);
+        expect(CHAT_POLL_BACKOFF_AFTER_MS).toBe(30000);
+        expect(chatPollDelay(0)).toBe(2000);
+        expect(chatPollDelay(29999)).toBe(2000);
+        expect(chatPollDelay(30000)).toBe(5000);
+        expect(chatPollDelay(120000)).toBe(5000);
+    });
+
+    it('honours caller interval and backoff overrides', () => {
+        expect(chatPollDelay(100, { intervalMs: 250, backoffMs: 900, afterMs: 1000 })).toBe(250);
+        expect(chatPollDelay(1000, { intervalMs: 250, backoffMs: 900, afterMs: 1000 })).toBe(900);
     });
 });
 

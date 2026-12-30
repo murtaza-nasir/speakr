@@ -269,8 +269,10 @@ export function numberAnswer(content, segmentSources, prior, persistedSources) {
                 };
                 if (stored.available !== undefined) entry.available = !!stored.available;
                 const n = numberOf(entry, stored.n);
-                return placeholder({ n, kind: 'library', recording_id: recordingId, seconds,
-                    title: entry.title !== null && entry.title !== undefined ? entry.title : title });
+                const occurrence = { n, kind: 'library', recording_id: recordingId, seconds,
+                    title: entry.title !== null && entry.title !== undefined ? entry.title : title };
+                if (entry.available === false) occurrence.available = false;
+                return placeholder(occurrence);
             }
             const entry = { kind: 'library', recording_id: recordingId, title };
             const n = numberOf(entry);
@@ -290,19 +292,24 @@ export function formatClock(seconds) {
         : m + ':' + String(sec).padStart(2, '0');
 }
 
-/** A library source's title, or its id when the model gave none. */
-export const sourceTitle = (source) => (source && source.title) || ('#' + (source ? source.recording_id : ''));
+/** A library source's title (never an internal recording id). */
+export const sourceTitle = (source) => (source && typeof source.title === 'string' ? source.title : '');
+
+/** Whether a library source's recording is still available to the user. */
+export const sourceAvailable = (source) => !(source && source.available === false);
 
 /**
  * An answer as plain text for copy and download: citations as [n] and the
  * sources listed under `label`.
  */
-export function plainAnswer(content, segmentSources, prior, label, persistedSources) {
+export function plainAnswer(content, segmentSources, prior, label, persistedSources, unavailableLabel = '') {
     const { text, occurrences, sources } = numberAnswer(content, segmentSources, prior, persistedSources);
     const plain = text.replace(PLACEHOLDER_RE, (_m, k) => `[${occurrences[Number(k)].n}]`);
     if (!sources.length) return plain;
     const lines = sources.map((s) => {
-        if (s.kind === 'library') return `${s.n}. ${sourceTitle(s)}`;
+        if (s.kind === 'library') {
+            return `${s.n}. ${sourceTitle(s) || (sourceAvailable(s) ? '' : unavailableLabel || '')}`;
+        }
         const head = [s.start_time != null ? formatClock(s.start_time) : '', s.speaker || ''].filter(Boolean).join(' ');
         const quote = s.quote ? `“${s.quote}”` : '';
         return `${s.n}. ${[head, quote].filter(Boolean).join(': ')}`;

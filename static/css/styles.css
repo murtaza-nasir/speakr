@@ -6029,6 +6029,18 @@ select:disabled {
     text-decoration: none;
 }
 .chat-sources__title:hover { text-decoration: underline; }
+.chat-cite--unavailable {
+    border-style: dashed;
+    color: var(--text-muted);
+    background-color: transparent;
+    cursor: default;
+}
+.chat-sources__title--unavailable {
+    color: var(--text-muted);
+    font-style: italic;
+    text-decoration: none;
+}
+.chat-sources__title--unavailable:hover { text-decoration: none; }
 .assistant-timeline { position: relative; }
 .assistant-steps {
     margin-bottom: var(--sp-2);

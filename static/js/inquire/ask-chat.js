@@ -6,7 +6,7 @@
  */
 
 import { turnsFromServer } from '../modules/assistant/chat.js';
-import { priorNumbers } from '../modules/assistant/citations.js';
+import { priorNumbers, sourceAvailable, sourceTitle } from '../modules/assistant/citations.js';
 import { renderAnswer } from '../modules/assistant/render.js';
 
 /**
@@ -98,9 +98,32 @@ export function memoryStateAfterCompaction(previous, messagesLength, sentFromInd
     });
 }
 
-/** Convert one saved Ask chat page to turns and restore its memory/context state. */
+/**
+ * The library sources of one answer for the Word download, as {n, title, url}
+ * in shown order. Unavailable or untitled library sources are omitted: there
+ * is no live recording to link to and never an internal recording id.
+ */
+export function libraryDownloadSources(message) {
+    if (!message || message.role !== 'assistant') return undefined;
+    const rendered = Array.isArray(message.sources) && message.sources.length
+        ? message.sources
+        : (Array.isArray(message.persistedSources) ? message.persistedSources : []);
+    const library = rendered.filter((s) => s && s.kind === 'library'
+        && s.recording_id !== null && s.recording_id !== undefined
+        && sourceAvailable(s) && sourceTitle(s));
+    if (!library.length) return undefined;
+    return library.map((s) => ({ n: s.n, title: sourceTitle(s), url: '/recordings/' + s.recording_id }));
+}
+
+/**
+ * Convert one saved Ask chat page to turns and restore its memory/context state.
+ * `options.turns` may carry turns the chat store already converted and
+ * rendered, so opening a saved chat converts and renders only once.
+ */
 export function hydrateAskChat(chat, rawMessages, options = {}) {
-    const turns = savedTurnsFromServer(rawMessages, options);
+    const turns = options && Array.isArray(options.turns)
+        ? options.turns
+        : savedTurnsFromServer(rawMessages, options);
     const memoryState = memoryStateFromChat(chat, turns, options.previousMemory || null);
     const rawUsage = Number(chat && chat.context_usage);
     const contextUsage = Number.isFinite(rawUsage) ? Math.max(0, Math.min(100, rawUsage)) : 0;

@@ -335,7 +335,6 @@ def test_llm_error_body_is_not_logged_at_info(log):
 
 
 def test_failed_summary_stores_the_provider_message_without_the_transcript(world, log):
-    import src.services.llm as llm
     from src.services.error_classification import SummaryStepFailed
     with app.app_context():
         rec = db.session.get(Recording, world.rec)
@@ -577,3 +576,76 @@ def test_loggable_path_and_error():
     # A stored upload named in the text is replaced even when it was not passed in.
     assert "Jane" not in loggable_error(RuntimeError(f"cannot open {stored}"))
     assert "Jane" not in loggable_error(OSError("[Errno 2] No such file: '/watch/Jane Doe.mp3'"), "/watch/Jane Doe.mp3")
+
+
+# --- saved Ambrose chat surfaces (persistent chats privacy) -------------------
+
+def test_saved_chat_contracts_disable_question_and_error_debug_logging():
+    from src.services.ambrose_answer.contract import ASK, API_V1, SAVED_ASK, SAVED_RECORDING, contract_for
+    assert contract_for('saved_ask') is SAVED_ASK
+    assert contract_for('saved_recording') is SAVED_RECORDING
+    for contract in (SAVED_ASK, SAVED_RECORDING):
+        assert contract.log_question_debug is False
+        assert contract.debug_stream_error is False
+        assert '{error}' not in contract.budget_log
+        assert contract.budget_log == 'Saved Ambrose chat token budget exceeded for user {user_id}'
+    assert ASK.log_question_debug is True and API_V1.log_question_debug is True
+    assert ASK.debug_stream_error is True and API_V1.debug_stream_error is True
+    assert '{error}' in ASK.budget_log and '{error}' in API_V1.budget_log
+
+
+def _saved_surface_events(monkeypatch, world, surface, question, error):
+    from src.services.ambrose_answer import AnswerRequest, answer_events
+    from src.services.ambrose_answer import stream as answer_stream
+    import src.services.inquire_agent as inquire_agent
+
+    monkeypatch.setattr(answer_stream, 'get_temperature', lambda kind: 0.7)
+    monkeypatch.setattr(answer_stream, 'get_chat_config', lambda: {'model_name': 'test-model'})
+    monkeypatch.setattr(inquire_agent, 'agent_enabled', lambda: False)
+
+    def fail(*args, **kwargs):
+        raise error
+
+    if surface == 'saved_ask':
+        monkeypatch.setattr(answer_stream, 'legacy_inquire_chat', fail)
+    else:
+        monkeypatch.setattr(answer_stream, 'call_chat_completion', fail)
+    with app.test_request_context('/api/chats/1/messages', method='POST'):
+        user = db.session.get(User, world.user)
+        target = db.session.get(Recording, world.rec) if surface == 'saved_recording' else None
+        request = AnswerRequest(
+            surface=surface, target=target, question=question, history=[],
+            filters={} if surface == 'saved_ask' else None, mode=None, user=user)
+        stream = answer_events(request)
+    return list(stream)
+
+
+@pytest.mark.parametrize('surface', ['saved_ask', 'saved_recording'])
+def test_saved_chat_error_logs_omit_question_and_provider_text(world, log, monkeypatch, surface):
+    question = f"private-{surface}-question-marker"
+    secret_error = f"private-{surface}-provider-error-marker"
+    events = _saved_surface_events(
+        monkeypatch, world, surface, question, RuntimeError(secret_error))
+    assert any('error' in event for event in events)
+    all_log = _messages(log)
+    assert question not in all_log
+    assert secret_error not in all_log
+    default_log = _messages(log, at_least=logging.INFO)
+    assert "RuntimeError" in default_log
+    if surface == 'saved_ask':
+        assert (f"Saved Ambrose chat - User: {world.user}, Query: {len(question)} characters"
+                in default_log)
+    else:
+        assert f"Error during chat stream generation for recording {world.rec}" in default_log
+
+
+@pytest.mark.parametrize('surface', ['saved_ask', 'saved_recording'])
+def test_saved_chat_budget_log_omits_error_text(world, log, monkeypatch, surface):
+    from src.services.budget import TokenBudgetExceeded
+    secret_error = f"private-{surface}-budget-marker"
+    events = _saved_surface_events(
+        monkeypatch, world, surface, "Budget question", TokenBudgetExceeded(secret_error))
+    assert events == [{'error': secret_error, 'budget_exceeded': True}]
+    messages = [record.getMessage() for record in log.records]
+    assert f"Saved Ambrose chat token budget exceeded for user {world.user}" in messages
+    assert all(secret_error not in message for message in messages)

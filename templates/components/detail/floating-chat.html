@@ -164,8 +164,11 @@
                  recording-chats.js chatDrawerPlacement). -->
             <div class="floating-chat-body" :class="persistentMode && chatListOpen ? 'is-drawer-' + chatDrawerPlacement : ''">
                 <aside v-if="persistentMode && chatListOpen" class="recording-chat-drawer"
-                       id="chat-history-drawer" role="complementary"
+                       id="chat-history-drawer"
+                       :role="chatDrawerPlacement === 'replace' ? 'dialog' : 'complementary'"
+                       :aria-modal="chatDrawerPlacement === 'replace' ? 'true' : null"
                        :aria-label="t('chatHistory.title')" data-chat-drawer
+                       @keydown="onChatDrawerKeydown"
                        @mousedown.stop @touchstart.stop>
                     <div class="recording-chat-drawer__head">
                         <h3 class="recording-chat-drawer__title" v-text="t('chatHistory.title')"></h3>

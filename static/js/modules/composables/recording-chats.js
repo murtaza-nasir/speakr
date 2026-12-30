@@ -17,11 +17,13 @@
  */
 
 import {
+    CHAT_POLL_INTERVAL_MS,
     CHAT_SEARCH_DEBOUNCE_MS,
     chatActivityTime,
     chatHistoryConfig,
     chatHistoryErrorStatus,
     chatListViewState,
+    chatPollDelay,
     chatTitle,
     chatTitleErrorKey,
     createDebouncer,
@@ -31,6 +33,7 @@ import {
     pickNextChatAfterDelete,
     sortChats,
 } from '../utils/chat-history-ui.js';
+import { focusFirst, trapTabKey } from '../utils/focus-trap.js';
 import {
     chatDrawerPlacement,
     chatPersistenceStatus,
@@ -183,7 +186,7 @@ export function useRecordingChats({
     const watchDraft = (thread) => {
         if (draftStops.has(thread)) return;
         const stop = watch(() => thread.input, (value) => {
-            if (!thread.trackDraft || !thread.isDraft || !thread.scope) return;
+            if (!thread.trackDraft || !thread.scope) return;
             try { store.setDraftText(thread.scope, typeof value === 'string' ? value : ''); } catch (_) { /* gone */ }
         }, { flush: 'sync' });
         draftStops.set(thread, stop);
@@ -200,7 +203,13 @@ export function useRecordingChats({
         if (!scope) return fallbackThread;
         const key = draftKeyFor(scope);
         let thread = threads.get(key);
-        if (thread && !reset) return thread;
+        if (thread && !reset) {
+            const stored = (() => {
+                try { return store.draftText(scope) || ''; } catch (_) { return ''; }
+            })();
+            if (thread.input !== stored) thread.input = stored;
+            return thread;
+        }
         if (thread && reset) {
             thread.trackDraft = false;
             stopDraftWatcher(thread);
@@ -257,9 +266,9 @@ export function useRecordingChats({
             recording_id: (chat && chat.recording_id) || (thread.chat && thread.chat.recording_id)
                 || existing.recording_id || thread.recordingId || currentRecordingId.value,
         });
-        thread.trackDraft = false;
-        stopDraftWatcher(thread);
         thread.isDraft = false;
+        thread.trackDraft = true;
+        watchDraft(thread);
         thread.chatId = chatId;
         thread.chat = merged;
         thread.scope = thread.scope || currentScope.value;
@@ -557,15 +566,13 @@ export function useRecordingChats({
     const chatRowCount = (chat) => messageCountText(chat, t, tc);
     const chatRowTime = (chat) => chatActivityTime(chat, {
         now: listNow.value,
-        locale: typeof window !== 'undefined' && window.i18n && window.i18n.getIntlLocale
-            ? window.i18n.getIntlLocale() : undefined,
+        locale: typeof window !== 'undefined' ? window.i18n?.getIntlLocale?.() : undefined,
     });
 
     // ------------------------------------------------------------ polling / refresh
     let pollTimer = null;
     let pollChatId = null;
     let pollStartedAt = 0;
-    let pollInterval = 2000;
     let listRefreshTimer = null;
     let contextRefreshTimer = null;
     let disabledTimer = null;
@@ -612,10 +619,8 @@ export function useRecordingChats({
         if (!thread || chatId === undefined || chatId === null) return;
         if (typeof document !== 'undefined' && document.hidden) return;
         pollChatId = chatId;
-        const elapsed = Date.now() - pollStartedAt;
-        pollInterval = elapsed > 30000 ? 5000 : 2000;
         if (pollTimer) clearTimeout(pollTimer);
-        pollTimer = setTimeout(() => { pollTimer = null; runPoll(); }, pollInterval);
+        pollTimer = setTimeout(() => { pollTimer = null; runPoll(); }, chatPollDelay(Date.now() - pollStartedAt, { intervalMs: CHAT_POLL_INTERVAL_MS }));
     };
 
     const startPoll = (thread, chatId) => {
@@ -626,7 +631,6 @@ export function useRecordingChats({
         stopPoll();
         pollChatId = chatId;
         pollStartedAt = Date.now();
-        pollInterval = 2000;
         schedulePoll(thread, chatId);
     };
 
@@ -715,7 +719,16 @@ export function useRecordingChats({
             return;
         }
         const scope = currentScope.value;
-        const result = await enqueueGet(() => store.get(id));
+        const streamingTurn = [...(thread.messages || [])].reverse().find((m) => m
+            && m.role === 'assistant' && (m.streaming || m.status === 'streaming'));
+        const sameStoreCurrent = store.state.current
+            && String(store.state.current.chatId) === String(id);
+        const afterSeq = sameStoreCurrent && streamingTurn
+            && streamingTurn.seq !== null && streamingTurn.seq !== undefined
+            && isFinite(Number(streamingTurn.seq))
+            ? Math.max(0, Number(streamingTurn.seq) - 1) : null;
+        const result = await enqueueGet(() => (afterSeq === null
+            ? store.get(id) : store.get(id, { afterSeq })));
         if (!isPersistent.value || currentScope.value !== scope
                 || activeThread.value !== thread || String(openChatId.value) !== String(id)) {
             return;
@@ -741,6 +754,7 @@ export function useRecordingChats({
             schedulePoll(thread, id);
         } else {
             applyRowFromThread(thread, { has_active_stream: false });
+            deletePending(id);
             stopPoll();
             scheduleListRefresh();
         }
@@ -804,10 +818,12 @@ export function useRecordingChats({
         void reason;
         if (!isPersistent.value) return;
         if (contextRefreshTimer) clearTimeout(contextRefreshTimer);
+        const token = recordingToken;
         contextRefreshTimer = setTimeout(async () => {
             contextRefreshTimer = null;
-            if (!isPersistent.value) return;
+            if (!isPersistent.value || token !== recordingToken) return;
             await loadChatList({ q: chatSearchQuery.value });
+            if (!isPersistent.value || token !== recordingToken) return;
             await refreshOpenFromServer({ showError: false });
         }, 50);
     };
@@ -876,7 +892,7 @@ export function useRecordingChats({
 
     const chatErrorFromStore = () => {
         const code = store.state.errorCode || 'chat_not_found';
-        const status = chatHistoryErrorStatus(code);
+        const status = store.state.errorStatus || chatHistoryErrorStatus(code);
         const error = new Error(chatErrorText(code, t));
         error.code = code;
         error.status = status;
@@ -907,9 +923,12 @@ export function useRecordingChats({
             if (!thread) {
                 thread = createThread(chatKeyFor(id), {
                     chatId: id, scope, recordingId: currentRecordingId.value, isDraft: false,
+                    trackDraft: true,
                 });
             } else {
                 thread.scope = scope;
+                thread.trackDraft = true;
+                watchDraft(thread);
                 if (thread.recordingId === null || thread.recordingId === undefined) {
                     thread.recordingId = currentRecordingId.value;
                 }
@@ -946,6 +965,10 @@ export function useRecordingChats({
                     has_active_stream: streaming,
                 }), { add: true, scopeHint: scope });
             }
+            const storedDraft = (() => {
+                try { return store.draftText(scope) || ''; } catch (_) { return ''; }
+            })();
+            thread.input = storedDraft;
             openError.value = null;
             openChatId.value = id;
             try { store.rememberLastChat(currentRecordingId.value, id); } catch (_) { /* ignored */ }
@@ -1046,6 +1069,23 @@ export function useRecordingChats({
         const scope = currentScope.value;
         if (!scope) return;
         const thread = activeThread.value;
+        if (thread && !thread.isDraft) {
+            const hasText = typeof thread.input === 'string' && thread.input.trim() !== '';
+            const hasUnsent = (thread.messages || []).some((m) => m && m.role === 'user' && m.notSent);
+            if (hasText || hasUnsent) {
+                const ok = await confirmDialog({
+                    title: tt('chatHistory.discardDraftTitle'),
+                    message: tt('chatHistory.discardDraftMessage'),
+                    confirmLabel: tt('chatHistory.discardDraftConfirm'),
+                    cancelLabel: tt('chatHistory.cancel'),
+                    danger: true,
+                });
+                if (!ok) return;
+                try { store.discardDraft(scope); } catch (_) { /* gone */ }
+                thread.input = '';
+                if (threads.get(draftKeyFor(scope))) ensureDraftThread(scope, { reset: true });
+            }
+        }
         if (thread && thread.isDraft) {
             if (thread.loading && thread.isDraft) return;
             const hasText = typeof thread.input === 'string' && thread.input.trim() !== '';
@@ -1108,7 +1148,21 @@ export function useRecordingChats({
         renamingChatId.value = chat.id;
         chatRenameValue.value = typeof chat.title === 'string' ? chat.title : '';
         nextTick(() => {
-            const input = typeof document !== 'undefined' ? document.querySelector('[data-chat-rename-input]') : null;
+            if (typeof document === 'undefined' || !document.querySelector) return;
+            const isActiveChat = activeChat.value
+                && String(activeChat.value.id) === String(chat.id);
+            const preferDrawer = chatListOpen.value && drawerPlacement.value === 'replace';
+            const selectors = (preferDrawer || !isActiveChat)
+                ? ['#chat-history-drawer', '[data-chat-titlebar]']
+                : ['[data-chat-titlebar]', '#chat-history-drawer'];
+            let input = null;
+            for (const selector of selectors) {
+                const root = document.querySelector(selector);
+                if (root && root.querySelector) {
+                    input = root.querySelector('[data-chat-rename-input]');
+                    if (input) break;
+                }
+            }
             if (input && input.focus) {
                 input.focus();
                 if (input.select) input.select();
@@ -1261,14 +1315,27 @@ export function useRecordingChats({
 
     // ------------------------------------------------------------ drawer / sheet / search focus
     let drawerOpener = null;
-    const focusChatSearch = () => {
+    const focusChatSearch = (containerSelector = null) => {
         nextTick(() => {
-            const el = chatSearchEl.value || (typeof document !== 'undefined'
-                ? document.querySelector('[data-chat-search]') : null);
+            if (typeof document === 'undefined' || !document.querySelector) return;
+            const container = containerSelector ? document.querySelector(containerSelector) : null;
+            const scoped = container && container.querySelector
+                ? container.querySelector('[data-chat-search]') : null;
+            const refEl = chatSearchEl.value;
+            const refInside = container && refEl && typeof container.contains === 'function'
+                && container.contains(refEl);
+            const el = scoped || (refInside ? refEl : (!container ? refEl : null));
             if (el && typeof el.focus === 'function') {
                 try { el.focus({ preventScroll: true }); } catch (_) { el.focus(); }
+            } else if (container) {
+                focusFirst(container);
             }
         });
+    };
+    const onChatDrawerKeydown = (event) => {
+        if (!event || event.key !== 'Tab') return;
+        if (drawerPlacement.value !== 'replace') return;
+        if (event.currentTarget) trapTabKey(event.currentTarget, event);
     };
     const setChatSearchInput = (el) => { chatSearchEl.value = el; };
 
@@ -1278,7 +1345,7 @@ export function useRecordingChats({
         chatListOpen.value = true;
         chatMenuOpen.value = false;
         loadChatList({ q: chatSearchQuery.value });
-        focusChatSearch();
+        focusChatSearch('#chat-history-drawer');
     };
     const closeChatList = ({ silent = false, noFocus = false } = {}) => {
         if (!chatListOpen.value) return;
@@ -1312,7 +1379,7 @@ export function useRecordingChats({
         loadChatList({ q: chatSearchQuery.value });
         if (utils && typeof utils.openChatsSheet === 'function') utils.openChatsSheet('chats');
         nextTick(() => {
-            nextTick(() => focusChatSearch());
+            nextTick(() => focusChatSearch('[data-phone-sheet="chats"] .ph-sheet'));
         });
     };
     const closeMobileSheet = () => {
@@ -1383,6 +1450,14 @@ export function useRecordingChats({
                             ? thread.recordingId : currentRecordingId.value));
                 patch.message_count = Math.max(Number(existing.message_count) || 0, countMessages(thread.messages));
                 if (type === 'chat') patch.has_active_stream = true;
+                if (type === 'replayed') {
+                    const replayStreaming = (thread.messages || []).some((m) => m
+                        && m.role === 'assistant' && (m.streaming || m.status === 'streaming'))
+                        || (meta.assistantMessage && (meta.assistantMessage.streaming
+                            || meta.assistantMessage.status === 'streaming'));
+                    patch.has_active_stream = replayStreaming ? true
+                        : (patch.has_active_stream !== undefined ? patch.has_active_stream : false);
+                }
                 if (id !== undefined && id !== null) {
                     upsertChatRow(id, Object.assign({}, existing, patch), scopeHint);
                 }
@@ -1416,7 +1491,20 @@ export function useRecordingChats({
                 adoptThreadAsChat(thread, id, thread.chat);
             }
             if (type === 'replayed' && id !== undefined && id !== null) {
-                removeActiveStream(id);
+                const stillStreaming = (thread.messages || []).some((m) => m
+                    && m.role === 'assistant' && (m.streaming || m.status === 'streaming'))
+                    || (meta.assistantMessage && (meta.assistantMessage.streaming
+                        || meta.assistantMessage.status === 'streaming'));
+                if (stillStreaming) {
+                    thread.remoteStreaming = true;
+                    thread.loading = true;
+                    if (thread === activeThread.value
+                            && String(openChatId.value) === String(id)) {
+                        startPoll(thread, id);
+                    }
+                } else {
+                    removeActiveStream(id);
+                }
             }
             if (type === 'replayed') scheduleListRefresh();
         } else if (type === 'stopping') {
@@ -1603,6 +1691,8 @@ export function useRecordingChats({
             pendingDisabledCode = null;
             return;
         }
+        ++recordingToken;
+        ++openRequestSeq;
         const active = activeThread.value;
         const legacy = legacyThread ? legacyThread() : null;
         let keepInput = '';
@@ -1652,8 +1742,34 @@ export function useRecordingChats({
         if (!thread) return;
         if (runtimeDisabled.value) return;
         const id = thread.chatId;
-        thread.remoteStreaming = false;
+        const stillStreaming = (thread.messages || []).some((m) => m
+            && m.role === 'assistant' && (m.streaming || m.status === 'streaming'));
+        thread.remoteStreaming = stillStreaming;
+        if (stillStreaming) thread.loading = true;
         if (id === undefined || id === null) return;
+        if (stillStreaming) {
+            if (store.state.activeStreams
+                    && typeof store.state.activeStreams.add === 'function') {
+                store.state.activeStreams.add(id);
+            }
+            const row = findChatInLists(id);
+            if (row) {
+                const patch = Object.assign({}, row, thread.chat || {}, {
+                    id,
+                    has_active_stream: true,
+                    message_count: Math.max(Number(row.message_count) || 0, countMessages(thread.messages)),
+                });
+                upsertChatRow(id, patch, thread.scope || currentScope.value);
+                thread.chat = Object.assign({}, thread.chat || {}, patch);
+            } else if (thread.chat) {
+                thread.chat = Object.assign({}, thread.chat, { has_active_stream: true });
+            }
+            if (thread === activeThread.value && String(openChatId.value) === String(id)) {
+                startPoll(thread, id);
+            }
+            scheduleListRefresh();
+            return;
+        }
         deletePending(id);
         removeActiveStream(id);
         const row = findChatInLists(id);
@@ -1689,6 +1805,12 @@ export function useRecordingChats({
         }
     };
     const onDocumentKeydown = (event) => {
+        if (event.key === 'Tab') {
+            const sheet = typeof document !== 'undefined' && document.querySelector
+                ? document.querySelector('[data-phone-sheet="chats"] .ph-sheet') : null;
+            if (sheet) trapTabKey(sheet, event);
+            return;
+        }
         if (event.key !== 'Escape') return;
         if (chatMenuOpen.value) {
             chatMenuOpen.value = false;
@@ -1714,6 +1836,8 @@ export function useRecordingChats({
     } catch (_) { /* no DOM */ }
 
     const onSignOut = () => {
+        ++recordingToken;
+        ++openRequestSeq;
         stopPoll();
         if (pollTimer) clearTimeout(pollTimer);
         if (listRefreshTimer) clearTimeout(listRefreshTimer);
@@ -1775,17 +1899,20 @@ export function useRecordingChats({
                 && String(rec.id) === String(targetRecordingId)) return false;
         const scope = currentScope.value;
         if (!scope) return false;
-        const thread = threads.get(draftKeyFor(scope));
-        if (thread && thread.loading && thread.isDraft) return false;
-        const threadText = thread && typeof thread.input === 'string' ? thread.input : '';
+        const active = activeThread.value;
+        if (active && active.loading && active.isDraft) return false;
+        const activeText = active && typeof active.input === 'string' ? active.input : '';
+        const activeUnsent = active
+            && (active.messages || []).some((m) => m && m.role === 'user' && m.notSent);
         const stored = (() => { try { return store.draftText(scope) || ''; } catch (_) { return ''; } })();
-        const unsent = thread && (thread.messages || []).some((m) => m && m.role === 'user' && m.notSent);
-        return !!(threadText.trim() || stored.trim() || unsent);
+        return !!(activeText.trim() || stored.trim() || activeUnsent);
     };
     const discardChatDraft = () => {
         const scope = currentScope.value;
         if (!scope) return;
         try { store.discardDraft(scope); } catch (_) { /* ignored */ }
+        const active = activeThread.value;
+        if (active && !active.isDraft) active.input = '';
         const thread = threads.get(draftKeyFor(scope));
         if (thread) {
             ensureDraftThread(scope, { reset: true });
@@ -1839,7 +1966,7 @@ export function useRecordingChats({
         // actions
         onRecordingChanged, onChatContextChanged, onRecordingsDeleted, onSignOut, dispose,
         openChat, retryOpenChat,
-        closeChatsDrawer, toggleChatsDrawer, openChatsFromMobile: openMobileSheet,
+        closeChatsDrawer, toggleChatsDrawer, onChatDrawerKeydown, openChatsFromMobile: openMobileSheet,
         selectChatFromList: openChatFromList, selectChatFromSheet: selectChatFromMobileSheet,
         onChatSearchInput, retryChatList, loadMoreChats, setChatSearchInput,
         newChat, beginChatRename, cancelChatRename, commitChatRename, promptChatRename,

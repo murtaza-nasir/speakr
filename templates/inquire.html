@@ -668,6 +668,8 @@
                         <aside v-if="railOpen" id="ask-history-rail"
                                class="ask-history-rail"
                                :class="{ 'is-overlay': isNarrow }"
+                               :role="isNarrow ? 'dialog' : 'complementary'"
+                               :aria-modal="isNarrow ? 'true' : null"
                                :aria-label="t('chatHistory.title')"
                                @keydown="onRailKeydown">
                             <div class="ask-rail-header">

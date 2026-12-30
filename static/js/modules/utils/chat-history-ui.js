@@ -9,6 +9,9 @@
 
 export const CHAT_TITLE_MAX = 120;
 export const CHAT_SEARCH_DEBOUNCE_MS = 250;
+export const CHAT_POLL_INTERVAL_MS = 2000;
+export const CHAT_POLL_BACKOFF_MS = 5000;
+export const CHAT_POLL_BACKOFF_AFTER_MS = 30000;
 
 export const CHAT_GROUPS = [
     { key: 'pinned', labelKey: 'chatHistory.groups.pinned' },
@@ -204,6 +207,15 @@ export function pickNextChatAfterDelete(chats, deletedId) {
     const list = Array.isArray(chats) ? chats : [];
     const next = list.find((chat) => chat && String(chat.id) !== String(deletedId));
     return next || null;
+}
+
+/** Polling delay: 2 s normally, backing off to 5 s after 30 s (spec 8.5). */
+export function chatPollDelay(elapsedMs, options = {}) {
+    const interval = options.intervalMs !== undefined ? Number(options.intervalMs) : CHAT_POLL_INTERVAL_MS;
+    const backoff = options.backoffMs !== undefined ? Number(options.backoffMs) : CHAT_POLL_BACKOFF_MS;
+    const after = options.afterMs !== undefined ? Number(options.afterMs) : CHAT_POLL_BACKOFF_AFTER_MS;
+    const elapsed = Number(elapsedMs) || 0;
+    return elapsed >= after ? backoff : interval;
 }
 
 /** The HTTP-like status the shared chat turns use for a store error code. */

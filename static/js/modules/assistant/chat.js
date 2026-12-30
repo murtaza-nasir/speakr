@@ -386,7 +386,7 @@ export function useAssistantChat(opts) {
         const index = list.indexOf(message);
         return plainAnswer(message.content, message.segmentSources,
             priorNumbers(list, index < 0 ? list.length : index), t('chat.sources'),
-            message.persistedSources);
+            message.persistedSources, t('chatHistory.unavailableSource'));
     };
 
     // ---------------------------------------------------------------- sending

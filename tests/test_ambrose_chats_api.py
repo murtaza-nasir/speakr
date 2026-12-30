@@ -1,6 +1,7 @@
 """Web routes for saved Ambrose chats: gates, CRUD, send/stop, import."""
 
 import json
+import logging
 import secrets
 from datetime import datetime, timedelta
 
@@ -479,12 +480,23 @@ def test_get_chat_pagination_serialization_and_access(env):
     assert client.get(f'/api/chats/{foreign}').status_code == 404
     assert client.get(f'/api/chats/{foreign}').get_json()['code'] == 'chat_not_found'
 
+    # Chats stay readable and manageable by their owner after recording access
+    # is lost; only library sources are marked unavailable.
     inaccessible = _make_chat(env['user'], recording_id=env['other_rec'])
-    denied = client.get(f'/api/chats/{inaccessible}')
-    assert denied.status_code == 404 and denied.get_json()['code'] == 'recording_not_found'
-    for method in ('PATCH', 'DELETE'):
-        response = client.open(f'/api/chats/{inaccessible}', method=method, json={'title': 'x'})
-        assert response.status_code == 404 and response.get_json()['code'] == 'recording_not_found'
+    _add_message(inaccessible, 1, 'user', 'old question')
+    _add_message(inaccessible, 2, 'assistant', 'old answer', sources_json=json.dumps([
+        {'n': 1, 'kind': 'library', 'recording_id': env['other_rec'], 'seconds': 30}]))
+    unreadable = client.get(f'/api/chats/{inaccessible}')
+    assert unreadable.status_code == 200
+    source = unreadable.get_json()['messages'][1]['sources'][0]
+    assert source == {
+        'n': 1, 'kind': 'library', 'recording_id': env['other_rec'], 'seconds': 30,
+        'title': None, 'available': False}
+    renamed = client.patch(f'/api/chats/{inaccessible}', json={'title': 'Still mine'})
+    assert renamed.status_code == 200
+    assert renamed.get_json()['chat']['title'] == 'Still mine'
+    deleted = client.delete(f'/api/chats/{inaccessible}')
+    assert deleted.status_code == 200 and deleted.get_json()['deleted'] is True
 
 
 def test_update_chat_validation_and_effects(env):
@@ -571,8 +583,8 @@ def test_delete_chat_removes_messages_and_audits_without_content(env):
     missing = client.delete('/api/chats/987654321')
     assert missing.status_code == 404 and missing.get_json()['code'] == 'chat_not_found'
     assert client.delete(f'/api/chats/{foreign}').status_code == 404
-    denied = client.delete(f'/api/chats/{inaccessible}')
-    assert denied.status_code == 404 and denied.get_json()['code'] == 'recording_not_found'
+    allowed = client.delete(f'/api/chats/{inaccessible}')
+    assert allowed.status_code == 200 and allowed.get_json()['deleted'] is True
 
     with app.app_context():
         start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
@@ -742,7 +754,7 @@ def test_send_recording_stream_events_history_persistence_and_replay(env, monkey
 
     assert len(calls) == 1
     request = calls[0]
-    assert request.surface == 'recording_panel'
+    assert request.surface == 'saved_recording'
     assert target_ids == [env['rec']]
     assert request.question == 'What   did we decide?'
     assert request.filters is None and request.mode is None
@@ -962,7 +974,7 @@ def test_send_ask_history_filters_memory_and_compaction(env, monkeypatch):
 
     assert len(calls) == 1
     request = calls[0]
-    assert request.surface == 'ask' and request.target is None
+    assert request.surface == 'saved_ask' and request.target is None
     assert request.question == 'Latest question?'
     assert request.filters == {
         'filter_tags': [], 'filter_folders': [], 'filter_speakers': ['Dana'],
@@ -1291,6 +1303,49 @@ def test_import_partial_skip_caps_and_validation(env, monkeypatch):
         assert AmbroseChat.query.filter_by(user_id=env['user']).count() == 1
 
 
+def test_import_skips_not_authorized_refusal(env, monkeypatch):
+    import src.services.recording_access as recording_access
+    monkeypatch.setattr(
+        recording_access, 'authorized',
+        lambda *args, **kwargs: (
+            None, recording_access.AccessRefusal('permission_denied', 403)))
+    client = _client(env['user'])
+    response = client.post('/api/chats/import', json={'chats': [{
+        'recording_id': env['rec'],
+        'messages': [
+            {'role': 'user', 'content': 'Not allowed?'},
+            {'role': 'assistant', 'content': 'Refused answer.'},
+        ],
+    }]})
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['imported'] == 0 and body['skipped'] == 1
+    assert body['chats'] == []
+    assert body['errors'] == [{'index': 0, 'code': 'not_authorized'}]
+    with app.app_context():
+        assert AmbroseChat.query.filter_by(user_id=env['user']).count() == 0
+
+
+def test_import_shared_recording_viewer_succeeds(env, monkeypatch):
+    monkeypatch.setattr('src.services.recording_access.sharing_enabled', lambda: True)
+    client = _client(env['user'])
+    response = client.post('/api/chats/import', json={'chats': [{
+        'recording_id': env['shared_rec'],
+        'messages': [
+            {'role': 'user', 'content': 'Shared question?'},
+            {'role': 'assistant', 'content': 'Shared answer.'},
+        ],
+    }]})
+    assert response.status_code == 200
+    body = response.get_json()
+    assert body['imported'] == 1 and body['skipped'] == 0
+    assert body['errors'] == []
+    assert len(body['chats']) == 1
+    assert body['chats'][0]['recording_id'] == env['shared_rec']
+    with app.app_context():
+        assert AmbroseChat.query.filter_by(user_id=env['user']).count() == 1
+
+
 def test_shared_recording_viewer_can_create_chat(env, monkeypatch):
     monkeypatch.setattr('src.services.recording_access.sharing_enabled', lambda: True)
     client = _client(env['user'])
@@ -1302,3 +1357,231 @@ def test_shared_recording_viewer_can_create_chat(env, monkeypatch):
     listed = client.get(f'/api/chats?recording_id={env["shared_rec"]}')
     assert listed.status_code == 200
     assert [item['id'] for item in listed.get_json()['chats']] == []
+
+
+def test_send_malformed_stored_ask_filters_refused_without_messages(env, monkeypatch):
+    client = _client(env['user'])
+    calls = _fake_answer_events(monkeypatch)
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    url = f'/api/chats/{chat_id}/messages'
+    cases = [
+        (json.dumps({'filter_date_from': 'not-a-date'}), 'invalid_filter_date'),
+        (json.dumps({'filter_speakers': [1]}), 'invalid_speaker_names'),
+        (json.dumps({'filter_recording_ids': ['bad']}), 'invalid_recording_ids_list'),
+        (json.dumps({'filter_tags': 'not-a-list'}), 'invalid_tag_ids'),
+    ]
+    for raw_filters, expected_code in cases:
+        with app.app_context():
+            chat = db.session.get(AmbroseChat, chat_id)
+            chat.filters_json = raw_filters
+            db.session.commit()
+        response = client.post(url, json={
+            'message': 'Question?', 'client_message_id': 'client-id-0001'})
+        assert response.status_code == 400, (raw_filters, response.get_json())
+        assert response.get_json()['code'] == expected_code
+        assert _messages_for(chat_id) == []
+        assert _chat_state(chat_id)['title'] is None
+    assert calls == []
+
+
+@pytest.mark.parametrize('error_name', ['integrity', 'operational'])
+@pytest.mark.parametrize('active', [True, False])
+def test_send_sqlite_commit_race_with_or_without_active_stream(env, monkeypatch, error_name, active):
+    from sqlalchemy import text
+    from sqlalchemy.exc import IntegrityError, OperationalError
+    from sqlalchemy.orm import Session as OrmSession
+
+    client = _client(env['user'])
+    calls = _fake_answer_events(monkeypatch)
+    chat_id = _make_chat(env['user'], recording_id=env['rec'])
+    seed_id = _add_message(chat_id, 1, 'assistant', 'seed', status='complete')
+    url = f'/api/chats/{chat_id}/messages'
+    original_commit = OrmSession.commit
+    commits = {'count': 0}
+
+    def fail_first_commit(self):
+        commits['count'] += 1
+        if commits['count'] == 1:
+            if active:
+                with db.engine.begin() as connection:
+                    connection.execute(text(
+                        "UPDATE ambrose_chat_message SET status='streaming' WHERE id=:message_id"),
+                        {'message_id': seed_id})
+            if error_name == 'integrity':
+                raise IntegrityError('INSERT', {}, Exception('duplicate client_message_id'))
+            raise OperationalError('UPDATE', {}, Exception('database is locked'))
+        return original_commit(self)
+
+    monkeypatch.setattr(OrmSession, 'commit', fail_first_commit)
+    response = client.post(url, json={
+        'message': 'Concurrent question?', 'client_message_id': 'client-id-0001'})
+    if active:
+        assert response.status_code == 409
+        assert response.get_json()['code'] == 'turn_in_progress'
+    else:
+        assert response.status_code == 500
+        assert response.get_json()['code'] == 'unexpected_error'
+    assert commits['count'] == 1
+    assert calls == []
+    assert _messages_for(chat_id) == [seed_id]
+
+
+def test_stop_owner_chat_when_recording_is_inaccessible(env):
+    client = _client(env['user'])
+    chat_id = _make_chat(env['user'], recording_id=env['other_rec'])
+    streaming_id = _add_message(chat_id, 1, 'assistant', 'partial', status='streaming')
+    response = client.post(f'/api/chats/{chat_id}/stop', json={'message_id': streaming_id})
+    assert response.status_code == 202
+    assert response.get_json() == {
+        'stopping': True, 'message_id': streaming_id, 'status': 'streaming'}
+    assert _message_state(streaming_id)['stop_requested'] is True
+
+
+def test_import_source_n_bounds_and_citation_next(env):
+    from src.utils.request_body import DB_INT_MAX
+    client = _client(env['user'])
+    payload = {'chats': [
+        {
+            'recording_id': env['rec'],
+            'messages': [
+                {'role': 'user', 'content': 'Allowed maximum bound'},
+                {'role': 'assistant', 'content': 'Answer one',
+                 'sources': [
+                     {'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec']},
+                     {'n': DB_INT_MAX, 'kind': 'library', 'recording_id': env['rec']},
+                     {'n': DB_INT_MAX + 1, 'kind': 'library', 'recording_id': env['rec']},
+                 ]},
+            ],
+        },
+        {
+            'recording_id': env['rec'],
+            'messages': [
+                {'role': 'user', 'content': 'Over bound only'},
+                {'role': 'assistant', 'content': 'Answer two',
+                 'sources': [
+                     {'n': DB_INT_MAX, 'kind': 'segment', 'segment_index': 1},
+                     {'n': DB_INT_MAX + 999, 'kind': 'library', 'recording_id': env['rec']},
+                 ]},
+            ],
+        },
+    ]}
+    response = client.post('/api/chats/import', json=payload)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    body = response.get_json()
+    assert body['imported'] == 2 and body['skipped'] == 0 and body['errors'] == []
+    max_chat, over_chat = body['chats']
+    max_messages = _messages_for(max_chat['id'])
+    stored_max = json.loads(_message_state(max_messages[1])['sources_json'])
+    assert stored_max == [{
+        'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec']}]
+    over_messages = _messages_for(over_chat['id'])
+    stored_over = json.loads(_message_state(over_messages[1])['sources_json'])
+    assert stored_over == []
+    assert _chat_state(max_chat['id'])['citation_next'] == DB_INT_MAX
+    assert _chat_state(over_chat['id'])['citation_next'] == 1
+
+
+def test_import_commit_failure_rolls_back_and_audits_other_chats(env, monkeypatch, caplog):
+    from sqlalchemy.orm import Session as OrmSession
+
+    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chats')
+    client = _client(env['user'])
+    with app.app_context():
+        start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
+    payload = {'chats': [
+        {
+            'recording_id': env['rec'],
+            'messages': [
+                {'role': 'user', 'content': 'Failed question content'},
+                {'role': 'assistant', 'content': 'Failed answer content'},
+            ],
+        },
+        {
+            'recording_id': env['rec'],
+            'messages': [
+                {'role': 'user', 'content': 'Imported question'},
+                {'role': 'assistant', 'content': 'Imported answer'},
+            ],
+        },
+    ]}
+    original_commit = OrmSession.commit
+    commits = {'count': 0}
+
+    def fail_first_commit(self):
+        commits['count'] += 1
+        if commits['count'] == 1:
+            raise RuntimeError('secret commit detail')
+        return original_commit(self)
+
+    monkeypatch.setattr(OrmSession, 'commit', fail_first_commit)
+    response = client.post('/api/chats/import', json=payload)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    body = response.get_json()
+    assert body['imported'] == 1 and body['skipped'] == 1
+    assert body['errors'] == [{'index': 0, 'code': 'unexpected_error'}]
+    assert len(body['chats']) == 1
+    assert body['chats'][0]['title'] == 'Imported question'
+    assert commits['count'] >= 1
+
+    with app.app_context():
+        chats = AmbroseChat.query.filter_by(user_id=env['user']).all()
+        assert [chat.title for chat in chats] == ['Imported question']
+        assert AmbroseChatMessage.query.filter(
+            AmbroseChatMessage.content.like('Failed%')).count() == 0
+        imported_id = body['chats'][0]['id']
+        assert len(_messages_for(imported_id)) == 2
+        rows = AuditEvent.query.filter(
+            AuditEvent.id > start, AuditEvent.event == 'chat.imported').all()
+        assert len(rows) == 1
+        details = rows[0].details if isinstance(rows[0].details, dict) else json.loads(rows[0].details)
+        assert details == {'count': 1, 'messages': 2, 'skipped': 1}
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(message.endswith('RuntimeError') and f'user {env["user"]}' in message
+               for message in messages)
+    assert 'secret commit detail' not in caplog.text
+
+
+def test_import_audit_failure_is_logged_by_type_only(env, monkeypatch, caplog):
+    from src.services import audit as audit_service
+
+    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chats')
+    client = _client(env['user'])
+    with app.app_context():
+        start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
+
+    def fail_audit(*args, **kwargs):
+        raise RuntimeError('secret audit detail')
+
+    monkeypatch.setattr(audit_service, 'record_in_tx', fail_audit)
+    response = client.post('/api/chats/import', json={'chats': [{
+        'recording_id': env['rec'],
+        'messages': [
+            {'role': 'user', 'content': 'Audit failure question'},
+            {'role': 'assistant', 'content': 'Audit failure answer'},
+        ],
+    }]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    body = response.get_json()
+    assert body['imported'] == 1 and body['skipped'] == 0 and body['errors'] == []
+    chat_id = body['chats'][0]['id']
+    with app.app_context():
+        assert db.session.get(AmbroseChat, chat_id) is not None
+        assert len(_messages_for(chat_id)) == 2
+        assert AuditEvent.query.filter(
+            AuditEvent.id > start, AuditEvent.event == 'chat.imported').count() == 0
+    messages = [record.getMessage() for record in caplog.records]
+    assert 'Saved Ambrose chat import audit failed: RuntimeError' in messages
+    assert 'secret audit detail' not in caplog.text
+
+
+def test_saved_chat_routes_absent_from_api_v1_and_openapi():
+    saved_rules = [rule for rule in app.url_map.iter_rules()
+                   if rule.rule == '/api/chats' or rule.rule.startswith('/api/chats/')]
+    assert saved_rules
+    for rule in app.url_map.iter_rules():
+        if rule.rule.startswith('/api/v1'):
+            assert '/chats' not in rule.rule, rule.rule
+    with app.test_request_context():
+        from src.api.api_v1 import _openapi_with_scopes
+        spec = _openapi_with_scopes()
+    assert not [path for path in spec['paths'] if 'chats' in path]

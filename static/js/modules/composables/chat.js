@@ -156,6 +156,7 @@ export function useChat(state, utils) {
         const list = thread.messages || [];
         const last = list[list.length - 1];
         if (!last || last.role !== 'assistant') return;
+        if (last.streaming || last.status === 'streaming') return;
         const listed = (state.recordings && state.recordings.value || []).find((r) => String(r.id) === String(thread.recordingId));
         const title = (listed && listed.title) || (thread.chat && thread.chat.title) || t('common.untitled');
         const params = { name: utils.assistantName || 'Ambrose', title };

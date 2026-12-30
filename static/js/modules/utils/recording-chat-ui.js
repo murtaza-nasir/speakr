@@ -123,8 +123,7 @@ export function recordingChatFooter(options = {}) {
     const incognito = !!(recording && (recording.incognito === true || recording.id === 'incognito'));
     const failed = !!(processed && processed.isError);
     const completed = !!(recording && (
-        recording.status === 'COMPLETED' || recording.status === undefined
-        || (processed && !failed && recording.status === undefined)));
+        recording.status === 'COMPLETED' || recording.status === undefined));
     if (failed) {
         return [{ key: 'chat.cannotChatTranscriptionFailed', kind: 'info' }];
     }

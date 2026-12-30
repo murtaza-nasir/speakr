@@ -7,6 +7,8 @@ SQLite behaves like PostgreSQL even without foreign-key actions.
 
 import hashlib
 import json
+import logging
+import math
 import re
 from datetime import datetime, timedelta
 
@@ -16,18 +18,18 @@ from src.database import db
 from src.models import AmbroseChat, AmbroseChatMessage, Recording
 from src.services.assistant_events import FilterError, checked_filters
 from src.utils import system_settings
+from src.utils.request_body import DB_INT_MAX, is_db_id, is_int
+
+logger = logging.getLogger(__name__)
 
 STALE_REASONS = ('trim', 'transcription', 'edit')
 EMPTY_CHAT_TTL_HOURS = 24
 MAX_ACTIVE_STREAM_MINUTES = 30
-# Audit event the import route records (P3); named here so the audit registry
-# coverage check sees it before the route exists.
-AUDIT_CHAT_IMPORTED = 'chat.imported'
 MAX_IMPORT_CHATS = 20
 MAX_IMPORT_MESSAGES_PER_CHAT = 200
+MAX_IMPORT_CONTENT_CHARS = 100_000
 TITLE_MAX = 120
 AUTO_TITLE_MAX = 72
-QUESTION_MAX = 10000
 
 _CITE_RE = re.compile(r'\[S(\d+)(?:\s+"([^"\]]*)")?\]')
 _LIBRARY_RE = re.compile(r'\[([^\]\n]+)\]\((/recordings/(\d+)(?:\?t=(\d+))?)\)')
@@ -101,7 +103,7 @@ def _iso(dt):
     return dt.isoformat() + 'Z' if dt is not None else None
 
 
-def _loads(raw, default):
+def load_json(raw, default):
     if not raw:
         return default
     try:
@@ -143,18 +145,14 @@ def validate_filters(raw):
 
 
 def _stored_filters(chat):
-    return _loads(chat.filters_json, {}) if chat.kind == 'ask' else None
+    return load_json(chat.filters_json, {}) if chat.kind == 'ask' else None
 
 
 def _queue_filters(raw):
     return validate_filters(raw) if raw is not None else None
 
 
-def _message_count(chat_id):
-    return AmbroseChatMessage.query.filter_by(chat_id=chat_id).count()
-
-
-def _message_count_using(session, chat_id):
+def _message_count(chat_id, session=None):
     sess = session or db.session
     return sess.query(AmbroseChatMessage.id).filter_by(chat_id=chat_id).count()
 
@@ -162,11 +160,6 @@ def _message_count_using(session, chat_id):
 def _has_active_stream(chat_id):
     return db.session.query(AmbroseChatMessage.id).filter_by(
         chat_id=chat_id, role='assistant', status='streaming').first() is not None
-
-
-def _non_empty_chat_ids(model, *criteria):
-    return db.session.query(model.id).join(
-        AmbroseChatMessage, AmbroseChatMessage.chat_id == model.id).filter(*criteria).distinct()
 
 
 def _limit_reached(user, kind, recording_id, exclude_chat_id=None, session=None):
@@ -197,7 +190,7 @@ def _check_create_limit(user, kind, recording_id, session=None):
 
 def ensure_can_add_message(user, chat, session=None):
     """Check the chat cap before the first message turns a draft into a chat."""
-    if _message_count_using(session, chat.id) > 0:
+    if _message_count(chat.id, session=session) > 0:
         return
     if _limit_reached(user, chat.kind, chat.recording_id, exclude_chat_id=chat.id, session=session):
         raise ChatError('chat_limit_reached', 409)
@@ -306,19 +299,6 @@ def set_pinned(user, chat_id, pinned):
     return chat
 
 
-def set_filters(user, chat_id, filters):
-    chat = get_chat(user, chat_id)
-    if chat.kind != 'ask':
-        raise ChatError('invalid_parameter', 400)
-    if _message_count(chat.id) > 0:
-        raise ChatError('chat_not_empty', 409)
-    chat.filters_json = json.dumps(validate_filters(filters), ensure_ascii=False,
-                                   separators=(',', ':'))
-    chat.updated_at = _now()
-    db.session.commit()
-    return chat
-
-
 def update_chat(user, chat_id, data):
     if not isinstance(data, dict) or not data:
         raise ChatError('no_data_provided', 400)
@@ -326,29 +306,26 @@ def update_chat(user, chat_id, data):
     if any(key not in allowed for key in data):
         raise ChatError('invalid_parameter', 400)
     chat = get_chat(user, chat_id)
-    if 'title' in data:
-        _checked_title(data['title'])
+    new_title = _checked_title(data['title']) if 'title' in data else None
+    if 'title' in data and new_title is None:
+        raise ChatError('invalid_title', 400)
     if 'pinned' in data and not isinstance(data['pinned'], bool):
         raise ChatError('invalid_parameter', 400)
+    new_filters = None
     if 'filters' in data:
         if chat.kind != 'ask':
             raise ChatError('invalid_parameter', 400)
         if _message_count(chat.id) > 0:
             raise ChatError('chat_not_empty', 409)
-        validate_filters(data['filters'])
-    now = _now()
+        new_filters = validate_filters(data['filters'])
     if 'title' in data:
-        value = _checked_title(data['title'])
-        if value is None:
-            raise ChatError('invalid_title', 400)
-        chat.title = value
+        chat.title = new_title
         chat.title_source = 'user'
     if 'pinned' in data:
         chat.pinned = data['pinned']
     if 'filters' in data:
-        chat.filters_json = json.dumps(validate_filters(data['filters']), ensure_ascii=False,
-                                       separators=(',', ':'))
-    chat.updated_at = now
+        chat.filters_json = json.dumps(new_filters, ensure_ascii=False, separators=(',', ':'))
+    chat.updated_at = _now()
     db.session.commit()
     return chat
 
@@ -398,10 +375,6 @@ def delete_for_user(user_id, reason='account_deleted', session=None):
     sess = session or db.session
     ids = [row[0] for row in sess.query(AmbroseChat.id).filter_by(user_id=user_id).all()]
     return _delete_ids(ids, session=sess)[0]
-
-
-def delete_for_preference(user, reason='preference_off'):
-    return delete_for_user(user.id, reason)
 
 
 def mark_stale(recording_id, reason, now=None, session=None):
@@ -482,16 +455,43 @@ def _visible_recording_ids(user, ids):
     return accessible & set(ids)
 
 
-def _serialize_sources(raw, user):
-    sources = _loads(raw, [])
+class _SourceResolver:
+    """Per-request cache of recording access and titles for message sources."""
+
+    def __init__(self, user):
+        self.user = user
+        self._accessible = None
+        self._titles = {}
+
+    def resolve(self, library_ids):
+        accessible = self._accessible
+        if accessible is None:
+            from src.services.recording_access import get_accessible_recording_ids
+            accessible = set(get_accessible_recording_ids(self.user.id))
+            self._accessible = accessible
+        wanted = {rid for rid in library_ids
+                  if isinstance(rid, int) and not isinstance(rid, bool) and rid in accessible}
+        missing = wanted - set(self._titles)
+        if missing:
+            rows = db.session.query(Recording.id, Recording.title).filter(
+                Recording.id.in_(missing)).all()
+            fetched = {rid: title for rid, title in rows}
+            for rid in missing:
+                self._titles[rid] = fetched.get(rid)
+        return accessible, self._titles
+
+
+def _serialize_sources(raw, user, resolver=None):
+    sources = load_json(raw, [])
     if not isinstance(sources, list):
         return []
     library_ids = [s.get('recording_id') for s in sources
-                   if isinstance(s, dict) and s.get('kind') == 'library' and isinstance(s.get('recording_id'), int)]
-    accessible = _visible_recording_ids(user, library_ids)
+                   if isinstance(s, dict) and s.get('kind') == 'library'
+                   and isinstance(s.get('recording_id'), int)]
+    accessible = set()
     titles = {}
-    if accessible:
-        titles = {rec.id: rec.title for rec in Recording.query.filter(Recording.id.in_(accessible)).all()}
+    if library_ids:
+        accessible, titles = (resolver or _SourceResolver(user)).resolve(library_ids)
     out = []
     for source in sources[:100]:
         if not isinstance(source, dict):
@@ -514,12 +514,23 @@ def _serialize_sources(raw, user):
     return out
 
 
-def serialize_message(message, user, recording=None):
-    steps = _loads(message.steps_json, [])
+def serialize_message(message, user, resolver=None):
+    if message.role == 'user':
+        return {
+            'id': message.id,
+            'seq': message.seq,
+            'role': 'user',
+            'content': message.content or '',
+            'status': 'complete',
+            'client_message_id': message.client_message_id,
+            'created_at': _iso(message.created_at),
+            'finished_at': _iso(message.finished_at),
+        }
+    steps = load_json(message.steps_json, [])
     payload = {
         'id': message.id,
         'seq': message.seq,
-        'role': message.role,
+        'role': 'assistant',
         'content': message.content or '',
         'status': message.status,
         'error_code': message.error_code,
@@ -529,7 +540,7 @@ def serialize_message(message, user, recording=None):
         'activity_summary': message.activity_summary,
         'agent_step_count': message.agent_step_count,
         'keyword_search': bool(message.keyword_search),
-        'sources': _serialize_sources(message.sources_json, user),
+        'sources': _serialize_sources(message.sources_json, user, resolver),
         'client_message_id': message.client_message_id,
         'created_at': _iso(message.created_at),
         'finished_at': _iso(message.finished_at),
@@ -539,8 +550,10 @@ def serialize_message(message, user, recording=None):
     return payload
 
 
-def serialize_chat(chat, user, with_messages=False, messages=None, has_more_older=False):
-    count = _message_count(chat.id)
+def serialize_chat(chat, user, with_messages=False, messages=None, has_more_older=False,
+                   message_count=None, has_active_stream=None, source_resolver=None):
+    count = message_count if message_count is not None else _message_count(chat.id)
+    active = has_active_stream if has_active_stream is not None else _has_active_stream(chat.id)
     payload = {
         'id': chat.id,
         'kind': chat.kind,
@@ -549,18 +562,18 @@ def serialize_chat(chat, user, with_messages=False, messages=None, has_more_olde
         'title_source': chat.title_source,
         'pinned': bool(chat.pinned),
         'message_count': count,
-        'has_active_stream': _has_active_stream(chat.id),
+        'has_active_stream': active,
         'stale_at': _iso(chat.stale_at),
         'stale_reason': chat.stale_reason,
         'created_at': _iso(chat.created_at),
         'updated_at': _iso(chat.updated_at),
         'last_activity_at': _iso(chat.last_activity_at),
+        'citation_next': chat.citation_next,
     }
     if chat.kind == 'ask':
         payload['filters'] = _stored_filters(chat)
         payload['memory_start_seq'] = chat.memory_start_seq
         payload['context_usage'] = chat.context_usage
-        payload['citation_next'] = chat.citation_next
         if with_messages and chat.memory_start_seq is not None:
             payload['memory'] = chat.memory
     if with_messages:
@@ -568,9 +581,26 @@ def serialize_chat(chat, user, with_messages=False, messages=None, has_more_olde
         if items is None:
             items = AmbroseChatMessage.query.filter_by(chat_id=chat.id).order_by(
                 AmbroseChatMessage.seq.asc()).all()
-        payload['messages'] = [serialize_message(m, user) for m in items]
+        resolver = source_resolver or _SourceResolver(user)
+        payload['messages'] = [serialize_message(m, user, resolver) for m in items]
         payload['has_more_older'] = bool(has_more_older)
     return payload
+
+
+def serialize_chats(items, user):
+    """Serialize chat summaries with one count and one active-stream query."""
+    items = list(items)
+    if not items:
+        return []
+    ids = [chat.id for chat in items]
+    counts = dict(db.session.query(
+        AmbroseChatMessage.chat_id, func.count(AmbroseChatMessage.id)).filter(
+            AmbroseChatMessage.chat_id.in_(ids)).group_by(AmbroseChatMessage.chat_id).all())
+    active = {row[0] for row in db.session.query(AmbroseChatMessage.chat_id).filter(
+        AmbroseChatMessage.chat_id.in_(ids), AmbroseChatMessage.role == 'assistant',
+        AmbroseChatMessage.status == 'streaming').distinct().all()}
+    return [serialize_chat(chat, user, message_count=counts.get(chat.id, 0),
+                           has_active_stream=chat.id in active) for chat in items]
 
 
 def normalize_quote(text):
@@ -659,3 +689,252 @@ def number_citation_sources(content, observed_sources, prior_next=1):
                 return {'n': n, 'kind': 'library', 'recording_id': rid, 'seconds': seek}
             add(key, build_library)
     return stored, next_n
+
+
+def auto_title(question):
+    """The stored title of a chat whose title_source is 'auto'."""
+    text = re.sub(r'\s+', ' ', question or '').strip()
+    if len(text) > AUTO_TITLE_MAX:
+        text = text[:AUTO_TITLE_MAX].rstrip()
+    return text or None
+
+
+# ------------------------------------------------------------------ import ---
+
+
+def _import_messages_payload(raw_messages):
+    """Validate one imported chat's messages and sanitize its sources.
+
+    Returns (messages, max_n) or raises ValueError for a malformed chat.
+    """
+    if not isinstance(raw_messages, list):
+        raise ValueError
+    length = len(raw_messages)
+    if length < 2 or length > MAX_IMPORT_MESSAGES_PER_CHAT or length % 2 != 0:
+        raise ValueError
+    parsed = []
+    max_n = 0
+    for index, raw in enumerate(raw_messages):
+        if not isinstance(raw, dict):
+            raise ValueError
+        expected_role = 'user' if index % 2 == 0 else 'assistant'
+        if raw.get('role') != expected_role:
+            raise ValueError
+        content = raw.get('content')
+        if not isinstance(content, str) or len(content) > MAX_IMPORT_CONTENT_CHARS:
+            raise ValueError
+        content = content.strip()
+        if not content:
+            raise ValueError
+        if expected_role == 'user':
+            parsed.append({'role': 'user', 'content': content, 'sources': [], 'activity': None})
+            continue
+        raw_sources = raw.get('sources')
+        if raw_sources is None:
+            raw_sources = []
+        if not isinstance(raw_sources, list):
+            raise ValueError
+        sources, source_max = _import_sources(raw_sources, content)
+        if source_max > max_n:
+            max_n = source_max
+        activity = raw.get('activity')
+        if isinstance(activity, str):
+            activity = activity.strip()[:240] or None
+        else:
+            activity = None
+        parsed.append({
+            'role': 'assistant', 'content': content,
+            'sources': sources, 'activity': activity,
+        })
+    return parsed, max_n
+
+
+def _content_quotes(content):
+    """Distinct marker quotes per segment, in first-occurrence order."""
+    by_index = {}
+    for match in _CITE_RE.finditer(content or ''):
+        segment_index = int(match.group(1))
+        quote = match.group(2) or ''
+        candidates = by_index.setdefault(segment_index, [])
+        normalized = normalize_quote(quote)
+        if all(normalize_quote(existing) != normalized for existing in candidates):
+            candidates.append(quote)
+    return by_index
+
+
+def _pick_import_quote(segment_index, raw, candidates, used):
+    """Match one source to a quote from the assistant content markers."""
+    marker = raw.get('marker')
+    if isinstance(marker, str) and marker:
+        match = _CITE_RE.fullmatch(marker.strip())
+        if match is not None and int(match.group(1)) == segment_index:
+            marker_quote = match.group(2) or ''
+            normalized = normalize_quote(marker_quote)
+            for candidate in candidates:
+                if normalize_quote(candidate) == normalized:
+                    used.add(normalized)
+                    return candidate
+        return None
+    quote = raw.get('quote')
+    if isinstance(quote, str):
+        normalized = normalize_quote(quote)
+        for candidate in candidates:
+            if normalize_quote(candidate) == normalized:
+                used.add(normalized)
+                return candidate
+        return None
+    for candidate in candidates:
+        normalized = normalize_quote(candidate)
+        if normalized not in used:
+            used.add(normalized)
+            return candidate
+    return candidates[0] if candidates else None
+
+
+def _import_sources(raw_sources, content):
+    quotes_by_index = _content_quotes(content)
+    used_quotes = {}
+    sources = []
+    max_n = 0
+    for raw in raw_sources:
+        if len(sources) >= 100:
+            break
+        if not isinstance(raw, dict):
+            continue
+        number = raw.get('n')
+        if not is_int(number) or number < 1 or number > DB_INT_MAX - 1:
+            continue
+        kind = raw.get('kind')
+        if kind == 'library' or (kind is None and raw.get('recording_id') is not None):
+            recording_id = raw.get('recording_id')
+            if not is_db_id(recording_id) or recording_id < 1:
+                continue
+            entry = {'n': number, 'kind': 'library', 'recording_id': recording_id}
+            seconds = raw.get('seconds')
+            if isinstance(seconds, bool) or not isinstance(seconds, (int, float)):
+                seconds = None
+            if seconds is not None and math.isfinite(seconds):
+                entry['seconds'] = seconds
+            sources.append(entry)
+            max_n = max(max_n, number)
+            continue
+        if kind != 'segment' and not (kind is None and any(
+                key in raw for key in ('segment_index', 'start_time', 'speaker'))):
+            continue
+        segment_index = raw.get('segment_index')
+        if isinstance(segment_index, bool) or not isinstance(segment_index, int):
+            segment_index = None
+        entry = {'n': number, 'kind': 'segment', 'segment_index': segment_index}
+        for key in ('start_time', 'end_time'):
+            if key in raw:
+                value = raw.get(key)
+                if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                        and math.isfinite(value)):
+                    entry[key] = value
+        if isinstance(raw.get('speaker'), str):
+            entry['speaker'] = raw['speaker'][:120]
+        entry['verified'] = bool(raw.get('verified'))
+        if segment_index is not None:
+            candidates = quotes_by_index.get(segment_index, [])
+            used = used_quotes.setdefault(segment_index, set())
+            quote = _pick_import_quote(segment_index, raw, candidates, used)
+        else:
+            quote = None
+        entry['quote_hash'] = quote_hash(quote) if quote else None
+        sources.append(entry)
+        max_n = max(max_n, number)
+    return sources, max_n
+
+
+def _create_imported_chat(user, recording_id, title, parsed, max_n):
+    """Create one imported recording chat and its messages in one transaction."""
+    if not parsed:
+        raise ChatError('invalid_parameter', 400)
+    now = _now()
+    _check_create_limit(user, 'recording', recording_id)
+    chat = AmbroseChat(
+        user_id=user.id, kind='recording', recording_id=recording_id, title=title,
+        title_source='auto', filters_json=None, created_at=now, updated_at=now,
+        last_activity_at=now, citation_next=int(max_n) + 1)
+    db.session.add(chat)
+    db.session.flush()
+    rows = []
+    for seq, entry in enumerate(parsed, start=1):
+        source_json = None
+        if entry['role'] == 'assistant':
+            source_json = json.dumps(
+                entry['sources'], ensure_ascii=False, separators=(',', ':'))
+        rows.append(AmbroseChatMessage(
+            chat_id=chat.id, seq=seq, role=entry['role'], content=entry['content'],
+            status='complete', error_code=None, thinking=None, steps_json=None,
+            steps_label=None, activity_summary=entry.get('activity'),
+            agent_step_count=None, keyword_search=False, sources_json=source_json,
+            client_message_id=None, stop_requested=False,
+            created_at=now, updated_at=now, finished_at=now))
+    db.session.add_all(rows)
+    db.session.commit()
+    return chat
+
+
+def import_chats(user, raw_chats):
+    """Import validated tab chats; each chat commits on its own transaction."""
+    imported_count = 0
+    imported_messages = 0
+    skipped_count = 0
+    errors = []
+    summaries = []
+    for index, raw_chat in enumerate(raw_chats):
+        def skip(code):
+            nonlocal skipped_count
+            skipped_count += 1
+            errors.append({'index': index, 'code': code})
+
+        recording_id = raw_chat.get('recording_id')
+        if not is_db_id(recording_id) or recording_id < 1:
+            skip('invalid_parameter')
+            continue
+        try:
+            parsed, max_n = _import_messages_payload(raw_chat.get('messages'))
+        except ValueError:
+            skip('invalid_parameter')
+            continue
+        from src.services.recording_access import ASK_MODEL, authorized
+        _, refusal = authorized(recording_id, user, ASK_MODEL)
+        if refusal is not None:
+            skip('recording_not_found' if refusal.status == 404 else 'not_authorized')
+            continue
+        try:
+            created_chat = _create_imported_chat(
+                user, recording_id, auto_title(parsed[0]['content']), parsed, max_n)
+        except ChatError as error:
+            db.session.rollback()
+            skip(error.code)
+            continue
+        except Exception as error:
+            db.session.rollback()
+            logger.error("Saved Ambrose chat import failed for user %s: %s",
+                         user.id, type(error).__name__)
+            skip('unexpected_error')
+            continue
+        imported_count += 1
+        imported_messages += len(parsed)
+        summaries.append(serialize_chat(
+            created_chat, user, message_count=len(parsed), has_active_stream=False))
+
+    try:
+        from src.services import audit
+        audit.record_in_tx('chat.imported', details={
+            'count': imported_count,
+            'messages': imported_messages,
+            'skipped': skipped_count,
+        })
+        db.session.commit()
+    except Exception as error:
+        db.session.rollback()
+        logger.error("Saved Ambrose chat import audit failed: %s", type(error).__name__)
+    return {
+        'imported': imported_count,
+        'skipped': skipped_count,
+        'chats': summaries,
+        'errors': errors,
+    }

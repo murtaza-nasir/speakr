@@ -4,7 +4,11 @@
  * the chat.
  */
 import { describe, expect, it } from 'vitest';
-import { historySources, numberAnswer, plainAnswer, priorNumbers, quoteHash } from './citations.js';
+import {
+    historySources, numberAnswer, plainAnswer, priorNumbers, quoteHash,
+    sourceAvailable, sourceTitle,
+} from './citations.js';
+import { renderAnswer } from './render.js';
 
 const seg = (marker, index, quote, extra = {}) => ({
     n: 1, marker, segment_index: index, start_time: 754.2, end_time: 761, speaker: 'Omar', quote, verified: true, ...extra,
@@ -103,6 +107,31 @@ describe('persisted citations', () => {
         expect(shown.find((s) => s.n === 9)).toMatchObject({ available: false });
     });
 
+    it('carries unavailable library sources without a title or id fallback', () => {
+        const gone = { n: 9, kind: 'library', recording_id: 80, title: null, seconds: 5, available: false };
+        const here = { n: 2, kind: 'library', recording_id: 73, title: 'Budget review', seconds: 12 };
+        const { occurrences, sources } = numberAnswer(
+            'Lost [Gone](/recordings/80?t=5), kept [Budget review](/recordings/73?t=12).',
+            [], null, [gone, here],
+        );
+        expect(occurrences[0]).toMatchObject({ n: 9, kind: 'library', recording_id: 80, available: false });
+        expect(occurrences[1]).toMatchObject({ n: 2, kind: 'library', recording_id: 73 });
+        expect(occurrences[1].available).toBeUndefined();
+        const shownGone = sources.find((s) => s.n === 9);
+        expect(sourceAvailable(shownGone)).toBe(false);
+        expect(sourceTitle(shownGone)).toBe('');
+        expect(sourceAvailable(sources.find((s) => s.n === 2))).toBe(true);
+        expect(sourceTitle(sources.find((s) => s.n === 2))).toBe('Budget review');
+    });
+
+    it('writes the unavailable label in plain answers instead of an id', () => {
+        const gone = { n: 9, kind: 'library', recording_id: 80, title: null, available: false };
+        expect(plainAnswer('Lost [Gone](/recordings/80)', [], null, 'Sources', [gone], 'Unavailable source'))
+            .toBe('Lost [9]\n\nSources\n9. Unavailable source');
+        expect(plainAnswer('Lost [Gone](/recordings/80)', [], null, 'Sources', [gone]))
+            .toBe('Lost [9]\n\nSources\n9. ');
+    });
+
     it('does not renumber stored citations after a reload', () => {
         const sources = [
             { n: 8, kind: 'segment', segment_index: 2, start_time: 20, quote_hash: quoteHash('second') },
@@ -114,5 +143,114 @@ describe('persisted citations', () => {
         expect(again.occurrences.map((o) => o.n)).toEqual([8, 4]);
         expect(plainAnswer('See [S2 "second"] and [First](/recordings/10)', [], null, 'Sources', sources))
             .toBe('See [8] and [4]\n\nSources\n4. First\n8. 0:20');
+    });
+});
+
+describe('renderAnswer unavailable library sources', () => {
+    it('renders unavailable markers and source rows as non-links', () => {
+        class FakeNode {
+            constructor(tag) {
+                this.tagName = tag ? tag.toUpperCase() : undefined;
+                this.children = [];
+                this.className = '';
+                this.dataset = {};
+                this.attrs = {};
+                this._text = '';
+            }
+            get textContent() { return this._text + this.children.map((c) => c.textContent).join(''); }
+            set textContent(v) { this._text = String(v); this.children = []; }
+            appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+            setAttribute(k, v) { this.attrs[k] = String(v); }
+            querySelectorAll() { return []; }
+            remove() {}
+        }
+        class FakeText {
+            constructor(v) {
+                this.nodeValue = v;
+                this.parentElement = { closest: () => null };
+            }
+            get textContent() { return this.nodeValue; }
+            set textContent(v) { this.nodeValue = String(v); }
+        }
+        class FakeFragment {
+            constructor() { this.children = []; }
+            appendChild(c) { c.parentNode = this; this.children.push(c); return c; }
+            replaceChild(frag, node) {
+                const kids = [...frag.children];
+                kids.forEach((k) => { k.parentNode = this; });
+                const at = this.children.indexOf(node);
+                if (at < 0) this.children.push(...kids);
+                else this.children.splice(at, 1, ...kids);
+            }
+            querySelectorAll() { return []; }
+            get textContent() { return this.children.map((c) => c.textContent).join(''); }
+        }
+        const serialize = (node) => {
+            if (node.nodeValue !== undefined) return node.nodeValue;
+            const tag = String(node.tagName || 'span').toLowerCase();
+            const attrs = [];
+            if (node.className) attrs.push(`class="${node.className}"`);
+            if (node.href) attrs.push(`href="${node.href}"`);
+            if (node.title) attrs.push(`title="${node.title}"`);
+            for (const [k, v] of Object.entries(node.attrs || {})) attrs.push(`${k}="${v}"`);
+            if (node.dataset && node.dataset.seek) attrs.push(`data-seek="${node.dataset.seek}"`);
+            const inner = (node._text || '') + node.children.map(serialize).join('');
+            return `<${tag}${attrs.length ? ' ' + attrs.join(' ') : ''}>${inner}</${tag}>`;
+        };
+        const content = new FakeFragment();
+        const tpl = new FakeNode('template');
+        Object.defineProperty(tpl, 'innerHTML', {
+            get: () => content.children.map(serialize).join(''),
+            set: (v) => {
+                content.children = [];
+                const tn = new FakeText(String(v));
+                tn.parentNode = content;
+                content.children.push(tn);
+            },
+        });
+        tpl.content = content;
+        globalThis.document = {
+            createElement: (tag) => (tag === 'template' ? tpl : new FakeNode(tag)),
+            createTextNode: (v) => new FakeText(String(v)),
+            createDocumentFragment: () => new FakeFragment(),
+            createTreeWalker: (root) => {
+                const nodes = [];
+                const collect = (n) => {
+                    (n.children || []).forEach((c) => {
+                        if (c.nodeValue !== undefined) nodes.push(c);
+                        collect(c);
+                    });
+                };
+                collect(root);
+                let i = 0;
+                return { nextNode: () => (i < nodes.length ? nodes[i++] : null) };
+            },
+        };
+        globalThis.NodeFilter = { SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1 };
+        globalThis.window = { renderMarkdownSafe: (text) => text };
+        try {
+            const message = {
+                role: 'assistant',
+                content: 'Lost [Gone](/recordings/80?t=5) and [Budget](/recordings/73?t=12).',
+                segmentSources: [],
+                persistedSources: [
+                    { n: 9, kind: 'library', recording_id: 80, seconds: 5, title: null, available: false },
+                    { n: 2, kind: 'library', recording_id: 73, seconds: 12, title: 'Budget review' },
+                ],
+            };
+            const t = (key) => (key === 'chatHistory.unavailableSource' ? 'Unavailable source' : key);
+            const html = renderAnswer(message, null, { t, timestamps: false, openRecordingId: null });
+            expect(html).toContain('chat-cite--unavailable');
+            expect(html).toContain('chat-sources__title--unavailable');
+            expect(html).not.toContain('/recordings/80');
+            expect(html).toContain('/recordings/73?t=12');
+            expect(html).toContain('Unavailable source');
+            expect(html).toContain('Budget review');
+            expect(message.sources.find((s) => s.n === 9)).toMatchObject({ available: false });
+        } finally {
+            delete globalThis.document;
+            delete globalThis.NodeFilter;
+            delete globalThis.window;
+        }
     });
 });

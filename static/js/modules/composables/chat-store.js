@@ -21,6 +21,7 @@ import {
     DRAFT_PREFIX, IMPORT_DISMISSED_PREFIX, LAST_CHAT_PREFIX, RAIL_OPEN_KEY,
     importableChats, removeStoredThreadsForRecordings,
 } from './chat-threads.js';
+import { CHAT_POLL_INTERVAL_MS, chatHistoryErrorStatus, chatPollDelay } from '../utils/chat-history-ui.js';
 
 export const ASK_SCOPE = 'ask';
 export const DRAFT_MAX_CHARS = 10000;
@@ -198,7 +199,7 @@ export function createChatStore(opts = {}) {
     const nowFn = typeof opts.now === 'function' ? opts.now : () => Date.now();
     const fetchImpl = opts.fetch || ((...args) => fetch(...args));
     const timers = opts.timers || null;
-    const pollIntervalMs = opts.pollIntervalMs !== undefined ? opts.pollIntervalMs : 1000;
+    const pollIntervalMs = opts.pollIntervalMs !== undefined ? opts.pollIntervalMs : CHAT_POLL_INTERVAL_MS;
     const pollMaxAttempts = opts.pollMaxAttempts !== undefined ? opts.pollMaxAttempts : 60;
     const reconcileDelayMs = opts.reconcileDelayMs !== undefined ? opts.reconcileDelayMs : 2000;
 
@@ -238,15 +239,18 @@ export function createChatStore(opts = {}) {
 
     const state = reactive({
         listByScope: new Map(),
+        loadingByScope: new Map(),
         current: {
             chatId: null, chat: null, messages: [], loading: false, error: null, errorCode: null,
-            stale: false, streamingSeq: null, pollTimer: null, scope: null, hasMoreOlder: false,
+            errorStatus: 0, stale: false, streamingSeq: null, pollTimer: null, scope: null,
+            hasMoreOlder: false,
         },
         drafts: new Map(),
         pendingSendByChat: new Map(),
         activeStreams: new Set(),
         error: null,
         errorCode: null,
+        errorStatus: 0,
     });
 
     const draftEntry = (scope, create = false) => {
@@ -280,7 +284,7 @@ export function createChatStore(opts = {}) {
         if (!listState) {
             state.listByScope.set(key, {
                 items: [], total: 0, hasMore: false, loading: false, error: null,
-                errorCode: null, query: '', loaded: false,
+                errorCode: null, errorStatus: 0, query: '', loaded: false,
             });
             listState = state.listByScope.get(key);
         }
@@ -300,11 +304,14 @@ export function createChatStore(opts = {}) {
     const setStoreError = (error, target = null) => {
         const normalized = normalizeStoreError(error);
         const text = chatErrorText(normalized.code || 'chat_error', t);
+        const status = normalized.status || chatHistoryErrorStatus(normalized.code);
         state.error = text;
         state.errorCode = normalized.code;
+        state.errorStatus = status;
         if (target) {
             target.error = text;
             target.errorCode = normalized.code;
+            target.errorStatus = status;
             if (normalized.code === 'chat_context_stale' && 'stale' in target) target.stale = true;
         }
         if (normalized.code === 'chat_context_stale') state.current.stale = true;
@@ -313,9 +320,11 @@ export function createChatStore(opts = {}) {
     const clearStoreError = (target = null) => {
         state.error = null;
         state.errorCode = null;
+        state.errorStatus = 0;
         if (target) {
             target.error = null;
             target.errorCode = null;
+            target.errorStatus = 0;
         }
     };
 
@@ -435,6 +444,7 @@ export function createChatStore(opts = {}) {
         cur.loading = false;
         cur.error = null;
         cur.errorCode = null;
+        cur.errorStatus = 0;
         cur.stale = false;
         cur.streamingSeq = null;
         cur.pollTimer = null;
@@ -556,9 +566,13 @@ export function createChatStore(opts = {}) {
         return `/api/chats?${parts.join('&')}`;
     };
 
+    const listRequestTokens = new Map();
+
     const list = async (scope, options = {}) => {
         const info = scopeInfo(scope);
         const listState = ensureListState(info.scope);
+        const token = (listRequestTokens.get(info.scope) || 0) + 1;
+        listRequestTokens.set(info.scope, token);
         const query = options.q !== undefined ? String(options.q || '') : listState.query || '';
         if (!enabled) {
             listState.loading = false;
@@ -577,6 +591,7 @@ export function createChatStore(opts = {}) {
         clearStoreError(listState);
         try {
             const data = await apiJson('GET', buildListUrl(info.scope, { q: query, limit, offset }));
+            if (listRequestTokens.get(info.scope) !== token) return listState;
             const rawItems = Array.isArray(data && data.chats) ? data.chats : [];
             const sorted = sortChats(rawItems);
             if (append && offset > 0) {
@@ -594,6 +609,7 @@ export function createChatStore(opts = {}) {
             listState.loading = false;
             return listState;
         } catch (error) {
+            if (listRequestTokens.get(info.scope) !== token) return listState;
             const normalized = setStoreError(error, listState);
             listState.loading = false;
             listState.items = append ? listState.items : [];
@@ -608,7 +624,7 @@ export function createChatStore(opts = {}) {
 
     const loadMore = (scope, options = {}) => {
         const listState = ensureListState(scope);
-        return list(listState ? scope : scope, Object.assign({}, options, {
+        return list(scope, Object.assign({}, options, {
             q: options.q !== undefined ? options.q : listState.query,
             append: true,
             offset: options.offset !== undefined ? options.offset : (listState.items || []).length,
@@ -653,8 +669,6 @@ export function createChatStore(opts = {}) {
                 mergeServerMessages(rawMessages, chat);
                 state.current.chat = Object.assign({}, state.current.chat || {}, chat);
                 state.current.hasMoreOlder = state.current.hasMoreOlder || !!(data && data.has_more_older);
-            } else if (paging && sameCurrent) {
-                // no-op: paging already merged above
             } else {
                 resetCurrent(chatScope(chat));
                 state.current.chatId = chat.id;
@@ -955,6 +969,7 @@ export function createChatStore(opts = {}) {
             } else {
                 state.error = chatErrorText('network_error', t);
                 state.errorCode = 'network_error';
+                state.errorStatus = 0;
             }
             throw normalized;
         }
@@ -1009,6 +1024,7 @@ export function createChatStore(opts = {}) {
         const maxAttempts = options.maxAttempts !== undefined ? options.maxAttempts : pollMaxAttempts;
         let lastChat = null;
         let lastMessages = [];
+        const startedAt = nowFn();
         for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
             let data;
             try {
@@ -1050,7 +1066,9 @@ export function createChatStore(opts = {}) {
                 };
             }
             if (sameCurrent) state.current.streamingSeq = assistant ? assistant.seq : null;
-            if (attempt < maxAttempts - 1) await wait(interval);
+            if (attempt < maxAttempts - 1) {
+                await wait(chatPollDelay(nowFn() - startedAt, { intervalMs: interval }));
+            }
         }
         return { done: false, status: null, chat: lastChat, messages: lastMessages, timeout: true };
     };
@@ -1096,11 +1114,6 @@ export function createChatStore(opts = {}) {
                     messages = polled.messages;
                     chat = polled.chat || chat;
                     assistant = [...messages].reverse().find((m) => m && m.role === 'assistant') || assistant;
-                    const mergedUser = messages.find((m) => m && m.role === 'user'
-                        && m.client_message_id === clientMessageId);
-                    if (mergedUser) {
-                        // keep the authoritative complete message page
-                    }
                 }
             }
             return {
@@ -1171,23 +1184,6 @@ export function createChatStore(opts = {}) {
                     if (succeededIds.map(String).includes(rid)) delete map[key];
                 }
             }
-            const seen = new Set();
-            for (const rid of succeededIds) {
-                const text = String(rid);
-                if (seen.has(text)) continue;
-                seen.add(text);
-                await list(recordingScope(rid));
-            }
-            const currentScope = state.current.scope;
-            if (currentScope && String(currentScope).startsWith('recording:')) {
-                const rid = String(currentScope).slice('recording:'.length);
-                if (seen.has(rid)) {
-                    const imported = (Array.isArray(data && data.chats) ? data.chats : [])
-                        .filter((chat) => chat && String(chat.recording_id) === rid);
-                    const latest = sortChats(imported)[0];
-                    if (latest && latest.id !== undefined && latest.id !== null) await get(latest.id);
-                }
-            }
         }
         return data;
     };
@@ -1215,8 +1211,6 @@ export function createChatStore(opts = {}) {
         };
     };
 
-    const loadingByScope = new Map();
-
     const assistantBindings = (scopeArg) => {
         let activeChatId = null;
         let activeClientMessageId = null;
@@ -1239,8 +1233,8 @@ export function createChatStore(opts = {}) {
             }
         });
         const input = makeRef(() => draftText(scope()), (value) => { setDraftText(scope(), value); });
-        const loading = makeRef(() => !!loadingByScope.get(scope()), (value) => {
-            loadingByScope.set(scope(), !!value);
+        const loading = makeRef(() => !!state.loadingByScope.get(scope()), (value) => {
+            state.loadingByScope.set(scope(), !!value);
         });
         const historyLoading = makeRef(() => {
             const currentScope = scope();
@@ -1370,11 +1364,15 @@ export function createChatStore(opts = {}) {
             } else if (meta.type === 'error') {
                 const code = normalizeErrorCode(meta.code || 'chat_error');
                 const text = meta.text || chatErrorText(code, t);
+                const status = typeof meta.status === 'number' && meta.status
+                    ? meta.status : chatHistoryErrorStatus(code);
                 state.error = text;
                 state.errorCode = code;
+                state.errorStatus = status;
                 if (sameCurrent || id === null) {
                     state.current.error = text;
                     state.current.errorCode = code;
+                    state.current.errorStatus = status;
                     if (code === 'chat_context_stale') state.current.stale = true;
                 }
                 if (meta.notSent && id !== null) {
@@ -1387,13 +1385,9 @@ export function createChatStore(opts = {}) {
 
         const onDone = () => {
             const currentScope = activeScope || scope();
-            loadingByScope.set(currentScope, false);
+            state.loadingByScope.set(currentScope, false);
             const id = activeChatId;
             if (id !== null) {
-                const pending = state.pendingSendByChat.get(id);
-                if (pending && pending.controller) {
-                    // The send is finished; the controller has no remaining work.
-                }
                 state.pendingSendByChat.delete(id);
                 state.activeStreams.delete(id);
                 const sameCurrent = state.current.chatId !== null && state.current.chatId !== undefined
@@ -1439,15 +1433,19 @@ export function createChatStore(opts = {}) {
             request,
             stop: ({ chatId, messageId } = {}) => stop(chatId, messageId),
             reconcile: (args) => reconcilePending(args),
-            onError: ({ code, text } = {}) => {
+            onError: ({ code, text, status } = {}) => {
                 const normalized = normalizeErrorCode(code || 'chat_error');
                 const message = text || chatErrorText(normalized, t);
+                const statusCode = typeof status === 'number' && status
+                    ? status : chatHistoryErrorStatus(normalized);
                 state.error = message;
                 state.errorCode = normalized;
+                state.errorStatus = statusCode;
                 const currentScope = scope();
                 if (state.current.scope === currentScope || state.current.scope === null) {
                     state.current.error = message;
                     state.current.errorCode = normalized;
+                    state.current.errorStatus = statusCode;
                     if (normalized === 'chat_context_stale') state.current.stale = true;
                 }
             },

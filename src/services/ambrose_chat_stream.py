@@ -125,7 +125,6 @@ class ChatTurnRecorder:
 
         self._content_parts = []
         self._content_len = 0
-        self._content_capped = False
         self._thinking_parts = []
         self._thinking_len = 0
         self._steps = []
@@ -135,7 +134,6 @@ class ChatTurnRecorder:
         self._keyword_search = False
         self._observed_sources = []
         self._context_usage = None
-        self._context_usage_dirty = False
         self._memory = None
         self._memory_dirty = False
         self._memory_start_seq = None
@@ -241,7 +239,6 @@ class ChatTurnRecorder:
             self._content_parts.append(piece)
             self._content_len += len(piece)
         if len(text) > room:
-            self._content_capped = True
             self._truncated = True
             self._storage_limit = True
 
@@ -344,7 +341,6 @@ class ChatTurnRecorder:
             if (isinstance(value, int) and not isinstance(value, bool)
                     and 0 <= value <= 100):
                 self._context_usage = value
-                self._context_usage_dirty = True
         if 'context_compacted' in event and self.kind == 'ask':
             data = event.get('context_compacted')
             if isinstance(data, dict):
@@ -423,14 +419,13 @@ class ChatTurnRecorder:
                 if self.kind == 'ask':
                     if self._context_usage is not None:
                         chat_row.context_usage = self._context_usage
-                        self._context_usage_dirty = False
                     if self._memory_dirty:
                         chat_row.memory = self._memory
-                        self._memory_dirty = False
                     if self._memory_start_dirty:
                         chat_row.memory_start_seq = self._memory_start_seq
-                        self._memory_start_dirty = False
                 session.commit()
+                self._memory_dirty = False
+                self._memory_start_dirty = False
                 if stop:
                     self._stop_seen = True
         except Exception:
@@ -631,7 +626,7 @@ class _ShortSession:
         self._session = Session(bind=db.engine)
         return self._session
 
-    def __exit__(self, exc_type, exc, tb):
+    def __exit__(self, exc_type, _exc, _tb):
         try:
             if self._session is not None:
                 if exc_type is not None:

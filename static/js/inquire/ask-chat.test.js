@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
-    hasActiveStream, hydrateAskChat, memoryStateAfterCompaction,
+    hasActiveStream, hydrateAskChat, libraryDownloadSources, memoryStateAfterCompaction,
     memoryStateFromChat, pollAfterSeq, savedTurnsFromServer,
 } from './ask-chat.js';
 import { filterFields, filterStateFromFields } from '../modules/assistant/search-in.js';
@@ -69,6 +69,45 @@ describe('saved Ask chat hydration', () => {
         const turns = savedTurnsFromServer(raw, { render: false });
         expect(turns[1].html).toBe('');
         expect(turns[1].persistedSources).toHaveLength(1);
+    });
+
+    it('reuses pre-converted store turns without converting or rendering again', () => {
+        const chat = { id: 4, kind: 'ask', memory_start_seq: 3, memory: 'Older summary', context_usage: 62 };
+        const turns = [
+            { seq: 1, role: 'user', content: 'old' },
+            { seq: 3, role: 'user', content: 'kept' },
+            { seq: 4, role: 'assistant', content: 'kept answer', html: '<p>already rendered</p>' },
+        ];
+        let renders = 0;
+        const hydrated = hydrateAskChat(chat, raw, {
+            turns,
+            render: () => { renders += 1; },
+        });
+        expect(hydrated.messages).toBe(turns);
+        expect(renders).toBe(0);
+        expect(hydrated.messages[2].html).toBe('<p>already rendered</p>');
+        expect(hydrated.contextUsage).toBe(62);
+        expect(hydrated.memoryState).toMatchObject({ memory: 'Older summary', fromIndex: 1, dividerIndex: 1 });
+    });
+
+    it('omits unavailable and untitled library sources from download sources', () => {
+        const message = {
+            role: 'assistant', sources: [
+                { n: 1, kind: 'library', recording_id: 80, title: null, available: false },
+                { n: 2, kind: 'library', recording_id: 81, title: 'Gone name', available: false },
+                { n: 3, kind: 'library', recording_id: 82, title: null },
+                { n: 4, kind: 'library', recording_id: 73, title: 'Budget review', available: true },
+                { n: 5, kind: 'segment', segment_index: 1 },
+            ],
+        };
+        expect(libraryDownloadSources(message)).toEqual([
+            { n: 4, title: 'Budget review', url: '/recordings/73' },
+        ]);
+        expect(libraryDownloadSources({ role: 'user', sources: message.sources })).toBeUndefined();
+        expect(libraryDownloadSources({
+            role: 'assistant',
+            persistedSources: [{ n: 1, kind: 'library', recording_id: 9, title: 'Kept' }],
+        })).toEqual([{ n: 1, title: 'Kept', url: '/recordings/9' }]);
     });
 
     it('restores context usage and the memory divider', () => {

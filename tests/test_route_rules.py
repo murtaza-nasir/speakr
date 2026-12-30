@@ -838,8 +838,7 @@ MAY_CHANGE = {
     "reset": {"recording.status", "recording.error_message"},
     "trim": {"+processing_job"},
     "index": {"+transcript_chunk", "-transcript_chunk"},
-    "ask_model": {"+ambrose_chat", "-ambrose_chat", "ambrose_chat.title",
-                  "ambrose_chat.last_activity_at"},
+    "ask_model": {"+ambrose_chat", "ambrose_chat.last_activity_at"},
     "own_job": {"-processing_job", "recording.status"} | {
         f"processing_job.{column}" for column in ("status", "completed_at", "retry_after_at")},
     "share_user": _SHARED,
@@ -869,6 +868,10 @@ ASKS_NOTHING = {
     "speakers.delete_voice_sample": "a sample belongs to the voice profile of the user",
     "attachments.download_shared_attachment": "the secret of the public link",
     "admin.admin_job_details": "a job, for the administrator",
+    "chats.get_chat": "the chat belongs to the caller; recording recipients own their own chats",
+    "chats.update_chat": "the chat belongs to the caller; recording recipients own their own chats",
+    "chats.delete_chat": "the chat belongs to the caller; recording recipients own their own chats",
+    "chats.stop_message": "the chat belongs to the caller; recording recipients own their own chats",
 }
 # Routes that change recordings through something else they name
 THROUGH = {
@@ -890,6 +893,8 @@ THROUGH = {
     "api_v1.v1_clear_completed_jobs": "the jobs that job_actions lists",
     "api_v1.v1_clear_failed_jobs": "the jobs that job_actions lists",
     "recordings.export_existing_recordings": "the export files of the user's own recordings",
+    "chats.update_chat": "the saved chat belongs to the caller; owner-only",
+    "chats.delete_chat": "the saved chat belongs to the caller; owner-only",
 }
 
 

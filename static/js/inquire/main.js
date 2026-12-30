@@ -5,17 +5,20 @@ import { createChatStore, ChatStoreError } from '../modules/composables/chat-sto
 import { chatErrorText, normalizeErrorCode } from '../modules/assistant/chat.js';
 import {
     hasActiveStream,
+    libraryDownloadSources,
     pollAfterSeq,
     hydrateAskChat,
     memoryStateFromChat,
     memoryStateAfterCompaction,
 } from './ask-chat.js';
 import {
+    CHAT_POLL_INTERVAL_MS,
     CHAT_SEARCH_DEBOUNCE_MS,
     chatActivityTime,
     chatHistoryConfig,
     chatHistoryErrorStatus,
     chatListViewState,
+    chatPollDelay,
     chatTitle,
     chatTitleErrorKey,
     createDebouncer,
@@ -25,6 +28,7 @@ import {
     normalizeChatTitle,
     sortChats,
 } from '../modules/utils/chat-history-ui.js';
+import { trapTabKey } from '../modules/utils/focus-trap.js';
 import { chatPersistenceStatus } from '../modules/utils/recording-chat-ui.js';
 import { confirmDialog, promptDialog } from '../modules/utils/dialogs.js';
 
@@ -53,9 +57,6 @@ async function initializeI18n() {
 }
 
 const ASK_SCOPE = 'ask';
-const POLL_INTERVAL_MS = 2000;
-const POLL_BACKOFF_MS = 5000;
-const POLL_BACKOFF_AFTER_MS = 30000;
 const DISABLED_CHAT_CODES = new Set(['persistent_chats_disabled', 'chat_history_disabled']);
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -129,7 +130,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 config: { chatHistory: chatConfig, userId: chatUserId },
                 t: translate,
                 toast: showToast,
-                pollIntervalMs: POLL_INTERVAL_MS,
+                pollIntervalMs: CHAT_POLL_INTERVAL_MS,
             });
             const persistBindings = store.assistantBindings(ASK_SCOPE);
             const basePersist = persistBindings.persist;
@@ -442,12 +443,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                     persistBindings.onDone();
                     if (chatHistoryEnabled.value && store.state.current.chatId !== null
                             && store.state.current.chatId !== undefined) {
+                        // A replayed turn that is still streaming keeps its
+                        // active stream; polling clears it when terminal.
+                        const stillStreaming = remoteStreaming.value
+                            || (store.state.current.messages || []).some((m) => m
+                                && m.role === 'assistant' && (m.streaming || m.status === 'streaming'));
+                        if (stillStreaming) {
+                            store.state.activeStreams.add(store.state.current.chatId);
+                        }
                         const chat = Object.assign({}, store.state.current.chat, {
                             id: store.state.current.chatId,
                             message_count: Math.max(
                                 Number(store.state.current.chat && store.state.current.chat.message_count) || 0,
                                 (store.state.current.messages || []).length),
-                            has_active_stream: false,
+                            has_active_stream: stillStreaming,
                         });
                         syncListChat(chat, { add: true });
                     }
@@ -460,7 +469,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         const chat = await store.ensureChatForDraft(ASK_SCOPE, { filters: fields });
                         if (!chat || chat.id === undefined || chat.id === null) {
                             const code = store.state.errorCode || 'chat_not_found';
-                            throw new ChatStoreError(code, chatHistoryErrorStatus(code));
+                            throw new ChatStoreError(code, store.state.errorStatus || chatHistoryErrorStatus(code));
                         }
                         return chat.id;
                     },
@@ -749,9 +758,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
 
                 const chat = result.chat && typeof result.chat === 'object' ? result.chat : {};
+                // store.get already converted and rendered the turns once.
                 const hydrated = hydrateAskChat(chat, result.rawMessages || [], {
                     t: translate,
                     previousMemory: { showMemory: memoryState.showMemory },
+                    turns: Array.isArray(result.messages) ? result.messages : undefined,
                 });
                 restoringFilters = true;
                 searchIn.setFilters(chat.filters || {});
@@ -850,8 +861,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const focusRailSearch = () => {
                 nextTick(() => {
-                    const el = chatSearchEl.value
-                        || document.querySelector('#ask-history-rail [data-chat-search]');
+                    const rail = document.getElementById('ask-history-rail');
+                    const scoped = rail && rail.querySelector
+                        ? rail.querySelector('[data-chat-search]') : null;
+                    const el = scoped
+                        || (rail && chatSearchEl.value && rail.contains(chatSearchEl.value)
+                            ? chatSearchEl.value : null);
                     if (el && typeof el.focus === 'function') el.focus();
                 });
             };
@@ -905,20 +920,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 if (!isNarrow.value || event.key !== 'Tab') return;
                 const rail = document.getElementById('ask-history-rail');
-                if (!rail) return;
-                const focusables = [...rail.querySelectorAll(
-                    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')]
-                    .filter((el) => el.offsetParent !== null || (el.getClientRects && el.getClientRects().length > 0));
-                if (!focusables.length) return;
-                const first = focusables[0];
-                const last = focusables[focusables.length - 1];
-                if (event.shiftKey && document.activeElement === first) {
-                    event.preventDefault();
-                    last.focus();
-                } else if (!event.shiftKey && document.activeElement === last) {
-                    event.preventDefault();
-                    first.focus();
-                }
+                if (rail) trapTabKey(rail, event);
             };
 
             const openHeaderMenu = () => {
@@ -929,8 +931,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const chatRowCount = (chat) => messageCountText(chat, translate, tc);
             const chatRowTime = (chat) => chatActivityTime(chat, {
                 now: Date.now(),
-                locale: window.i18n && window.i18n.getIntlLocale
-                    ? window.i18n.getIntlLocale() : undefined,
+                locale: window.i18n?.getIntlLocale?.(),
             });
             const isChatAnswering = (chat) => {
                 if (!chat) return false;
@@ -938,6 +939,12 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return currentChatId.value !== null
                     && String(chat.id) === String(currentChatId.value)
                     && !!persistedLoading.value;
+            };
+
+            const scopedRenameInput = (rootSelector) => {
+                const root = document.querySelector(rootSelector);
+                return root && root.querySelector
+                    ? root.querySelector('[data-chat-rename-input]') : null;
             };
 
             const startHeaderRename = () => {
@@ -949,7 +956,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 renameError.value = '';
                 closeMenus();
                 nextTick(() => {
-                    const el = document.querySelector('[data-chat-rename-input]');
+                    const el = scopedRenameInput('[data-ask-conv-header]');
                     if (el && typeof el.focus === 'function') { el.focus(); el.select && el.select(); }
                 });
             };
@@ -962,7 +969,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 chatRenameValue.value = typeof chat.title === 'string' ? chat.title : '';
                 renameError.value = '';
                 nextTick(() => {
-                    const el = document.querySelector('[data-chat-rename-input]');
+                    const el = scopedRenameInput('#ask-history-rail');
                     if (el && typeof el.focus === 'function') { el.focus(); el.select && el.select(); }
                 });
             };
@@ -1157,6 +1164,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
             const schedulePoll = (generation, delayMs) => {
                 if (!pollActive || generation !== pollGeneration) return;
+                if (typeof document !== 'undefined' && document.hidden) return;
                 clearPollTimer();
                 pollTimer = setTimeout(() => {
                     pollTimer = null;
@@ -1186,9 +1194,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         return;
                     }
                     bannerCode.value = code;
-                    const elapsed = Date.now() - pollStartedAt;
-                    schedulePoll(generation, elapsed >= POLL_BACKOFF_AFTER_MS
-                        ? POLL_BACKOFF_MS : POLL_BACKOFF_MS);
+                    schedulePoll(generation, chatPollDelay(Date.now() - pollStartedAt));
                     return;
                 }
                 const chat = result.chat && typeof result.chat === 'object' ? result.chat : {};
@@ -1208,9 +1214,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
                 const active = hasActiveStream(chat, store.state.current.messages);
                 if (active) {
-                    const elapsed = Date.now() - pollStartedAt;
-                    schedulePoll(generation, elapsed >= POLL_BACKOFF_AFTER_MS
-                        ? POLL_BACKOFF_MS : POLL_INTERVAL_MS);
+                    schedulePoll(generation, chatPollDelay(Date.now() - pollStartedAt));
                 } else {
                     stopPolling();
                     const latest = [...(store.state.current.messages || [])].reverse()
@@ -1234,7 +1238,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 pollStartedAt = Date.now();
                 remoteStreaming.value = true;
                 const generation = ++pollGeneration;
-                schedulePoll(generation, POLL_INTERVAL_MS);
+                schedulePoll(generation, CHAT_POLL_INTERVAL_MS);
             };
 
             const handleGoneChat = async (chatId) => {
@@ -1322,22 +1326,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return Object.keys(filters).length > 0 ? filters : undefined;
             };
 
-            // The Sources list under an answer, as {title, url}
-            // pairs in the numbered order the page shows.
-            // Numbers continue through the chat, so each source carries its own.
-            const downloadSources = (message) => {
-                if (message.role !== 'assistant') return undefined;
-                const rendered = Array.isArray(message.sources) && message.sources.length
-                    ? message.sources
-                    : (Array.isArray(message.persistedSources) ? message.persistedSources : []);
-                const library = rendered.filter(s => s && s.kind === 'library');
-                if (!library.length) return undefined;
-                return library.map(s => ({
-                    n: s.n,
-                    title: s.title || ('#' + s.recording_id),
-                    url: '/recordings/' + s.recording_id
-                }));
-            };
+            // The Sources list under an answer, as {title, url} pairs in the
+            // numbered order the page shows (unavailable or untitled library
+            // sources are omitted by libraryDownloadSources).
+            const downloadSources = (message) => libraryDownloadSources(message);
 
             const downloadTurn = (m) => ({ role: m.role, content: m.content, sources: downloadSources(m) });
 

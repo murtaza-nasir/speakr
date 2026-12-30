@@ -9,7 +9,7 @@
  * Every text the model wrote is set with textContent only.
  */
 
-import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceTitle } from './citations.js';
+import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceAvailable, sourceTitle } from './citations.js';
 
 const TS_RE = /\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]/g;
 // Notes about earlier answers that a model may echo back
@@ -60,6 +60,15 @@ function recordingHref(recordingId, seconds) {
 function marker(occurrence, opts) {
     const { t } = opts;
     if (occurrence.kind === 'library') {
+        if (!sourceAvailable(occurrence)) {
+            const el = document.createElement('span');
+            el.className = 'chat-cite chat-cite--unavailable';
+            el.title = t('chatHistory.unavailableSource');
+            el.setAttribute('aria-label', t('chatHistory.unavailableSource') + ': ' + occurrence.n);
+            el.textContent = occurrence.seconds != null
+                ? occurrence.n + ' @ ' + formatClock(occurrence.seconds) : String(occurrence.n);
+            return el;
+        }
         // The open recording itself, cited as a link: seek, do not navigate.
         if (opts.openRecordingId != null && occurrence.recording_id === opts.openRecordingId && occurrence.seconds != null) {
             const el = seekButton('chat-cite', occurrence.seconds, t);
@@ -107,11 +116,18 @@ function sourcesList(sources, opts) {
         const li = document.createElement('li');
         li.value = source.n;
         if (source.kind === 'library') {
-            const a = document.createElement('a');
-            a.href = recordingHref(source.recording_id, null);
-            a.className = 'chat-sources__title';
-            a.textContent = sourceTitle(source);
-            li.appendChild(a);
+            if (!sourceAvailable(source)) {
+                const unavailable = document.createElement('span');
+                unavailable.className = 'chat-sources__title chat-sources__title--unavailable';
+                unavailable.textContent = t('chatHistory.unavailableSource');
+                li.appendChild(unavailable);
+            } else {
+                const a = document.createElement('a');
+                a.href = recordingHref(source.recording_id, null);
+                a.className = 'chat-sources__title';
+                a.textContent = sourceTitle(source);
+                li.appendChild(a);
+            }
         } else {
             if (source.start_time !== null && source.start_time !== undefined) {
                 const time = seekButton('chat-ts-chip', source.start_time, t);

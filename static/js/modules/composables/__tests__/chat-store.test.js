@@ -74,6 +74,89 @@ const storeOf = (handlers = {}, overrides = {}) => {
     return { store, api, calls, sessionStorage, localStorage };
 };
 
+// A minimal Vue stand-in with cached computeds: a computed only re-runs
+// when reactive state it read was written (including Map/Set writes through
+// the reactive state). A loading map kept outside reactive state would stay
+// stale, which is the regression the loading test below guards.
+const fakeVue = () => {
+    let version = 0;
+    const bump = () => { version += 1; };
+    const cache = new WeakMap();
+    const wrapMap = (map) => {
+        if (cache.has(map)) return cache.get(map);
+        const wrapped = {
+            get size() { return map.size; },
+            get: (k) => map.get(k),
+            set: (k, v) => { bump(); return map.set(k, v); },
+            has: (k) => map.has(k),
+            delete: (k) => { bump(); return map.delete(k); },
+            clear: () => { bump(); map.clear(); },
+            keys: () => map.keys(),
+            values: () => map.values(),
+            entries: () => map.entries(),
+            forEach: (fn) => map.forEach(fn),
+            [Symbol.iterator]: () => map[Symbol.iterator](),
+        };
+        cache.set(map, wrapped);
+        return wrapped;
+    };
+    const wrapSet = (set) => {
+        if (cache.has(set)) return cache.get(set);
+        const wrapped = {
+            get size() { return set.size; },
+            add: (v) => { bump(); set.add(v); return wrapped; },
+            has: (v) => set.has(v),
+            delete: (v) => { bump(); return set.delete(v); },
+            clear: () => { bump(); set.clear(); },
+            values: () => set.values(),
+            forEach: (fn) => set.forEach(fn),
+            [Symbol.iterator]: () => set[Symbol.iterator](),
+        };
+        cache.set(set, wrapped);
+        return wrapped;
+    };
+    const reactive = (obj) => {
+        if (!obj || typeof obj !== 'object') return obj;
+        if (obj instanceof Map) return wrapMap(obj);
+        if (obj instanceof Set) return wrapSet(obj);
+        if (cache.has(obj)) return cache.get(obj);
+        const proxy = new Proxy(obj, {
+            get(t, p, r) {
+                const v = Reflect.get(t, p, r);
+                return v && typeof v === 'object' ? reactive(v) : v;
+            },
+            set(t, p, v) {
+                const had = Object.prototype.hasOwnProperty.call(t, p);
+                const old = t[p];
+                const ok = Reflect.set(t, p, v);
+                if (!had || !Object.is(old, v)) bump();
+                return ok;
+            },
+            deleteProperty(t, p) {
+                const ok = Reflect.deleteProperty(t, p);
+                bump();
+                return ok;
+            },
+        });
+        cache.set(obj, proxy);
+        return proxy;
+    };
+    const computed = (arg) => {
+        const get = typeof arg === 'function' ? arg : arg.get;
+        const set = typeof arg === 'object' ? arg.set : undefined;
+        let cached;
+        let at = -1;
+        return {
+            get value() {
+                if (at !== version) { cached = get(); at = version; }
+                return cached;
+            },
+            set value(v) { if (set) set(v); },
+        };
+    };
+    return { reactive, computed };
+};
+
 const userRow = (overrides = {}) => ({
     seq: 1, id: 11, role: 'user', content: 'What did we decide?', status: 'complete',
     client_message_id: 'cid-12345678', ...overrides,
@@ -464,7 +547,7 @@ describe('import and bindings', () => {
         };
         const imported = await store.importLocalChats(legacy);
         expect(imported.imported).toBe(1);
-        expect(calls.filter((c) => c.method === 'post')).toHaveLength(1);
+        expect(calls.map((c) => c.method)).toEqual(['post']);
         expect(drop).toHaveBeenCalledWith([1]);
         const left = JSON.parse(sessionStorage.getItem('speakr.chatThreads.v1.5'));
         expect(left.threads.map((t) => t.key)).toEqual(['2']);
@@ -523,5 +606,108 @@ describe('import and bindings', () => {
         expect(store.errorText('raw provider stack trace')).toBe('Something failed');
         expect(store.errorText('chat_history_disabled')).toBe('Local history off');
         expect(new ChatStoreError('chat_not_found').isHttp).toBe(false);
+    });
+});
+
+describe('ChatStore reactive loading and list tokens', () => {
+    const reactiveStoreOf = (handlers = {}, overrides = {}) => {
+        const fake = fakeVue();
+        const made = storeOf(handlers, {
+            ...overrides,
+            store: {
+                reactive: fake.reactive,
+                computed: fake.computed,
+                ...(overrides.store || {}),
+            },
+        });
+        return { ...made, fake };
+    };
+
+    it('toggles the reactive loading computed while a load is in flight', async () => {
+        let release;
+        const { store } = reactiveStoreOf({
+            get: () => new Promise((resolve) => {
+                release = () => resolve({
+                    chat: { id: 10, kind: 'recording', recording_id: 7, title: 'Budget' },
+                    messages: [userRow(), assistantRow()],
+                    has_more_older: false,
+                });
+            }),
+        });
+        const bindings = store.assistantBindings(() => 'recording:7');
+        // Prime the cached computed at false, then drive it through its setter:
+        // the regression this guards is a loading map kept outside reactive
+        // state, which would leave the cached computed stale at false.
+        expect(bindings.loading.value).toBe(false);
+        bindings.loading.value = true;
+        expect(bindings.loading.value).toBe(true);
+        bindings.loading.value = false;
+        expect(bindings.loading.value).toBe(false);
+        const loaded = store.get(10);
+        expect(store.state.current.loading).toBe(true);
+        release();
+        await loaded;
+        expect(store.state.current.loading).toBe(false);
+        expect(bindings.loading.value).toBe(false);
+        expect(store.state.current.chat.id).toBe(10);
+    });
+
+    it('ignores an out-of-order Ask list result', async () => {
+        let resolveFirst;
+        const { store } = reactiveStoreOf({
+            get: (url) => {
+                if (String(url).includes('q=old')) {
+                    return new Promise((resolve) => { resolveFirst = resolve; });
+                }
+                return {
+                    chats: [{ id: 22, kind: 'ask', title: 'Newer', last_activity_at: '2026-01-05T00:00:00Z' }],
+                    total: 1, has_more: false,
+                };
+            },
+        });
+        const first = store.list('ask', { q: 'old' });
+        const second = store.list('ask', { q: 'new' });
+        const secondResult = await second;
+        expect(secondResult.items.map((c) => c.id)).toEqual([22]);
+        resolveFirst({
+            chats: [{ id: 11, kind: 'ask', title: 'Older', last_activity_at: '2026-01-04T00:00:00Z' }],
+            total: 1, has_more: false,
+        });
+        await first;
+        const latest = await store.list('ask', { q: 'new' });
+        expect(latest.items.map((c) => c.id)).toEqual([22]);
+    });
+
+    it('ignores a stale recording list error after a newer list settles', async () => {
+        let resolveFirst;
+        const { store } = reactiveStoreOf({
+            get: (url) => {
+                if (String(url).includes('q=old')) {
+                    return new Promise((resolve) => { resolveFirst = resolve; });
+                }
+                return {
+                    chats: [{ id: 33, pinned: false, last_activity_at: '2026-01-05T00:00:00Z' }],
+                    total: 1, has_more: false,
+                };
+            },
+        });
+        const first = store.list('recording:7', { q: 'old' });
+        const second = store.list('recording:7', { q: 'new' });
+        await second;
+        resolveFirst(jsonResponse({ error: 'missing', code: 'chat_not_found' }, 404));
+        await first;
+        expect(store.state.errorCode || '').toBe('');
+        expect(store.state.listByScope.get('recording:7').items.map((c) => c.id)).toEqual([33]);
+    });
+
+    it('prefers the stored HTTP status over the generic code mapping in bindings', async () => {
+        const err = new ChatStoreError('chat_limit_reached', 429);
+        const { store } = reactiveStoreOf({
+            post: () => { throw err; },
+        });
+        const bindings = store.assistantBindings(() => 'recording:7');
+        await expect(bindings.persist.ensureChat('recording:7'))
+            .rejects.toMatchObject({ code: 'chat_limit_reached', status: 429 });
+        expect(store.state.errorStatus).toBe(429);
     });
 });

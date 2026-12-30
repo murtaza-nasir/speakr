@@ -77,7 +77,8 @@ def test_the_config_reports_the_release_and_what_was_seen(user):
     data = _client(user).get("/api/config").get_json()["whats_new"]
     assert data == {"enabled": True, "release": release_key(), "seen": None,
                     "version": data["version"], "features": {"meeting_calendar": False, "live_text": False,
-                                                                     "version_history": False}}
+                                                                     "version_history": False,
+                                                                     "persistent_chats": False}}
     assert data["version"]
 
 

@@ -237,6 +237,48 @@ describe('persisted chat mode', () => {
         expect(onDone).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a still-streaming replayed turn streaming and reports it to the host', async () => {
+        const onTurn = vi.fn();
+        const onDone = vi.fn();
+        const request = vi.fn(async () => ({
+            replayed: true,
+            chat: { id: 42, kind: 'recording', recording_id: 1, title: 'Budget' },
+            messages: [
+                { seq: 1, id: 11, role: 'user', content: 'What was decided?', status: 'complete' },
+                { seq: 2, id: 22, role: 'assistant', content: 'Working', status: 'streaming', sources: [], steps: [] },
+            ],
+        }));
+        const { chat, messages } = persisted({ request, onTurn, onDone });
+        await chat.send();
+        const answer = messages.value[messages.value.length - 1];
+        expect(answer.role).toBe('assistant');
+        expect(answer.streaming).toBe(true);
+        expect(answer.status).toBe('streaming');
+        const replayMeta = onTurn.mock.calls.map(([meta]) => meta).find((m) => m.type === 'replayed');
+        expect(replayMeta).toBeTruthy();
+        expect(replayMeta.assistantMessage.streaming).toBe(true);
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not mark a terminal replayed turn as streaming', async () => {
+        const onTurn = vi.fn();
+        const request = vi.fn(async () => ({
+            replayed: true,
+            chat: { id: 42, kind: 'recording', recording_id: 1 },
+            messages: [
+                { seq: 1, id: 11, role: 'user', content: 'What was decided?', status: 'complete' },
+                { seq: 2, id: 22, role: 'assistant', content: 'Done', status: 'complete', sources: [], steps: [] },
+            ],
+        }));
+        const { chat, messages } = persisted({ request, onTurn });
+        await chat.send();
+        const answer = messages.value[messages.value.length - 1];
+        expect(answer.streaming).toBe(false);
+        expect(answer.status).toBe('complete');
+        const replayMeta = onTurn.mock.calls.map(([meta]) => meta).find((m) => m.type === 'replayed');
+        expect(replayMeta.assistantMessage.streaming).toBeFalsy();
+    });
+
     it('keeps truncated content raw and leaves the warning as UI status', async () => {
         const request = vi.fn(async () => streamOf(
             event({ chat: { id: 42, kind: 'recording', recording_id: 1, seq: 1, assistant_seq: 2 } }),

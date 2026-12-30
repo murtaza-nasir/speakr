@@ -79,11 +79,15 @@ def answer_events(request):
     if library:
         ask_data = request.filters or {}
         ask_filters = filters_from_request(ask_data)
-        # The query text is user content: INFO has lengths and counts only.
-        app.logger.info(
-            f"Inquire chat - User: {user_id}, Query: {len(question or '')} characters, "
-            f"Filters: {dict(ask_filters, speaker_names=len(ask_filters['speaker_names'])) if isinstance(ask_filters, dict) and ask_filters.get('speaker_names') else ask_filters}")
-        app.logger.debug(f"Inquire chat query of user {user_id}: '{question}'")
+        if contract.log_question_debug:
+            # The query text is user content: INFO has lengths and counts only.
+            app.logger.info(
+                f"Inquire chat - User: {user_id}, Query: {len(question or '')} characters, "
+                f"Filters: {dict(ask_filters, speaker_names=len(ask_filters['speaker_names'])) if isinstance(ask_filters, dict) and ask_filters.get('speaker_names') else ask_filters}")
+            app.logger.debug(f"Inquire chat query of user {user_id}: '{question}'")
+        else:
+            app.logger.info(
+                f"Saved Ambrose chat - User: {user_id}, Query: {len(question or '')} characters")
         user_ctx = agent_user_context(user, language)
         from src.utils.assistant_name import assistant_identity
         ask_context = LegacyInquireContext(
