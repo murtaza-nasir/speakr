@@ -9,6 +9,8 @@ vi.mock('../assistant/render.js', () => ({ renderAnswer: (turn) => `<p>${turn.co
 
 import {
     createChatThreads, finishedMessages, threadKey, STORAGE_PREFIX, clearThreadsOnSignOut, removeStoredThreads,
+    importableChats, removeStoredThreadsForRecordings,
+    DRAFT_PREFIX, LAST_CHAT_PREFIX, IMPORT_DISMISSED_PREFIX, RAIL_OPEN_KEY,
 } from './chat-threads.js';
 import { useAssistantChat } from '../assistant/chat.js';
 
@@ -356,5 +358,109 @@ describe('sessionStorage', () => {
         again.restore();
         expect(again.select(recA).messages.map((m) => m.content)).toEqual(['q1', 'a1']);
         expect(again.get('1').loading).toBe(false);
+    });
+});
+
+describe('explicit import of legacy tab chats', () => {
+    const pair = (content) => [
+        { role: 'user', content }, { role: 'assistant', content: `answer ${content}` },
+    ];
+
+    it('keeps only complete non-incognito pairs and sanitizes citation references', () => {
+        const threads = {
+            state: {
+                threads: {
+                    7: {
+                        key: '7', recordingId: 7,
+                        messages: [
+                            { role: 'user', content: '  What was decided?  ' },
+                            { role: 'assistant', content: '  The budget.  ', html: '<p>The budget.</p>',
+                                activitySummary: ' 1 search ', sources: [
+                                    { n: 1, kind: 'segment', marker: '[S1 "secret"]', segment_index: 1,
+                                        start_time: 2, end_time: 3, speaker: 'Dana', quote: 'secret',
+                                        quote_hash: 'hash', title: 'hidden', verified: true },
+                                    { n: 2, kind: 'library', recording_id: 9, title: 'Hidden title',
+                                        seconds: 12, quote: 'hidden quote' },
+                                    { n: 3, kind: 'library', recording_id: 0 },
+                                ] },
+                            { role: 'user', content: 'failed question' },
+                            { role: 'assistant', content: 'failed answer', failed: true },
+                            { role: 'user', content: 'unfinished question' },
+                            { role: 'assistant', content: 'half', streaming: true },
+                        ],
+                    },
+                    8: { key: '8', recordingId: 8, input: 'a draft', messages: [] },
+                    9: { key: '9', recordingId: 9, messages: [{ role: 'user', content: 'only question' }] },
+                    10: { key: '10', recordingId: 10, messages: [
+                        { role: 'user', content: 'failed question', failed: true },
+                        { role: 'assistant', content: 'answer' },
+                    ] },
+                    incognito: { key: 'incognito', incognito: true, messages: pair('secret') },
+                    abc: { key: 'abc', messages: pair('not a recording') },
+                },
+            },
+        };
+        const chats = importableChats(threads);
+        expect(chats).toEqual([{
+            recording_id: 7,
+            messages: [
+                { role: 'user', content: 'What was decided?' },
+                {
+                    role: 'assistant', content: 'The budget.', activity: '1 search',
+                    sources: [
+                        { n: 1, kind: 'segment', segment_index: 1, verified: true,
+                            start_time: 2, end_time: 3, speaker: 'Dana' },
+                        { n: 2, kind: 'library', recording_id: 9, seconds: 12 },
+                    ],
+                },
+            ],
+        }]);
+        const text = JSON.stringify(chats);
+        expect(text).not.toContain('secret');
+        expect(text).not.toContain('<p>');
+        expect(text).not.toContain('Hidden title');
+        expect(text).not.toContain('quote_hash');
+        expect(text).not.toContain('marker');
+    });
+
+    it('removes only imported threads from the stored legacy document', () => {
+        const storage = memoryStorage();
+        storage.setItem(STORAGE_PREFIX + '5', JSON.stringify({
+            threads: [
+                { key: '1', recordingId: 1, messages: pair('q1') },
+                { key: '2', recordingId: 2, messages: pair('q2') },
+            ],
+        }));
+        expect(removeStoredThreadsForRecordings([1], { getStorage: () => storage, userId: 5 })).toBe(1);
+        expect(JSON.parse(storage.getItem(STORAGE_PREFIX + '5')).threads.map((t) => t.key)).toEqual(['2']);
+        expect(removeStoredThreadsForRecordings([2], { getStorage: () => storage, userId: 5 })).toBe(0);
+        expect(storage.getItem(STORAGE_PREFIX + '5')).toBe(null);
+    });
+
+    it('clears drafts, last chat, import and rail keys from both storages on sign-out', () => {
+        const session = memoryStorage();
+        const local = memoryStorage();
+        for (const storage of [session, local]) {
+            storage.setItem(STORAGE_PREFIX + '5', '{}');
+            storage.setItem(DRAFT_PREFIX + '5.recording:1', 'draft');
+            storage.setItem(LAST_CHAT_PREFIX + '5.1', '3');
+            storage.setItem(IMPORT_DISMISSED_PREFIX + '5', '1');
+            storage.setItem(RAIL_OPEN_KEY, '1');
+            storage.setItem('speakr.other', 'kept');
+        }
+        vi.stubGlobal('window', { sessionStorage: session, localStorage: local });
+        try {
+            removeStoredThreads(() => session);
+            for (const storage of [session, local]) {
+                expect(storage.getItem(STORAGE_PREFIX + '5')).toBe(null);
+                expect(storage.getItem(DRAFT_PREFIX + '5.recording:1')).toBe(null);
+                expect(storage.getItem(LAST_CHAT_PREFIX + '5.1')).toBe(null);
+                expect(storage.getItem(IMPORT_DISMISSED_PREFIX + '5')).toBe(null);
+                expect(storage.getItem(RAIL_OPEN_KEY)).toBe(null);
+                expect(storage.getItem('speakr.other')).toBe('kept');
+            }
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

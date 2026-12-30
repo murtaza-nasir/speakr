@@ -179,7 +179,7 @@ function timestampChips(root, t) {
  * openRecordingId}.
  */
 export function renderAnswer(message, prior, opts) {
-    const { text, occurrences, sources } = numberAnswer(message.content, message.segmentSources, prior);
+    const { text, occurrences, sources } = numberAnswer(message.content, message.segmentSources, prior, message.persistedSources);
     message.sources = sources;
     const html = window.renderMarkdownSafe(text);
     try {

@@ -4,7 +4,7 @@
  * the chat.
  */
 import { describe, expect, it } from 'vitest';
-import { historySources, numberAnswer, plainAnswer, priorNumbers } from './citations.js';
+import { historySources, numberAnswer, plainAnswer, priorNumbers, quoteHash } from './citations.js';
 
 const seg = (marker, index, quote, extra = {}) => ({
     n: 1, marker, segment_index: index, start_time: 754.2, end_time: 761, speaker: 'Omar', quote, verified: true, ...extra,
@@ -64,5 +64,55 @@ describe('plainAnswer and historySources', () => {
             { n: 2, recording_id: 73, title: 'Budget review' },
         ]);
         expect(historySources([])).toBeUndefined();
+    });
+});
+
+describe('persisted citations', () => {
+    it('hashes normalized quotes to the server quote_hash prefix', () => {
+        expect(quoteHash('pricing')).toBe('1e2ea6d9b72e685b');
+        expect(quoteHash('Budget  freeze')).toBe('a06ee3d9c7ff1391');
+        expect(quoteHash('  budget freeze  ')).toBe('a06ee3d9c7ff1391');
+        expect(quoteHash('hiring stays open')).toBe('d36aed7d3ae6dad8');
+        expect(quoteHash('pricing is fixed')).toBe('fb0661c19e8cfec4');
+        expect(quoteHash('Über  Café')).toBe('e194ef7a8df0684c');
+        expect(quoteHash('')).toBe('e3b0c44298fc1c14');
+    });
+
+    it('keeps stored numbers and matches segments by index and hash, with lowest-n fallback', () => {
+        const sources = [
+            { n: 7, kind: 'segment', segment_index: 12, start_time: 70, speaker: 'Dana', verified: true,
+                quote_hash: quoteHash('pricing is fixed') },
+            { n: 3, kind: 'segment', segment_index: 12, start_time: 60, speaker: 'Dana', verified: true,
+                quote_hash: quoteHash('pricing') },
+            { n: 5, kind: 'library', recording_id: 73, title: 'Budget review', seconds: 12 },
+            { n: 9, kind: 'library', recording_id: 80, title: 'Gone', available: false },
+        ];
+        const content = 'A [S12 "Pricing"] B [S12 "pricing is fixed"] C [Budget review](/recordings/73?t=12) D [Gone](/recordings/80) E [S12 "unknown quote"] F [S12]';
+        const { text, occurrences, sources: shown } = numberAnswer(content, [], { numbers: new Map(), next: 20 }, sources);
+        expect(occurrences.map((o) => o.n)).toEqual([3, 7, 5, 9, 3, 3]);
+        expect(text).not.toContain('[S12');
+        expect(text).not.toContain('/recordings/80');
+        expect(shown.map((s) => s.n)).toEqual([3, 5, 7, 9]);
+        expect(shown.find((s) => s.n === 3)).toMatchObject({
+            kind: 'segment', segment_index: 12, start_time: 60, speaker: 'Dana', verified: true,
+            quote: null, quote_hash: quoteHash('pricing'),
+        });
+        expect(shown.find((s) => s.n === 5)).toMatchObject({
+            kind: 'library', recording_id: 73, title: 'Budget review', seconds: 12,
+        });
+        expect(shown.find((s) => s.n === 9)).toMatchObject({ available: false });
+    });
+
+    it('does not renumber stored citations after a reload', () => {
+        const sources = [
+            { n: 8, kind: 'segment', segment_index: 2, start_time: 20, quote_hash: quoteHash('second') },
+            { n: 4, kind: 'library', recording_id: 10, title: 'First' },
+        ];
+        const first = numberAnswer('See [S2 "second"] and [First](/recordings/10)', [], null, sources);
+        const again = numberAnswer('See [S2 "second"] and [First](/recordings/10)', [], null, sources);
+        expect(first.occurrences.map((o) => o.n)).toEqual([8, 4]);
+        expect(again.occurrences.map((o) => o.n)).toEqual([8, 4]);
+        expect(plainAnswer('See [S2 "second"] and [First](/recordings/10)', [], null, 'Sources', sources))
+            .toBe('See [8] and [4]\n\nSources\n4. First\n8. 0:20');
     });
 });

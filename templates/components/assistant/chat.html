@@ -16,10 +16,18 @@
 {% macro assistant_chat(timeline_class='floating-chat-messages', composer_class='floating-chat-input',
                         answer_class='bidi-auto', bubble_class='', rows=false, placeholder='chat.placeholder',
                         download='downloadChatResponse', memory=false, footer=none,
-                        composer_rows=2, composer_attrs='', download_if=none) -%}
+                        composer_rows=2, composer_attrs='', download_if=none,
+                        header=none, chat_header=none, banner=none) -%}
+{%- set _header = header or chat_header %}
+{%- if _header %}{{ _header() }}{% endif %}
 <div :ref="assistant.setScroller" class="{{ timeline_class }} assistant-timeline"
      @scroll.passive="assistant.onScroll" @click="assistant.onTimelineClick">
-    <div v-if="assistant.messages.length === 0" class="assistant-empty">
+    <div v-if="assistant.historyLoading" class="assistant-loading p-3 space-y-3" role="status" aria-busy="true">
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 55%; background: var(--bg-tertiary);"></div>
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 85%; background: var(--bg-tertiary);"></div>
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 70%; background: var(--bg-tertiary);"></div>
+    </div>
+    <div v-if="assistant.messages.length === 0 && !assistant.historyLoading" class="assistant-empty">
         {%- if caller %}{{ caller() }}{% else %}
         <div class="empty">
             {% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
@@ -113,6 +121,21 @@
                 </button>
                 {%- endif %}
             </div>
+            <!-- Status row under the assistant bubble: stopping now, or a
+                 terminal state loaded from a saved chat (localized only). -->
+            <div v-if="message.role === 'assistant' && assistant.turnStatus(message)"
+                 class="assistant-turn-status text-xs mt-1 flex items-center gap-1.5" role="status"
+                 style="color: var(--text-muted);">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <span v-text="assistant.turnStatus(message)"></span>
+            </div>
+            <!-- A question the server refused or never received: say so and offer Retry. -->
+            <div v-if="message.role === 'user' && message.notSent"
+                 class="assistant-not-sent text-xs mt-1 flex items-center justify-end gap-2" role="status">
+                <span v-text="assistant.notSentText()"></span>
+                <button type="button" class="btn btn--ghost btn--sm"
+                        @click="assistant.retry(message)" v-text="assistant.retryLabel()"></button>
+            </div>
         </div>
         {%- if rows %}
         </div>
@@ -126,6 +149,7 @@
     </div>
 </div>
 
+{%- if banner %}{{ banner() }}{% endif %}
 <div class="{{ composer_class }} assistant-composer"{% if composer_attrs %} {{ composer_attrs }}{% endif %}>
     <!-- "Jump to latest" while the user reads further up: a pill in its own
          row above the textarea, so it never covers the answer or its Sources. -->
