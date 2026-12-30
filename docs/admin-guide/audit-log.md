@@ -19,7 +19,7 @@ The content of a recording is never part of the log. The data that is stored, an
 | `outcome` | `success`, `denied` or `failed` |
 | `details` | A few values of the event, from a fixed list of keys per event |
 
-The following is never stored in a row: titles, file names, transcript, summary and note text, search queries, chat messages, names of API tokens and of groups, the address part of a public link, email addresses, passwords and error text. Accounts, recordings, tokens, shares and groups are named by id. A username is stored in two events only, `admin.user.created` and `admin.user.deleted`, so that the rows of an account can still be attributed after its deletion.
+The following is never stored in a row: recording and chat titles, file names, transcript, summary and note text, search queries, chat questions and answers, chat memory, names of API tokens and of groups, the address part of a public link, email addresses, passwords and error text. Accounts, recordings, tokens, shares and groups are named by id. A username is stored in two events only, `admin.user.created` and `admin.user.deleted`, so that the rows of an account can still be attributed after its deletion. The saved-chat events `chat.deleted`, `chat.imported` and `auth.chat_history.changed` hold only counts, the chat kind and the enabled flag in their details; no chat text or title is ever part of an audit detail.
 
 A row has no link to the recording, the account or the group it names. The rows therefore remain after a deletion, until they are removed by the retention period.
 
@@ -149,6 +149,7 @@ One row is written for each incognito upload, also for one that is refused or fa
 ## Events that are not recorded
 
 - Lists of recordings, searches, and questions to Ask Ambrose or to the chat of a recording
+- Reading, opening, searching, renaming and pinning saved Ambrose chats. Deleting a saved chat, importing tab chats and turning **Keep chat history** on or off are recorded with counts only.
 - The creation of a recording by an upload
 - Changes of tags, folders, and of the personal inbox, star and archive state
 - Shares made by a group tag or a group folder

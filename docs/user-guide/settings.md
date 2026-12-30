@@ -236,6 +236,10 @@ The setting only appears when your administrator has configured email delivery a
 
 This section is shown when your administrator has allowed the version history. **Keep version history** is on by default: earlier versions of your transcripts, summaries and notes are kept, so that you can [compare and restore them](transcripts.md#version-history). When you turn the setting off and save, the stored versions of all your recordings are deleted.
 
+### Saved Chats
+
+This section is shown when your administrator has turned on saved Ambrose chats. **Keep chat history** is on by default: your Ambrose chats in the recording chat and on the Ask page are saved to your account, so you can return to them after a reload, in another tab or on another device. The text under the setting shows how many days the chats are kept when the administrator has set a limit; a limit of 0 keeps them until you delete them. When you turn the setting off and save, all saved Ambrose chats of your account are deleted, and new chats stay in the browser as before. This setting is separate from version history.
+
 ### Translation
 
 **Auto-translate new recordings.** When enabled, each new recording is translated automatically into your preferred output language once transcription finishes, so the translation is ready without another click. When disabled (the default), you generate the translation yourself with the **Generate translation** button on the translation tab.
