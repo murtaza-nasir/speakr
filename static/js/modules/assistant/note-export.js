@@ -10,12 +10,14 @@
 import {
     CITE_MARK, PLACEHOLDER_RE, citationKey, formatClock, numberAnswer, priorNumbers, sourceTitle,
 } from './citations.js';
+import { normalizeLegacyWarning, noticeSentence } from './notices.js';
 import { stripWrittenSourcesMarkdown } from './sources-tail.js';
+
+export { normalizeLegacyWarning } from './notices.js';
 
 export const MAX_NOTE_CHARS = 200000;
 
 const ASCII_PUNCTUATION_RE = /[!"#$%&'()*+,\-.\/:;<=>?@\[\\\]^_`{|}~]/g;
-const LEGACY_WARNING_RE = /(?:\r\n|\n|\r)(?:[ \t]*(?:\r\n|\n|\r))+_([ \t]*\u26A0\uFE0F?[^\r\n]*)_[ \t]*(?:(?:\r\n|\n|\r)[ \t]*)*$/;
 
 const collapseWhitespace = (value) => (value == null ? '' : String(value)).replace(/\s+/g, ' ').trim();
 
@@ -34,18 +36,6 @@ export function escapeInline(value) {
 }
 
 const escapeOneLine = (value) => escapeInline(collapseWhitespace(value));
-
-/**
- * Detect the app's legacy trailing inline warning (`\n\n_⚠️ ..._`).
- * Returns the remaining content and the warning text, or the unchanged
- * content and an empty warning when the ending is not exactly that block.
- */
-export function normalizeLegacyWarning(content) {
-    const text = content == null ? '' : String(content);
-    const match = LEGACY_WARNING_RE.exec(text);
-    if (!match) return { content: text, warning: '' };
-    return { content: text.slice(0, match.index), warning: match[1].trim() };
-}
 
 /**
  * Join an exported block with existing notes.
@@ -192,18 +182,7 @@ function formatSourceList(sources, occurrences, t) {
 }
 
 function noticeForTurn(message, legacyWarning, t) {
-    const notice = message && message.notice;
-    let sentence = '';
-    if (notice && typeof notice === 'object') {
-        if (notice.code === 'truncated') sentence = t('chatExport.noticeTruncated');
-        else if (notice.code === 'stopped') sentence = t('chatExport.noticeStopped');
-        else if (notice.code === 'connection') {
-            const detail = escapeOneLine(notice.detail);
-            sentence = detail
-                ? t('chatExport.noticeConnection', { detail })
-                : t('chatExport.noticeConnectionNoDetail');
-        }
-    }
+    let sentence = noticeSentence(message && message.notice, t, escapeOneLine);
     if (!sentence && legacyWarning) sentence = legacyWarning;
     const text = collapseWhitespace(sentence);
     return text ? blockquoteText(text) : '';

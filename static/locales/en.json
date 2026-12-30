@@ -1739,6 +1739,12 @@
     "chatInThisTab": "Chat in this tab",
     "keptUntilTabCloses": "Chats are kept until you close this tab."
   },
+  "chatExport": {
+    "noticeTruncated": "The reply stopped at the output token limit. Ask for the rest, or raise CHAT_MAX_TOKENS.",
+    "noticeStopped": "The answer was stopped.",
+    "noticeConnection": "Connection ended before the response completed: {{detail}}",
+    "noticeConnectionNoDetail": "Connection ended before the response completed."
+  },
   "uiTheme": {
     "title": "Interface theme",
     "help": "The layout and style of the interface. The color scheme and light or dark mode apply to every theme.",

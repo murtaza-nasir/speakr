@@ -1739,6 +1739,12 @@
     "chatInThisTab": "Chat nesta aba",
     "keptUntilTabCloses": "Os chats ficam guardados até você fechar esta aba."
   },
+  "chatExport": {
+    "noticeTruncated": "A resposta parou no limite de tokens de saída. Peça o restante ou aumente CHAT_MAX_TOKENS.",
+    "noticeStopped": "A resposta foi interrompida.",
+    "noticeConnection": "A conexão foi encerrada antes de a resposta ser concluída: {{detail}}",
+    "noticeConnectionNoDetail": "A conexão foi encerrada antes de a resposta ser concluída."
+  },
   "uiTheme": {
     "title": "Tema da interface",
     "help": "O layout e o estilo da interface. O esquema de cores e o modo claro ou escuro valem para todos os temas.",

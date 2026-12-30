@@ -1739,6 +1739,12 @@
     "chatInThisTab": "Tērzēšana šajā cilnē",
     "keptUntilTabCloses": "Sarunas tiek saglabātas, līdz aizverat šo cilni."
   },
+  "chatExport": {
+    "noticeTruncated": "Atbilde tika pārtraukta, sasniedzot izvades tekstvienību limitu. Palūdziet turpinājumu vai palieliniet CHAT_MAX_TOKENS.",
+    "noticeStopped": "Atbilde tika apturēta.",
+    "noticeConnection": "Savienojums beidzās, pirms atbilde tika pabeigta: {{detail}}",
+    "noticeConnectionNoDetail": "Savienojums beidzās, pirms atbilde tika pabeigta."
+  },
   "uiTheme": {
     "title": "Saskarnes dizains",
     "help": "Saskarnes izkārtojums un stils. Krāsu shēma un gaišais vai tumšais režīms attiecas uz visiem dizainiem.",

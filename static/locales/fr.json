@@ -1739,6 +1739,12 @@
     "chatInThisTab": "Discussion dans cet onglet",
     "keptUntilTabCloses": "Les discussions sont conservées jusqu'à la fermeture de cet onglet."
   },
+  "chatExport": {
+    "noticeTruncated": "La réponse s'est arrêtée à la limite de jetons de sortie. Demandez la suite, ou augmentez CHAT_MAX_TOKENS.",
+    "noticeStopped": "La réponse a été arrêtée.",
+    "noticeConnection": "La connexion s'est interrompue avant la fin de la réponse : {{detail}}",
+    "noticeConnectionNoDetail": "La connexion s'est interrompue avant la fin de la réponse."
+  },
   "uiTheme": {
     "title": "Thème de l'interface",
     "help": "La disposition et le style de l'interface. Le schéma de couleurs et le mode clair ou sombre s'appliquent à chaque thème.",

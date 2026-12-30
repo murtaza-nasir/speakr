@@ -1739,6 +1739,12 @@
     "chatInThisTab": "此标签页中的聊天",
     "keptUntilTabCloses": "聊天记录会保留到您关闭此标签页为止。"
   },
+  "chatExport": {
+    "noticeTruncated": "回复已达到输出 token 上限而中止。可以让模型继续回答，或增大 CHAT_MAX_TOKENS。",
+    "noticeStopped": "回答已停止。",
+    "noticeConnection": "回复完成前连接已中断：{{detail}}",
+    "noticeConnectionNoDetail": "回复完成前连接已中断。"
+  },
   "uiTheme": {
     "title": "界面主题",
     "help": "界面的布局和样式。配色方案以及浅色或深色模式适用于所有主题。",

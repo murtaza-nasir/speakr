@@ -21,7 +21,7 @@ export const INCOGNITO_KEY = 'incognito';
 
 // The parts of a turn worth keeping; html is the rendered answer as shown.
 const KEPT_FIELDS = ['role', 'content', 'html', 'thinking', 'steps', 'stepsLabel', 'activitySummary',
-    'agentStepCount', 'segmentSources', 'sources', 'failed'];
+    'agentStepCount', 'segmentSources', 'sources', 'failed', 'notice'];
 
 const safeStorage = (getStorage) => {
     try { return getStorage() || null; } catch (_) { return null; }
@@ -165,7 +165,7 @@ export function createChatThreads(opts = {}) {
             thread.messages = (Array.isArray(saved.messages) ? saved.messages : [])
                 .filter((m) => m && (m.role === 'user' || m.role === 'assistant'))
                 .map((m) => Object.assign({ streaming: false, showSteps: false, thinkingExpanded: false,
-                    steps: [], segmentSources: [], sources: [] }, m));
+                    steps: [], segmentSources: [], sources: [], notice: null }, m));
             thread.lastUsed = typeof saved.lastUsed === 'number' ? saved.lastUsed : 0;
             state.threads[saved.key] = reactive(thread);
             count += 1;

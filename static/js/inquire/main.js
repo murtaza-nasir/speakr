@@ -217,7 +217,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     .map(s => ({ n: s.n, title: s.title || ('#' + s.recording_id), url: '/recordings/' + s.recording_id }))
                 : undefined;
 
-            const downloadTurn = (m) => ({ role: m.role, content: m.content, sources: downloadSources(m) });
+            const downloadTurn = (m) => ({ role: m.role, content: assistant.answerText(m), sources: downloadSources(m) });
 
             const downloadInquireConversation = () => postInquireDownload(
                 inquireChatMessages.value.filter(hasTurnContent).map(downloadTurn));
