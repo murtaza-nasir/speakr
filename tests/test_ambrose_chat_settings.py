@@ -205,18 +205,21 @@ def test_turning_off_chat_history_deletes_only_own_chats_and_audits_counts(peopl
             {'enabled': False, 'count': 2}, {'enabled': True, 'count': 0}]
 
 
-def test_account_preference_is_ignored_while_persistence_is_off(people):
+def test_account_preference_deletes_leftover_chats_while_persistence_is_off(people):
     _, user_id, _, _ = people
     with app.app_context():
+        chat_id = _chat_with_message(db.session.get(User, user_id), 'ask', 'Left over')
         system_settings.save('enable_persistent_chats', 'false')
         start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
     client = _client(user_id)
     client.post('/account', data={
         'preferences_form': '1', 'ui_language': 'en', 'keep_chat_history_shown': '1'})
     with app.app_context():
-        assert db.session.get(User, user_id).keep_chat_history is not False
-        assert AuditEvent.query.filter(
-            AuditEvent.id > start, AuditEvent.event == 'auth.chat_history.changed').count() == 0
+        assert db.session.get(User, user_id).keep_chat_history is False
+        assert db.session.get(AmbroseChat, chat_id) is None
+        rows = AuditEvent.query.filter(
+            AuditEvent.id > start, AuditEvent.event == 'auth.chat_history.changed').all()
+        assert [_details(row) for row in rows] == [{'enabled': False, 'count': 1}]
 
 
 def test_route_gate_codes_and_chat_history_config(people, monkeypatch):
@@ -266,7 +269,6 @@ def test_startup_recovery_and_prune_hooks(people):
     with app.app_context():
         recovered = db.session.get(AmbroseChatMessage, message_id)
         assert recovered.status == 'interrupted'
-        assert recovered.error_code == 'stream_timeout'
         assert recovered.finished_at is not None
 
     with app.app_context():

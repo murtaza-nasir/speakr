@@ -54,7 +54,7 @@ def test_stream_and_batch_agree_on_the_whole_reply(reply, step):
     text = ''.join(e['delta'] for e in events if 'delta' in e)
     assert text == reply
     numbers = {s['marker']: s['n'] for s in streamed}
-    assert citations._CITE.sub(lambda m: f"[{numbers[m.group(0)]}]", text) == rewritten
+    assert citations.CITE_RE.sub(lambda m: f"[{numbers[m.group(0)]}]", text) == rewritten
     # Each streamed source is the batch source with the same number, plus
     # its marker. The quote is the marker's own spelling in the stream and
     # the first spelling in the batch, so the two agree once normalized.
@@ -100,4 +100,4 @@ def test_both_paths_use_the_shared_module():
     from src.services import assistant_events, recording_chat
     assert assistant_events.SegmentCitations is citations.SegmentCitations
     assert not hasattr(recording_chat, 'parse_sources')
-    assert not hasattr(recording_chat, '_CITE') and not hasattr(assistant_events, '_CITE')
+    assert not hasattr(recording_chat, 'CITE_RE') and not hasattr(assistant_events, 'CITE_RE')

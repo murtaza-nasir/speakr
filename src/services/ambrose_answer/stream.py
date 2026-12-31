@@ -98,7 +98,7 @@ def answer_events(request):
             user_zone=user_ctx['timezone'], user_message=question,
             message_history=history, data=ask_data, filters=ask_filters,
             scope_filters=ask_filters, assistant_name=user_ctx['assistant_name'],
-            assistant_identity=assistant_identity)
+            assistant_identity=assistant_identity, on_recordings=request.on_recordings)
     else:
         messages, segments = build_chat_messages(
             target, user, question, prompt_history, with_sources=True)
@@ -157,7 +157,7 @@ def answer_events(request):
                         app, user_id, user_ctx, question, history,
                         ask_data.get('conversation_memory'), ask_filters,
                         legacy_fallback=lambda: legacy_inquire_chat(ask_context),
-                        tool_names=tools_for_surface('ask'))
+                        tool_names=tools_for_surface('ask'), on_recordings=request.on_recordings)
                 else:
                     engine_stream = legacy_inquire_chat(ask_context)
                 if contract.library_stage_events:
@@ -174,7 +174,7 @@ def answer_events(request):
                     app, user_id, user_ctx, question, [], None, {},
                     legacy_fallback=transcript_events, llm_call=call_chat_completion,
                     tool_names=tools_for_surface('recording'), recording_scope=recording_scope,
-                    operation_type='chat')
+                    operation_type='chat', on_recordings=request.on_recordings)
                 shaped_stream = recording_events(engine_stream, segments)
 
             if notice:

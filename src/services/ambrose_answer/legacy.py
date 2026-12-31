@@ -83,7 +83,8 @@ class LegacyInquireContext:
 
     def __init__(self, *, app, user_id, user_name, user_title, user_company,
                  user_output_language, user_zone, user_message, message_history,
-                 data, filters, scope_filters, assistant_name, assistant_identity):
+                 data, filters, scope_filters, assistant_name, assistant_identity,
+                 on_recordings=None):
         self.app = app
         self.user_id = user_id
         self.user_name = user_name
@@ -98,6 +99,7 @@ class LegacyInquireContext:
         self.scope_filters = scope_filters
         self.assistant_name = assistant_name
         self.assistant_identity = assistant_identity
+        self.on_recordings = on_recordings
 
 
 def legacy_inquire_chat(context):
@@ -466,6 +468,9 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                 'similarity': similarity
             })
 
+        if context.on_recordings:
+            context.on_recordings(recording_ids_in_context)
+
         # Build organized context pieces
         context_pieces = []
 
@@ -682,6 +687,8 @@ Order your response with notes from the most recent meetings first. Always use p
                                 in_scope = recording_id in resolve_allowed_recording_ids(user_id, scope_filters)
                                 recording = db.session.get(Recording, recording_id) if in_scope else None
                                 if recording and recording.transcription:
+                                    if context.on_recordings:
+                                        context.on_recordings({recording.id})
                                     # Apply transcript length limit
                                     if transcript_limit == -1:
                                         full_transcript = recording.transcription

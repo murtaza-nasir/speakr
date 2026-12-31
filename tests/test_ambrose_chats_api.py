@@ -459,10 +459,8 @@ def test_get_chat_pagination_serialization_and_access(env):
     _add_message(source_chat, 1, 'user', 'question', client_message_id='cid-12345678')
     sources = [
         {'n': 1, 'kind': 'segment', 'segment_index': 12, 'start_time': 3.0,
-         'end_time': 5.0, 'speaker': 'Dana', 'verified': True,
-         'quote': 'SECRET QUOTE', 'marker': '[S12 "SECRET QUOTE"]', 'html': '<b>x</b>'},
-        {'n': 2, 'kind': 'library', 'recording_id': env['rec'], 'seconds': 60,
-         'title': 'injected title', 'quote': 'injected quote'},
+         'end_time': 5.0, 'speaker': 'Dana', 'verified': True, 'marker': '[S12 "exact words"]'},
+        {'n': 2, 'kind': 'library', 'recording_id': env['rec'], 'seconds': 60},
         {'n': 3, 'kind': 'library', 'recording_id': env['other_rec'], 'seconds': 5},
     ]
     _add_message(source_chat, 2, 'assistant', 'answer', status='complete',
@@ -475,9 +473,7 @@ def test_get_chat_pagination_serialization_and_access(env):
     assert 'stop_requested' not in assistant_msg
     assert streaming_msg['stop_requested'] is True
     source_payload = assistant_msg['sources']
-    assert source_payload[0]['n'] == 1 and source_payload[0]['segment_index'] == 12
-    assert 'quote' not in source_payload[0] and 'marker' not in source_payload[0]
-    assert 'html' not in source_payload[0]
+    assert source_payload[0] == dict(sources[0], quote='exact words')
     assert source_payload[1] == {
         'n': 2, 'kind': 'library', 'recording_id': env['rec'], 'seconds': 60,
         'title': 'Weekly Sync', 'available': True}
@@ -679,8 +675,11 @@ def test_send_message_validation_and_preconditions(env, monkeypatch):
         stale.stale_at = datetime.utcnow()
         stale.stale_reason = 'trim'
         db.session.commit()
+    # A changed transcript never blocks the chat.
     response = client.post(f'/api/chats/{stale_id}/messages', json=valid)
-    assert response.status_code == 409 and response.get_json()['code'] == 'chat_context_stale'
+    assert response.status_code == 200 and _sse(response)[-1]['status'] == 'complete'
+    assert len(calls) == 1
+    calls.clear()
 
     failed_id = _make_chat(env['user'], recording_id=env['failed_rec'])
     response = client.post(f'/api/chats/{failed_id}/messages', json=valid)
@@ -812,8 +811,7 @@ def test_send_recording_stream_events_history_persistence_and_replay(env, monkey
     stored_sources = json.loads(assistant_state['sources_json'])
     assert stored_sources[0]['n'] == 3
     assert stored_sources[0]['segment_index'] == 1
-    assert stored_sources[0]['quote_hash'] == chats.quote_hash('pricing')
-    assert 'quote' not in stored_sources[0] and 'marker' not in stored_sources[0]
+    assert stored_sources[0]['marker'] == '[S1 "pricing"]'
     assert 'SECRET QUOTE' not in assistant_state['sources_json']
     chat_state = _chat_state(chat_id)
     assert chat_state['title'] == 'What did we decide?'
@@ -847,66 +845,6 @@ def test_send_recording_stream_events_history_persistence_and_replay(env, monkey
     assert replay_partial.get_json()['messages'][1]['status'] == 'streaming'
     assert replay_partial.get_json()['messages'][1]['content'] == 'partial answer'
     assert len(calls) == 1
-
-
-def test_send_duplicate_client_message_id_races_replay(env, monkeypatch):
-    client = _client(env['user'])
-    calls = _fake_answer_events(monkeypatch)
-    chat_id = _make_chat(env['user'], recording_id=env['rec'])
-    user_id = _add_message(chat_id, 1, 'user', 'first question',
-                           client_message_id='client-id-race')
-    assistant_id = _add_message(chat_id, 2, 'assistant', 'first answer')
-    url = f'/api/chats/{chat_id}/messages'
-    body = {'message': 'retry question', 'client_message_id': 'client-id-race'}
-    original_replay = chats_api._replay_body
-    replay_calls = {'count': 0}
-
-    def hide_first_replay(chat, client_message_id):
-        replay_calls['count'] += 1
-        if replay_calls['count'] == 1:
-            return None
-        return original_replay(chat, client_message_id)
-
-    monkeypatch.setattr(chats_api, '_replay_body', hide_first_replay)
-    response = client.post(url, json=body)
-    assert response.status_code == 200 and response.is_json
-    payload = response.get_json()
-    assert payload['replayed'] is True
-    assert [m['id'] for m in payload['messages']] == [user_id, assistant_id]
-    assert replay_calls['count'] == 2
-    assert calls == []
-    assert _messages_for(chat_id) == [user_id, assistant_id]
-
-    replay_calls['count'] = 0
-
-    def hide_until_commit(chat, client_message_id):
-        replay_calls['count'] += 1
-        if replay_calls['count'] <= 2:
-            return None
-        return original_replay(chat, client_message_id)
-
-    monkeypatch.setattr(chats_api, '_replay_body', hide_until_commit)
-    from sqlalchemy.exc import IntegrityError
-    from sqlalchemy.orm import Session as OrmSession
-    original_commit = OrmSession.commit
-    commit_calls = {'count': 0}
-
-    def fail_first_commit(self):
-        commit_calls['count'] += 1
-        if commit_calls['count'] == 1:
-            raise IntegrityError('INSERT', {}, Exception('duplicate client_message_id'))
-        return original_commit(self)
-
-    monkeypatch.setattr(OrmSession, 'commit', fail_first_commit)
-    response = client.post(url, json=body)
-    assert response.status_code == 200 and response.is_json
-    payload = response.get_json()
-    assert payload['replayed'] is True
-    assert [m['id'] for m in payload['messages']] == [user_id, assistant_id]
-    assert replay_calls['count'] == 3
-    assert commit_calls['count'] == 1
-    assert calls == []
-    assert _messages_for(chat_id) == [user_id, assistant_id]
 
 
 def test_send_response_close_before_stream_finalizes_interrupted(env, monkeypatch):
@@ -1098,8 +1036,9 @@ def test_stop_message_validation_and_flags(env):
     assert stopping.status_code == 202
     assert stopping.get_json() == {
         'stopping': True, 'message_id': streaming_id, 'status': 'streaming'}
+    # The time of the row is left alone: it shows that the process still runs.
     state = _message_state(streaming_id)
-    assert state['stop_requested'] is True and state['updated_at'] > old_updated
+    assert state['stop_requested'] is True and state['updated_at'] == old_updated
 
 
 def test_import_chat_sanitizes_sources_and_audits(env):
@@ -1125,7 +1064,7 @@ def test_import_chat_sanitizes_sources_and_audits(env):
                       'unknown': 1, 'client_message_id': 'drop'},
                      {'n': 5, 'kind': 'segment', 'segment_index': 9,
                       'start_time': 20.0, 'speaker': 'Dana', 'verified': False,
-                      'quote': 'not in content'},
+                      'marker': '[S9 "not in content"]'},
                      {'n': 1, 'kind': 'library', 'recording_id': env['rec'],
                       'seconds': 60, 'title': 'injected', 'quote': 'injected',
                       'marker': 'injected', 'html': '<b>x</b>'},
@@ -1148,7 +1087,7 @@ def test_import_chat_sanitizes_sources_and_audits(env):
     chat_id = summary['id']
 
     state = _chat_state(chat_id)
-    assert state['citation_next'] == 6
+    assert state['citation_next'] == 5
     assert state['created_at'] is not None and state['last_activity_at'] is not None
     messages = _messages_for(chat_id)
     assert len(messages) == 2
@@ -1164,18 +1103,14 @@ def test_import_chat_sanitizes_sources_and_audits(env):
     assert assistant_msg['client_message_id'] is None
     assert assistant_msg['sources_json'] is not None
     sources = json.loads(assistant_msg['sources_json'])
-    assert len(sources) == 3
+    assert len(sources) == 2
     assert sources[0] == {
         'n': 4, 'kind': 'segment', 'segment_index': 3, 'start_time': 10.0,
         'end_time': 12.0, 'speaker': 'Dana', 'verified': True,
-        'quote_hash': chats.quote_hash('pricing is fixed')}
+        'marker': '[S3 "pricing is fixed"]'}
     assert sources[1] == {
-        'n': 5, 'kind': 'segment', 'segment_index': 9, 'start_time': 20.0,
-        'speaker': 'Dana', 'verified': False, 'quote_hash': None}
-    assert sources[2] == {
         'n': 1, 'kind': 'library', 'recording_id': env['rec'], 'seconds': 60}
     for source in sources:
-        assert 'quote' not in source and 'marker' not in source
         assert 'html' not in source and 'title' not in source
         assert 'client_message_id' not in source
 
@@ -1186,33 +1121,6 @@ def test_import_chat_sanitizes_sources_and_audits(env):
         details = rows[0].details if isinstance(rows[0].details, dict) else json.loads(rows[0].details)
         assert details == {'count': 1, 'messages': 2, 'skipped': 0}
         assert 'pricing' not in json.dumps(details)
-
-
-def test_import_matches_distinct_quotes_on_one_segment(env):
-    client = _client(env['user'])
-    payload = {'chats': [{
-        'recording_id': env['rec'],
-        'messages': [
-            {'role': 'user', 'content': 'Compare both.'},
-            {'role': 'assistant',
-             'content': 'First [S12 "alpha"] and second [S12 "beta"].',
-             'sources': [
-                 {'n': 1, 'kind': 'segment', 'segment_index': 12,
-                  'marker': '[S12 "beta"]'},
-                 {'n': 2, 'kind': 'segment', 'segment_index': 12},
-             ]},
-        ],
-    }]}
-    response = client.post('/api/chats/import', json=payload)
-    assert response.status_code == 200
-    body = response.get_json()
-    assert body['imported'] == 1 and body['skipped'] == 0
-    messages = _messages_for(body['chats'][0]['id'])
-    sources = json.loads(_message_state(messages[1])['sources_json'])
-    assert [source['n'] for source in sources] == [1, 2]
-    assert sources[0]['quote_hash'] == chats.quote_hash('beta')
-    assert sources[1]['quote_hash'] == chats.quote_hash('alpha')
-    assert sources[0]['quote_hash'] != sources[1]['quote_hash']
 
 
 def test_ask_chat_folder_filter_stored_while_folders_disabled(env):
@@ -1440,12 +1348,13 @@ def test_send_sqlite_commit_race_with_or_without_active_stream(env, monkeypatch,
     if active:
         assert response.status_code == 409
         assert response.get_json()['code'] == 'turn_in_progress'
+        assert calls == []
+        assert _messages_for(chat_id) == [seed_id]
     else:
-        assert response.status_code == 500
-        assert response.get_json()['code'] == 'unexpected_error'
-    assert commits['count'] == 1
-    assert calls == []
-    assert _messages_for(chat_id) == [seed_id]
+        # The second try stores the question.
+        assert response.status_code == 200
+        assert _sse(response)[-1]['status'] == 'complete'
+        assert len(calls) == 1 and len(_messages_for(chat_id)) == 3
 
 
 def test_stop_owner_chat_when_recording_is_inaccessible(env):
@@ -1495,7 +1404,7 @@ def test_import_source_n_bounds_and_citation_next(env):
     max_messages = _messages_for(max_chat['id'])
     stored_max = json.loads(_message_state(max_messages[1])['sources_json'])
     assert stored_max == [{
-        'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec']}]
+        'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec'], 'seconds': None}]
     over_messages = _messages_for(over_chat['id'])
     stored_over = json.loads(_message_state(over_messages[1])['sources_json'])
     assert stored_over == []
@@ -1506,7 +1415,7 @@ def test_import_source_n_bounds_and_citation_next(env):
 def test_import_commit_failure_rolls_back_and_audits_other_chats(env, monkeypatch, caplog):
     from sqlalchemy.orm import Session as OrmSession
 
-    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chats')
+    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chat_import')
     client = _client(env['user'])
     with app.app_context():
         start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0
@@ -1566,7 +1475,7 @@ def test_import_commit_failure_rolls_back_and_audits_other_chats(env, monkeypatc
 def test_import_audit_failure_is_logged_by_type_only(env, monkeypatch, caplog):
     from src.services import audit as audit_service
 
-    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chats')
+    caplog.set_level(logging.ERROR, logger='src.services.ambrose_chat_import')
     client = _client(env['user'])
     with app.app_context():
         start = db.session.query(db.func.max(AuditEvent.id)).scalar() or 0

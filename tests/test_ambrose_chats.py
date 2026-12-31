@@ -47,14 +47,11 @@ def _add_message(chat_id, seq, role, content='', status='complete', **extra):
     return msg
 
 
-def test_schema_and_citation_hash_are_stable(case):
+def test_schema_creation_is_repeatable(case):
     with app.app_context():
         from src.init_db import _add_ambrose_chat_schema
         _add_ambrose_chat_schema(db.engine, app)
         _add_ambrose_chat_schema(db.engine, app)
-        assert chats.quote_hash('  Hello   WORLD ') == chats.quote_hash('hello world')
-        assert len(chats.quote_hash('hello')) == 16
-        assert chats.normalize_quote(' A\n B ') == 'a b'
 
 
 def test_create_list_search_and_rename(case, monkeypatch):
@@ -74,12 +71,12 @@ def test_create_list_search_and_rename(case, monkeypatch):
         assert total == 1 and found[0].id == c1.id
         found, total = chats.list_chats(user, kind='recording', q='_')
         assert total == 0
-        chats.rename_chat(user, c1.id, 'Renamed')
+        chats.update_chat(user, c1.id, {'title': 'Renamed'})
         assert chats.get_chat(user, c1.id).title == 'Renamed'
         with pytest.raises(chats.ChatNotFound):
             chats.get_chat(db.session.get(User, other_id), c1.id)
         with pytest.raises(chats.ChatError) as error:
-            chats.rename_chat(user, c1.id, '   ')
+            chats.update_chat(user, c1.id, {'title': '   '})
         assert error.value.code == 'invalid_title'
 
 
@@ -138,15 +135,18 @@ def test_delete_removes_messages_and_stale_and_prune(case, monkeypatch):
         cid = c.id
         _add_message(cid, 1, 'user', 'hello')
         assert chats.mark_stale(rid, 'trim') == 1
-        assert chats.mark_stale(rid, 'edit') == 0
-        assert db.session.get(AmbroseChat, cid).stale_reason == 'trim'
+        first = db.session.get(AmbroseChat, cid).stale_at
+        assert chats.mark_stale(rid, 'edit') == 1
+        db.session.expire_all()
+        assert db.session.get(AmbroseChat, cid).stale_reason == 'edit'
+        assert db.session.get(AmbroseChat, cid).stale_at > first
         old = datetime.utcnow() - timedelta(days=91)
         db.session.get(AmbroseChat, cid).last_activity_at = old
         c2 = chats.create_chat(user, 'recording', recording_id=rid)
         c2id = c2.id
         _add_message(c2id, 1, 'user', 'recent')
         monkeypatch.setattr(chats, 'history_days', lambda: 90)
-        result = chats.prune(now=datetime.utcnow())
+        result = chats.prune()
         assert result['chats'] == 1
         assert db.session.get(AmbroseChat, cid) is None
         assert AmbroseChatMessage.query.filter_by(chat_id=cid).count() == 0
@@ -165,15 +165,14 @@ def test_mark_stale_never_touches_ask_chats(case, monkeypatch):
         _add_message(recording_chat.id, 1, 'user', 'recording question')
         _add_message(ask_chat.id, 1, 'user', 'ask question')
         for reason in ('trim', 'transcription', 'edit'):
-            # Only the first mark lands; later reasons must not overwrite it.
             chats.mark_stale(rid, reason)
             db.session.expire_all()
             assert db.session.get(AmbroseChat, ask_chat.id).stale_at is None
             assert db.session.get(AmbroseChat, ask_chat.id).stale_reason is None
-        assert db.session.get(AmbroseChat, recording_chat.id).stale_reason == 'trim'
+        assert db.session.get(AmbroseChat, recording_chat.id).stale_reason == 'edit'
 
 
-def test_citation_sources_store_no_quote_text_and_continue_numbers(case):
+def test_citation_sources_keep_their_marker_and_continue_numbers(case):
     with app.app_context():
         content = 'We agreed [S3 "pricing is fixed"]. See [Sales @ 01:00](/recordings/7?t=60).'
         observed = [{'marker': '[S3 "pricing is fixed"]', 'segment_index': 3, 'start_time': 10.0,
@@ -181,8 +180,7 @@ def test_citation_sources_store_no_quote_text_and_continue_numbers(case):
         stored, next_n = chats.number_citation_sources(content, observed, prior_next=4)
         assert next_n == 6
         assert [s['n'] for s in stored] == [4, 5]
-        assert all('quote' not in entry and 'marker' not in entry for entry in stored)
-        assert stored[0]['quote_hash'] == chats.quote_hash('pricing is fixed')
+        assert stored[0] == {'n': 4, 'kind': 'segment', **observed[0]}
         assert stored[1] == {'n': 5, 'kind': 'library', 'recording_id': 7, 'seconds': 60}
 
 
@@ -198,8 +196,15 @@ def test_citation_order_is_single_pass_and_skips_unknown_markers(case):
         assert [entry['n'] for entry in stored] == [1, 2]
         assert stored[0] == {'n': 1, 'kind': 'library', 'recording_id': 9, 'seconds': 62}
         assert stored[1]['kind'] == 'segment' and stored[1]['segment_index'] == 3
-        assert stored[1]['quote_hash'] == chats.quote_hash('fixed')
         assert next_n == 3
+
+
+def test_long_runs_of_brackets_are_read_in_linear_time():
+    import time
+    started = time.monotonic()
+    for piece in ('[', '[a', '[S1 "', '[x](/recordings/'):
+        chats.number_citation_sources(piece * (200_000 // len(piece)), [])
+    assert time.monotonic() - started < 10
 
 
 def test_first_message_limit_and_filter_error(case, monkeypatch):

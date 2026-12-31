@@ -1,8 +1,11 @@
 """Saved Ambrose chats and their messages.
 
-A saved chat belongs to one user and is either about one recording
+A saved chat has one owner and is either about one recording
 (kind='recording') or an Ask Ambrose conversation (kind='ask'). Messages keep
 the model's raw Markdown and citation references, never rendered HTML.
+
+The ids are never used again after a deletion (AUTOINCREMENT on SQLite, a
+sequence on PostgreSQL): an answer can still be arriving for a deleted chat.
 """
 
 from datetime import datetime
@@ -52,6 +55,7 @@ class AmbroseChat(db.Model):
         db.Index('ix_ambrose_chat_user_recording_activity', 'user_id', 'recording_id', 'last_activity_at'),
         db.Index('ix_ambrose_chat_user_pinned_activity', 'user_id', 'pinned', 'last_activity_at'),
         db.Index('ix_ambrose_chat_last_activity', 'last_activity_at'),
+        {'sqlite_autoincrement': True},
     )
 
 
@@ -74,6 +78,8 @@ class AmbroseChatMessage(db.Model):
     keyword_search = db.Column(db.Boolean, nullable=False, default=False)
     sources_json = db.Column(db.Text, nullable=True)
     client_message_id = db.Column(db.String(64), nullable=True)
+    # Names the run that may write this answer (src/services/ambrose_chat_stream.py)
+    turn_token = db.Column(db.String(32), nullable=True)
     stop_requested = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
@@ -88,4 +94,26 @@ class AmbroseChatMessage(db.Model):
             "status IN ('complete', 'streaming', 'stopped', 'interrupted', 'failed', 'truncated')",
             name='ck_ambrose_chat_message_status'),
         db.Index('ix_ambrose_chat_message_streaming', 'status', 'updated_at'),
+        {'sqlite_autoincrement': True},
+    )
+
+
+class AmbroseChatRecording(db.Model):
+    """A recording whose content was given to the model for a saved answer
+    (src/services/ambrose_chat_access.py). The row outlives the recording, so
+    recording_id is not a foreign key."""
+    __tablename__ = 'ambrose_chat_recording'
+
+    id = db.Column(db.Integer, primary_key=True)
+    chat_id = db.Column(db.Integer, db.ForeignKey('ambrose_chat.id', ondelete='CASCADE'),
+                        nullable=False, index=True)
+    message_id = db.Column(db.Integer, db.ForeignKey('ambrose_chat_message.id', ondelete='CASCADE'),
+                           nullable=False)
+    recording_id = db.Column(db.Integer, nullable=False)
+    # Whether the owner of the chat owned the recording when the answer was given
+    owned = db.Column(db.Boolean, nullable=False)
+
+    __table_args__ = (
+        db.UniqueConstraint('message_id', 'recording_id', name='uq_ambrose_chat_recording'),
+        db.Index('ix_ambrose_chat_recording_foreign', 'recording_id', 'owned'),
     )

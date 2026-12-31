@@ -102,6 +102,11 @@ SETTINGS = (
     HotSetting('chat_history_days', 'CHAT_HISTORY_DAYS', INTEGER, 90,
                'Days after which a saved Ambrose chat is removed. With 0, chats are kept without a time limit.',
                non_negative=True, exposed=False, consumers=('src.services.ambrose_chats',)),
+    HotSetting('chat_lost_access', 'CHAT_LOST_ACCESS', STRING, 'keep',
+               choices=('keep', 'answers', 'following', 'chat'), choice_error=('invalid_chat_lost_access', 'choices'),
+               description=(
+               'What happens to saved Ambrose chats when a user loses access to a recording of another person: keep the chats, delete the answers that used the recording, delete everything from the first such answer on (following), or delete the whole chat. A stricter choice also applies to access lost earlier.'),
+               exposed=False, consumers=('src.services.ambrose_chat_access',)),
     HotSetting('max_chats_per_recording', 'MAX_CHATS_PER_RECORDING', INTEGER, 20,
                'Saved Ambrose chats kept for one recording and user. With 0, there is no limit.',
                non_negative=True, exposed=False, consumers=('src.services.ambrose_chats',)),

@@ -456,9 +456,6 @@ def run_trim_job(recording, params):
         from src.services.version_history import because, forget
         forget([recording.id], ['transcript'])
         because(recording, None)
-        from src.services.ambrose_chats import mark_stale
-        with db.session.no_autoflush:
-            mark_stale(recording.id, 'trim')
         recording.audio_path = stored.locator
         recording.file_size = size
         recording.audio_duration_seconds = float(duration)
@@ -470,6 +467,10 @@ def run_trim_job(recording, params):
         _trim_embeddings(recording, old_speakers, _speakers(kept))
         from src.models import TranscriptChunk
         TranscriptChunk.query.filter_by(recording_id=recording.id).delete(synchronize_session=False)
+        # After the flush of the shorter transcript, which marks an edit
+        from src.services.ambrose_chats import mark_stale
+        db.session.flush()
+        mark_stale(recording.id, 'trim')
         db.session.commit()
     except Exception:
         db.session.rollback()

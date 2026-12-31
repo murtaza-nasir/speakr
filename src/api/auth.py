@@ -1204,10 +1204,9 @@ def account():
             if 'keep_chat_history_shown' in request.form:
                 from src.services import ambrose_chats
                 keep = 'keep_chat_history' in request.form
-                if ambrose_chats.admin_enabled() and keep != (current_user.keep_chat_history is not False):
+                if (ambrose_chats.admin_enabled() or not keep) and keep != (current_user.keep_chat_history is not False):
                     current_user.keep_chat_history = keep
-                    deleted = 0 if keep else ambrose_chats.delete_for_user(
-                        current_user.id, reason='preference_off')
+                    deleted = 0 if keep else ambrose_chats.delete_for_user(current_user.id)
                     audit.record_in_tx('auth.chat_history.changed', details={'enabled': keep, 'count': deleted})
             # Speaker stats on the recording page: the same rule, so a form
             # without the checkbox cannot turn them off.
@@ -1577,6 +1576,7 @@ def account():
                            version_history_days=system_settings.get('version_history_days'),
                            chat_history_enabled=ambrose_chats.admin_enabled(),
                            chat_history_days=ambrose_chats.history_days(),
+                           saved_chats=0 if ambrose_chats.admin_enabled() else ambrose_chats.count_for_user(current_user.id),
                            auto_summarization=current_user.auto_summarization if current_user.auto_summarization is not None else True,
                            inquire_allow_summaries=_inquire_availability['summaries'],
                            inquire_allow_notes=_inquire_availability['notes'],

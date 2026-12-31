@@ -136,6 +136,7 @@ NOT_ACCESS = {
     ("src/api/attachments.py", "upload_attachment"): "the recording changed hands during the upload",
     ("src/api/api_v1.py", "list_recordings"): "the owner_id filter, within the listed recordings",
     ("src/api/admin.py", "admin_get_stats"): "the recordings of each account, counted",
+    ("src/services/ambrose_chat_access.py", "sweep"): "the owner of a chat, joined with the recordings it used",
 }
 
 

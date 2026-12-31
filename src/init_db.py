@@ -474,8 +474,8 @@ def _add_meeting_calendar_schema(engine, app):
 
 def _add_ambrose_chat_schema(engine, app):
     """The saved Ambrose chat tables (0027)."""
-    from src.models.ambrose_chat import AmbroseChat, AmbroseChatMessage
-    for model in (AmbroseChat, AmbroseChatMessage):
+    from src.models.ambrose_chat import AmbroseChat, AmbroseChatMessage, AmbroseChatRecording
+    for model in (AmbroseChat, AmbroseChatMessage, AmbroseChatRecording):
         model.__table__.create(engine, checkfirst=True)
 
 

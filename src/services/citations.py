@@ -24,9 +24,9 @@ static/js/modules/assistant/citations.js.
 
 import re
 
-_CITE = re.compile(r'\[S(\d+)(?:\s+"([^"\]]*)")?\]')
+CITE_RE = re.compile(r'\[S(\d+)(?:\s+"([^"\]]*)")?\]')
 # What the start of an unfinished citation can look like: "[", "[S", "[S12",
-# "[S12 ", '[S12 "some wor', '[S12 "some words"'. It follows _CITE's syntax.
+# "[S12 ", '[S12 "some wor', '[S12 "some words"'. It follows CITE_RE's syntax.
 _PARTIAL = re.compile(r'\[(?:S(?:\d+(?:\s+(?:"[^"\]]*"?)?)?)?)?\Z')
 _MAX_HELD = 400
 
@@ -43,7 +43,7 @@ class _Numbering:
         self.numbers = {}
 
     def source(self, match):
-        """(is_new, source) for one _CITE match."""
+        """(is_new, source) for one CITE_RE match."""
         index, quote = int(match.group(1)), match.group(2)
         key = (index, _norm(quote))
         is_new = key not in self.numbers
@@ -72,7 +72,7 @@ def parse_sources(reply, segments):
             sources.append(source)
         return f"[{source['n']}]"
 
-    return _CITE.sub(_replace, reply or ''), sources
+    return CITE_RE.sub(_replace, reply or ''), sources
 
 
 class SegmentCitations:
@@ -105,7 +105,7 @@ class SegmentCitations:
                 break
             out.append(buf[:i])
             rest = buf[i:]
-            match = _CITE.match(rest)
+            match = CITE_RE.match(rest)
             if match:
                 if match.group(0) not in self.markers:
                     self.markers.add(match.group(0))

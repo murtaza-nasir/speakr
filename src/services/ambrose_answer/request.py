@@ -1,7 +1,7 @@
 """The input to one Ambrose answer."""
 
 from dataclasses import dataclass
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 
 @dataclass(frozen=True)
@@ -20,4 +20,6 @@ class AnswerRequest:
     filters: Optional[dict] = None
     mode: Optional[str] = None
     user: Any = None
+    # Called with the ids of recordings when their content is given to the model
+    on_recordings: Optional[Callable] = None
     with_sources: bool = False

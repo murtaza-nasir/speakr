@@ -1703,6 +1703,7 @@ window.AsrModels = AsrModels;
                             'version_history_max_kb',
                             'enable_persistent_chats',
                             'chat_history_days',
+                            'chat_lost_access',
                             'max_chats_per_recording',
                             'max_ask_chats_per_user',
                             'default_storage_quota_mb',
@@ -2177,6 +2178,11 @@ window.AsrModels = AsrModels;
                 };
                 const userSearchScopeLabel = (scope) => userSearchScopeKeys[scope] ? t(userSearchScopeKeys[scope]) : (scope || '');
 
+                // Choices of chat_lost_access: saved chats that used a recording the user can no longer open
+                const chatLostAccessChoices = ['keep', 'answers', 'following', 'chat'];
+                const chatLostAccessLabel = (choice) => chatLostAccessChoices.includes(choice)
+                    ? t('adminDashboard.chatLostAccess' + choice[0].toUpperCase() + choice.slice(1)) : (choice || '');
+
                 // Modes of sign_out_everywhere: whether a sign-out ends every browser session
                 const signOutModes = ['default_off', 'default_on', 'always'];
                 const signOutModeKeys = {
@@ -2234,6 +2240,7 @@ window.AsrModels = AsrModels;
                         'version_history_max_kb': 'adminDashboard.settings.versionHistoryMaxKbDesc',
                         'enable_persistent_chats': 'adminDashboard.settings.enablePersistentChatsDesc',
                         'chat_history_days': 'adminDashboard.settings.chatHistoryDaysDesc',
+                        'chat_lost_access': 'adminDashboard.settings.chatLostAccessDesc',
                         'max_chats_per_recording': 'adminDashboard.settings.maxChatsPerRecordingDesc',
                         'max_ask_chats_per_user': 'adminDashboard.settings.maxAskChatsPerUserDesc',
                         'live_text_as_transcript': 'adminDashboard.settings.liveTextAsTranscriptDesc',
@@ -3671,6 +3678,8 @@ window.AsrModels = AsrModels;
                     permissionModeLabel,
                     userSearchScopes,
                     userSearchScopeLabel,
+                    chatLostAccessChoices,
+                    chatLostAccessLabel,
                     signOutModes,
                     signOutModeLabel,
                     addUser,

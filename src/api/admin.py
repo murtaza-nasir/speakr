@@ -739,7 +739,7 @@ def admin_delete_user(user_id):
         db.session.flush()
 
     from src.services.ambrose_chats import delete_for_user as delete_ambrose_chats_for_user
-    delete_ambrose_chats_for_user(user_id, reason='account_deleted')
+    delete_ambrose_chats_for_user(user_id)
 
     # Rows of the former share_audit_log table that name the account as the
     # target of a share. Their foreign key has no ON DELETE, so on PostgreSQL

@@ -229,11 +229,13 @@ def _native_tools_known_unsupported(err_text):
 def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                       conversation_memory, filters, legacy_fallback=None,
                       llm_call=call_chat_completion, tool_names=None, recording_scope=None,
-                      operation_type='inquire_agent'):
+                      operation_type='inquire_agent', on_recordings=None):
     """Generator of answer events implementing the agent loop.
 
     `tool_names`: the surface's tool list (assistant_events.tools_for_surface);
     None offers every tool.
+
+    `on_recordings` is called with the ids of the recordings in each tool result.
 
     `recording_scope` (the recording panel, Ambrose 2b): {'messages',
     'recording_id', 'markers', 'cut'}. The recording builder's messages are
@@ -465,6 +467,9 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                         result = {'error': f"tool failed: {e}"}
                     call_cache[cache_key] = result
                     tool_counts[name] = tool_counts.get(name, 0) + 1
+            if on_recordings:
+                from src.services.ambrose_chat_access import recording_ids_in
+                on_recordings(recording_ids_in(result))
             if tool_ctx.keyword_fallback_reason and not keyword_notice_sent:
                 # A search ran as a keyword search: the browser says so
                 # under the answer (#723), once per answer.

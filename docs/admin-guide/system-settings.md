@@ -60,10 +60,30 @@ These settings take effect without a restart. The environment variable sets the 
 |---|---|---|---|
 | `enable_persistent_chats` | `ENABLE_PERSISTENT_CHATS` | `false` | Saved chats are written and shown for users who keep chat history. When it is off, no chat rows are written and the recording chat and the Ask page keep their tab-only and in-memory behavior. Turning it off hides stored chats without deleting them, and the hourly cleanup keeps pruning them; turning it on again restores visibility. |
 | `chat_history_days` | `CHAT_HISTORY_DAYS` | `90` | Days after which a saved Ambrose chat is removed, based on the last question in the chat. With `0`, chats are kept without a time limit. Pinned chats are included in retention. A changed value applies at the next hourly cleanup. |
+| `chat_lost_access` | `CHAT_LOST_ACCESS` | `keep` | What happens to saved answers when a user loses access to a recording of another person. See [Lost access to a recording](#lost-access-to-a-recording). |
 | `max_chats_per_recording` | `MAX_CHATS_PER_RECORDING` | `20` | Saved Ambrose chats kept for one recording and user. Counts non-empty chats. With `0`, there is no limit. |
 | `max_ask_chats_per_user` | `MAX_ASK_CHATS_PER_USER` | `50` | Saved Ask Ambrose chats kept per user. Counts non-empty chats. With `0`, there is no limit. |
 
 The hourly cleanup also removes empty chats older than 24 hours and keeps the saved chats of all users within the age limit, whether or not the feature is currently on. When a user reaches one of the two chat limits, a new chat is refused with `chat_limit_reached` until the user deletes a chat. Imported tab chats count toward the same limits, up to 20 chats per import.
+
+When saved chats are turned off, the stored chats are hidden. A user who still has saved chats can delete all of them under **Account → Preferences**.
+
+### Lost access to a recording
+
+Ambrose can answer from every recording that a user can open, including recordings shared by other people. With each saved answer, Speakr stores the ids of the recordings that were given to the model: recordings found by a search, read by a tool, or linked in the answer. When a share ends or the owner deletes the recording, the `chat_lost_access` setting determines what happens to the saved chats of the people who had access:
+
+| Value | Effect |
+|---|---|
+| `keep` | The chats are kept. A link to the recording is shown as unavailable. |
+| `answers` | Each answer that used the recording is deleted together with its question. Later answers are kept, also when they repeat something from the recording. |
+| `following` | The first such question and everything after it are deleted. |
+| `chat` | The whole chat is deleted. |
+
+- With every value except `keep`, the summary that Ambrose keeps of a long conversation is deleted as well.
+- A stricter value also applies to access that was lost earlier. The affected chats are changed at the next hourly cleanup, and the deletion cannot be undone.
+- Answers about a user's own recordings are kept, also after the user deletes the recording.
+- A chat about the recording itself is always deleted when the share ends or the recording is deleted.
+- Turning off internal sharing for the whole server does not delete anything, because the shares themselves remain.
 
 ## Recording attachments
 

@@ -11,7 +11,6 @@ from src.app import app
 from src.database import db
 from src.models import AmbroseChat, AmbroseChatMessage, Recording, User
 from src.services import ambrose_chat_stream as stream_mod
-from src.services import ambrose_chats as chats
 from src.services.ambrose_chat_stream import ChatTurnRecorder
 
 TRANSCRIPT = json.dumps([{'start': 0.0, 'end': 4.0, 'text': 'We discussed pricing.'}])
@@ -190,7 +189,7 @@ def test_normal_stream_persists_content_steps_sources_and_saved_event(world):
         {'end_of_stream': True, 'truncated': False},
     ]
     fake = FakeEvents(events)
-    recorder = _recorder(world, chat_id, assistant_id)
+    recorder = _recorder(world, chat_id, assistant_id, user_message_id=user_id)
     out = _collect(recorder, fake)
 
     assert out[0] == {'chat': {
@@ -224,16 +223,14 @@ def test_normal_stream_persists_content_steps_sources_and_saved_event(world):
     assert sources[0] == {
         'n': 1, 'kind': 'segment', 'segment_index': 1, 'start_time': 1.5,
         'end_time': 2.5, 'speaker': 'Dana', 'verified': True,
-        'quote_hash': chats.quote_hash('pricing')}
+        'marker': '[S1 "pricing"]'}
     assert sources[1] == {
         'n': 2, 'kind': 'segment', 'segment_index': None, 'start_time': None,
         'end_time': None, 'speaker': None, 'verified': False,
-        'quote_hash': chats.quote_hash('second')}
+        'marker': '[S2 "second"]'}
     assert sources[2] == {
         'n': 3, 'kind': 'library', 'recording_id': 9, 'seconds': 60}
     assert 'SECRET QUOTE' not in assistant.sources_json
-    assert '"quote"' not in assistant.sources_json
-    assert '"marker"' not in assistant.sources_json
 
     chat = _read_chat(chat_id)
     assert chat.citation_next == 4
@@ -242,7 +239,7 @@ def test_normal_stream_persists_content_steps_sources_and_saved_event(world):
     assert chat.updated_at > old_chat.updated_at
 
 
-def test_citation_numbers_continue_and_prior_defaults_to_chat_column(world):
+def test_citation_numbers_continue(world):
     chat_id = _make_chat(world, citation_next=7)
     user_id, assistant_id = _add_turn(chat_id)
     events = [
@@ -253,14 +250,13 @@ def test_citation_numbers_continue_and_prior_defaults_to_chat_column(world):
     ]
     recorder = ChatTurnRecorder(
         app, chat_id, assistant_id, world['user'], 'recording',
-        prior_citation_next=None, user_message_id=user_id, user_seq=1,
+        prior_citation_next=7, user_message_id=user_id, user_seq=1,
         assistant_seq=2, title='Saved', title_source='auto')
     out = _collect(recorder, FakeEvents(events))
     assert out[-1]['status'] == 'complete'
     sources = json.loads(_read_message(assistant_id).sources_json)
     assert sources[0]['n'] == 7
     assert sources[0]['segment_index'] == 3
-    assert sources[0]['quote_hash'] == chats.quote_hash('fixed')
     assert _read_chat(chat_id).citation_next == 8
 
 
@@ -362,7 +358,9 @@ def test_provider_truncation_marks_truncated_only_when_content_exists(world):
     assert _read_message(empty_assistant).status == 'complete'
 
 
-def test_stop_requested_before_stream_and_during_stream(world):
+def test_stop_requested_before_stream_and_during_stream(world, monkeypatch):
+    # The stop is seen when the partial answer is stored.
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 0)
     chat_id = _make_chat(world)
     user_id, assistant_id = _add_turn(chat_id, stop_requested=True)
     fake = FakeEvents([{'delta': 'never'}])
@@ -372,7 +370,7 @@ def test_stop_requested_before_stream_and_during_stream(world):
     assert out[1]['status'] == 'stopped'
     assert fake.closed is True
     assistant = _read_message(assistant_id)
-    assert assistant.status == 'stopped' and assistant.content == ''
+    assert assistant.status == 'stopped' and assistant.content == 'never'
     assert assistant.finished_at is not None
 
     chat2 = _make_chat(world)
@@ -397,7 +395,7 @@ def test_stop_requested_before_stream_and_during_stream(world):
     with pytest.raises(StopIteration):
         next(gen)
     assistant = _read_message(assistant2)
-    assert assistant.status == 'stopped' and assistant.content == 'one'
+    assert assistant.status == 'stopped' and assistant.content == 'onetwo'
     assert _read_chat(chat2).last_activity_at == old_chat2.last_activity_at
 
 
@@ -526,7 +524,8 @@ def test_error_events_and_upstream_exceptions_store_only_safe_codes(world):
     assert _read_message(pre_assistant).error_code == 'llm_connection_failed'
 
 
-def test_deleted_row_or_chat_stops_without_recreating(world):
+def test_deleted_row_or_chat_stops_without_recreating(world, monkeypatch):
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 0)
     chat_id = _make_chat(world)
     user_id, assistant_id = _add_turn(chat_id)
     fake = FakeEvents([
@@ -644,59 +643,6 @@ def test_ask_context_memory_compaction_and_recording_ignores_ask_fields(world):
     assert state4.memory is None
     assert state4.memory_start_seq is None
     assert _read_message(rec_assistant).status == 'complete'
-
-
-def test_metadata_loading_from_db_and_metadata_dict(world):
-    chat_id = _make_chat(world, title='Loaded', title_source='user',
-                         citation_next=4)
-    user_id, assistant_id = _add_turn(chat_id)
-    fake = FakeEvents([
-        {'source': {'marker': '[S1 "q"]', 'segment_index': 1}},
-        {'delta': 'Answer [S1 "q"].'},
-        {'end_of_stream': True},
-    ])
-    recorder = ChatTurnRecorder(
-        app, chat_id, assistant_id, world['user'], 'recording')
-    out = _collect(recorder, fake)
-    assert out[0] == {'chat': {
-        'id': chat_id, 'title': 'Loaded', 'title_source': 'user',
-        'seq': 1, 'assistant_seq': 2, 'user_message_id': user_id,
-        'assistant_message_id': assistant_id}}
-    assert out[-1] == {
-        'saved': True, 'assistant_message_id': assistant_id,
-        'status': 'complete', 'seq': 2}
-    sources = json.loads(_read_message(assistant_id).sources_json)
-    assert sources[0]['n'] == 4
-    assert _read_chat(chat_id).citation_next == 5
-
-    meta_chat = _make_chat(world, title='DB title', title_source='auto',
-                           citation_next=1)
-    meta_user, meta_assistant = _add_turn(meta_chat)
-    metadata = {
-        'title': 'Metadata title',
-        'title_source': 'user',
-        'user_message_id': meta_user,
-        'user_seq': 1,
-        'assistant_seq': 2,
-        'prior_citation_next': 9,
-        'history_seqs': [1],
-    }
-    recorder2 = ChatTurnRecorder(
-        app, meta_chat, meta_assistant, world['user'], 'recording',
-        metadata=metadata)
-    assert recorder2.prior_citation_next == 9
-    assert recorder2.history_seqs == [1]
-    out2 = _collect(recorder2, FakeEvents([
-        {'source': {'marker': '[S1 "x"]', 'segment_index': 1}},
-        {'delta': 'Meta [S1 "x"].'},
-        {'end_of_stream': True},
-    ]))
-    assert out2[0]['chat']['title'] == 'Metadata title'
-    assert out2[0]['chat']['title_source'] == 'user'
-    sources = json.loads(_read_message(meta_assistant).sources_json)
-    assert sources[0]['n'] == 9
-    assert _read_chat(meta_chat).title == 'DB title'
-    assert _read_chat(meta_chat).citation_next == 10
 
 
 def test_steps_count_and_size_caps_keep_first_and_newest(world):

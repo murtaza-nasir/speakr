@@ -1063,14 +1063,16 @@
                                 </label>
                                 {% endif %}
 
-                                {% if chat_history_enabled %}
+                                {% if chat_history_enabled or saved_chats %}
                                 <h3 class="text-sm font-semibold text-[var(--text-secondary)] uppercase tracking-wide pt-4" data-i18n="preferences.savedChats">Saved chats</h3>
                                 <input type="hidden" name="keep_chat_history_shown" value="1">
                                 <label class="flex items-start gap-3 p-3 bg-[var(--bg-tertiary)] border border-[var(--border-secondary)] rounded-md cursor-pointer hover:bg-[var(--bg-accent-hover)]">
                                     <input type="checkbox" id="prefKeepChatHistory" name="keep_chat_history" {% if current_user.keep_chat_history is not sameas false %}checked data-was-on{% endif %} class="mt-1 h-4 w-4 text-[var(--text-accent)] border-[var(--border-secondary)] rounded focus:ring-[var(--border-focus)] bg-[var(--bg-input)]">
                                     <span class="flex-1">
                                         <span class="block text-sm font-medium text-[var(--text-primary)]" data-i18n="preferences.keepChatHistory">Keep chat history</span>
-                                        {% if chat_history_days > 0 %}
+                                        {% if not chat_history_enabled %}
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryOff" data-i18n-params='{"count": {{ saved_chats }}}'>Saved chats are turned off by your administrator. Your account still has {{ saved_chats }} saved chats. To delete all of them, turn this setting off and save.</span>
+                                        {% elif chat_history_days > 0 %}
                                         <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelp" data-i18n-params='{"days": {{ chat_history_days }}}'>Your Ambrose chats with recordings and on Ask are saved for {{ chat_history_days }} days. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.</span>
                                         {% else %}
                                         <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelpNoLimit">Your Ambrose chats with recordings and on Ask are saved without a time limit. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.</span>

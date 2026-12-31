@@ -119,6 +119,18 @@ def _changed_fields(session, recording):
     return [name for name in TRACKED_FIELDS if name in keys and state.attrs[name].history.has_changes()]
 
 
+def _previous_transcript(session, recording):
+    """The transcript that this flush replaces."""
+    from sqlalchemy import inspect as sa_inspect
+    deleted = sa_inspect(recording).attrs['transcription'].history.deleted
+    if deleted:
+        return deleted[0]
+    # The old value was expired (for example by an earlier commit in the same
+    # request); the row still holds it until this flush.
+    from src.models import Recording
+    return session.execute(select(Recording.transcription).where(Recording.id == recording.id)).scalar()
+
+
 def _reconcile_translation(session, recording):
     """A changed transcript updates or clears its stored translation, unless
     the translation was written in the same flush."""
@@ -131,16 +143,7 @@ def _reconcile_translation(session, recording):
     if not history.has_changes() or attrs['transcription_translation'].history.has_changes():
         return
     with session.no_autoflush:
-        if history.deleted:
-            previous = history.deleted[0]
-        else:
-            # The old value was expired (for example by an earlier commit in
-            # the same request); the row still holds it until this flush.
-            from src.models import Recording
-            previous = session.execute(
-                select(Recording.transcription).where(Recording.id == recording.id)
-            ).scalar()
-        reconcile_translation(recording, previous)
+        reconcile_translation(recording, _previous_transcript(session, recording))
 
 
 def _before_flush(session, flush_context, instances):
@@ -166,9 +169,9 @@ def _before_flush(session, flush_context, instances):
                 obj.updated_at = now
                 changes.setdefault(obj.id, set()).update(fields)
                 if 'transcription' in fields and obj.id is not None:
-                    from src.services.ambrose_chats import mark_stale
+                    from src.services.ambrose_chats import transcript_changed
                     with session.no_autoflush:
-                        mark_stale(obj.id, 'edit', now=now, session=session)
+                        transcript_changed(obj.id, _previous_transcript(session, obj), obj.transcription, session)
 
     deleted_recordings = {obj.id for obj in session.deleted if isinstance(obj, Recording)}
     with session.no_autoflush:
@@ -191,8 +194,7 @@ def _before_flush(session, flush_context, instances):
                 _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
                 from src.services.ambrose_chats import delete_for_recording_recipient
                 with session.no_autoflush:
-                    delete_for_recording_recipient(obj.recording_id, obj.shared_with_user_id,
-                                                   reason='share_revoked', session=session)
+                    delete_for_recording_recipient(obj.recording_id, obj.shared_with_user_id, session=session)
                 from src.services.tag_apply import drop_recipient_tags
                 drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
                 from src.services.voice_profiles import drop_recipient_samples
