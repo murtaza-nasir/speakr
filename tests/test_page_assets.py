@@ -493,7 +493,17 @@ def test_rendered_inquire_bootstrap_json_parses(english_client, monkeypatch):
     html = english_client.get("/inquire").get_data(as_text=True)
     match = re.search(r'<script type="application/json" id="inquire-bootstrap">(.*?)</script>', html, re.S)
     assert match, "inquire bootstrap"
-    assert json.loads(match.group(1)) == {"userLanguage": "en"}
+    data = json.loads(match.group(1))
+    assert set(data) == {"userLanguage", "userId", "chatHistory"}
+    assert data["userLanguage"] == "en"
+    assert isinstance(data["userId"], int)
+    assert data["chatHistory"] == {
+        "adminEnabled": False,
+        "userEnabled": True,
+        "enabled": False,
+        "days": 90,
+        "userId": data["userId"],
+    }
 
 
 def test_group_admin_template_carries_only_bootstrap_json_and_its_module():

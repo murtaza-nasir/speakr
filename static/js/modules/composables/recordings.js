@@ -302,6 +302,20 @@ export function useRecordings(state, utils, reprocessComposable) {
             }
         }
 
+        // Leaving a recording with an unsaved chat draft: confirm before the
+        // draft is discarded.
+        if (utils.hasUnsavedChatDraft && utils.hasUnsavedChatDraft(recording ? recording.id : null)) {
+            const leave = await confirmDialog({
+                title: t('chatHistory.discardDraftTitle'),
+                message: t('chatHistory.discardDraftMessage'),
+                confirmLabel: t('chatHistory.discardDraftConfirm'),
+                cancelLabel: t('chatHistory.cancel'),
+                danger: true,
+            });
+            if (!leave) return;
+            if (utils.discardChatDraft) utils.discardChatDraft();
+        }
+
         // Check if switching away from incognito recording to a regular recording
         if (incognitoRecording && incognitoRecording.value &&
             selectedRecording.value?.id === 'incognito' &&

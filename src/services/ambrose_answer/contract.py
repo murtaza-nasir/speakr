@@ -1,6 +1,6 @@
 """Explicit per-surface differences of the Ambrose answer contract."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 
@@ -24,6 +24,7 @@ class SurfaceContract:
     info_log: Optional[str] = None
     budget_log: Optional[str] = None
     debug_stream_error: bool = False
+    log_question_debug: bool = False
 
 
 INCOGNITO = SurfaceContract(
@@ -89,6 +90,7 @@ ASK = SurfaceContract(
     library_stage_events=True,
     budget_log='Token budget exceeded for user {user_id}: {error}',
     debug_stream_error=True,
+    log_question_debug=True,
 )
 
 API_V1 = SurfaceContract(
@@ -105,6 +107,25 @@ API_V1 = SurfaceContract(
     library_stage_events=False,
     budget_log='Token budget exceeded for user {user_id}: {error}',
     debug_stream_error=True,
+    log_question_debug=True,
+)
+
+# Saved Ambrose chats reuse the recording panel and Ask engines but never log
+# question text, answer text, or raw provider errors (spec section 6.4).
+SAVED_RECORDING = replace(
+    RECORDING_PANEL,
+    surface='saved_recording',
+    budget_log='Saved Ambrose chat token budget exceeded for user {user_id}',
+    debug_stream_error=False,
+    log_question_debug=False,
+)
+
+SAVED_ASK = replace(
+    ASK,
+    surface='saved_ask',
+    budget_log='Saved Ambrose chat token budget exceeded for user {user_id}',
+    debug_stream_error=False,
+    log_question_debug=False,
 )
 
 API_V1_RECORDING_CHAT = SurfaceContract(
@@ -127,6 +148,8 @@ SURFACES = {
     ASK.surface: ASK,
     API_V1.surface: API_V1,
     API_V1_RECORDING_CHAT.surface: API_V1_RECORDING_CHAT,
+    SAVED_RECORDING.surface: SAVED_RECORDING,
+    SAVED_ASK.surface: SAVED_ASK,
 }
 
 

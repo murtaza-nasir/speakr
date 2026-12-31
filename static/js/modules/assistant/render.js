@@ -9,7 +9,7 @@
  * Every text the model wrote is set with textContent only.
  */
 
-import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceTitle } from './citations.js';
+import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceAvailable, sourceTitle } from './citations.js';
 import { answerContent, answerNotice } from './notices.js';
 import { SOURCES_HEADING_RE } from './sources-tail.js';
 
@@ -61,6 +61,15 @@ function recordingHref(recordingId, seconds) {
 function marker(occurrence, opts) {
     const { t } = opts;
     if (occurrence.kind === 'library') {
+        if (!sourceAvailable(occurrence)) {
+            const el = document.createElement('span');
+            el.className = 'chat-cite chat-cite--unavailable';
+            el.title = t('chatHistory.unavailableSource');
+            el.setAttribute('aria-label', t('chatHistory.unavailableSource') + ': ' + occurrence.n);
+            el.textContent = occurrence.seconds != null
+                ? occurrence.n + ' @ ' + formatClock(occurrence.seconds) : String(occurrence.n);
+            return el;
+        }
         // The open recording itself, cited as a link: seek, do not navigate.
         if (opts.openRecordingId != null && occurrence.recording_id === opts.openRecordingId && occurrence.seconds != null) {
             const el = seekButton('chat-cite', occurrence.seconds, t);
@@ -94,17 +103,32 @@ function sourcesList(sources, opts) {
     const label = document.createElement(folded ? 'summary' : 'div');
     label.className = 'chat-sources__label citation-refs__label';
     label.textContent = folded ? t('chat.sourcesCount', { count: sources.length }) : t('chat.sources');
+    if (opts.historical) {
+        const tag = document.createElement('span');
+        tag.className = 'chat-sources__historical';
+        tag.textContent = typeof t === 'function' ? t('chatHistory.stale.historical') : 'Historical';
+        if (tag.textContent === 'chatHistory.stale.historical') tag.textContent = 'Historical';
+        label.appendChild(document.createTextNode(' '));
+        label.appendChild(tag);
+    }
     wrap.appendChild(label);
     const ol = document.createElement('ol');
     for (const source of sources) {
         const li = document.createElement('li');
         li.value = source.n;
         if (source.kind === 'library') {
-            const a = document.createElement('a');
-            a.href = recordingHref(source.recording_id, null);
-            a.className = 'chat-sources__title';
-            a.textContent = sourceTitle(source);
-            li.appendChild(a);
+            if (!sourceAvailable(source)) {
+                const unavailable = document.createElement('span');
+                unavailable.className = 'chat-sources__title chat-sources__title--unavailable';
+                unavailable.textContent = t('chatHistory.unavailableSource');
+                li.appendChild(unavailable);
+            } else {
+                const a = document.createElement('a');
+                a.href = recordingHref(source.recording_id, null);
+                a.className = 'chat-sources__title';
+                a.textContent = sourceTitle(source);
+                li.appendChild(a);
+            }
         } else {
             if (source.start_time !== null && source.start_time !== undefined) {
                 const time = seekButton('chat-ts-chip', source.start_time, t);
@@ -177,12 +201,12 @@ function timestampChips(root, t) {
 /**
  * The HTML for an answer, numbered after `prior` (citations.priorNumbers).
  * Sets message.sources to the numbering shown. opts: {t, timestamps,
- * openRecordingId}.
+ * openRecordingId, historical}.
  */
 export function renderAnswer(message, prior, opts) {
     const content = answerContent(message);
     const notice = answerNotice(message, opts.t);
-    const { text, occurrences, sources } = numberAnswer(content, message.segmentSources, prior);
+    const { text, occurrences, sources } = numberAnswer(content, message.segmentSources, prior, message.persistedSources);
     message.sources = sources;
     const html = window.renderMarkdownSafe(text);
     try {

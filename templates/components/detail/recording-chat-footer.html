@@ -1,15 +1,15 @@
-{#- The line under the recording chat's composer (floating panel and mobile
-    tab, components/assistant/chat.html): why it cannot answer yet, else
-    how long the chat is kept. -#}
+{#- The lines under the recording chat's composer (floating panel and mobile
+    tab, components/assistant/chat.html): why it cannot answer yet, else the
+    saved/draft/retention state, else how long a tab chat is kept. The lines
+    come from recordingChatFooter (composables/recording-chats.js), which
+    keeps the transcription-failed and not-transcribed copy first and the
+    incognito copy before the persistence branches. -#}
 {% macro recording_chat_footer() -%}
-<div v-if="processedTranscription.isError" class="t-meta mt-2 flex items-center gap-1.5">
-    <i class="fas fa-info-circle"></i>
-    <span v-text="t('chat.cannotChatTranscriptionFailed', { name: assistantName })"></span>
-</div>
-<div v-else-if="!isCompleted(selectedRecording)" class="t-meta mt-2">
-    <span v-text="t('chat.availableAfterTranscription', { name: assistantName })"></span>
-</div>
-<!-- Threads live in sessionStorage (composables/chat-threads.js); incognito ones are never kept. -->
-<div v-else-if="chatMessages.length > 0 && !selectedRecording.incognito" class="t-meta mt-2"
-     v-text="t('chat.keptUntilTabCloses')"></div>
+<template v-for="(line, index) in (chatFooterLines || [])" :key="line.key + '-' + index">
+    <div :class="['t-meta mt-2 flex items-center gap-1.5 recording-chat-footer-line', line.state ? 'is-' + line.state : '']">
+        <i v-if="line.kind === 'info'" class="fas fa-info-circle" aria-hidden="true"></i>
+        <span v-if="line.kind === 'status' && line.state === 'saving'" class="spinner spinner--sm" aria-hidden="true"></span>
+        <span v-text="line.params ? t(line.key, line.params) : t(line.key)"></span>
+    </div>
+</template>
 {%- endmacro %}

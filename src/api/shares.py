@@ -170,10 +170,13 @@ def revoke_share(share):
     depth (#740). Each of those recipients reached the recording only
     through this chain, so none of them keeps access.
     """
+    from src.services.ambrose_chats import delete_for_recording_recipient
     downstream = InternalShare.find_downstream_shares(share.recording_id, share.shared_with_user_id)
     for below in downstream:
+        delete_for_recording_recipient(below.recording_id, below.shared_with_user_id, reason='share_revoked')
         _audit_internal_share('revoked', below, cascade=True)
         db.session.delete(below)
+    delete_for_recording_recipient(share.recording_id, share.shared_with_user_id, reason='share_revoked')
     _audit_internal_share('revoked', share)
     db.session.delete(share)
     return len(downstream)

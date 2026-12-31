@@ -123,6 +123,8 @@ def delete_recording_completely(recording, storage=None, strict_media=False, rea
     from src.services import audit
     audit.record_in_tx('recording.deleted', recording_id=recording_id, recording_owner_id=recording.user_id,
                        details={'reason': audit_reason or ('retention' if reason == 'retention' else 'user')})
+    from src.services.ambrose_chats import delete_for_recording as delete_chats_for_recording
+    delete_chats_for_recording(recording_id, reason='recording_deleted')
     db.session.info['tombstone_reason'] = reason
     try:
         db.session.delete(recording)  # cascades to chunks, shares, tags

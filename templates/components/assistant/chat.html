@@ -13,15 +13,27 @@
     Download button of an answer (an incognito recording has no downloads);
     download=none leaves the button out. `note` is the click handler of the
     Save-answer-as-note button (recording chats only) and `note_if` its
-    condition; note=none leaves the button out. Bindings only, no ${ }
-    expressions, so one app's delimiters never matter (phase 1 guard). -#}
+    condition; note=none leaves the button out. `header` sits above the timeline,
+    `banner` above the composer. `open_error` replaces the timeline (the
+    composer stays, disabled by the host) while `chatOpenError` is set.
+    Bindings only, no ${ } expressions, so one app's delimiters never matter
+    (phase 1 guard). -#}
 {% macro assistant_chat(timeline_class='floating-chat-messages', composer_class='floating-chat-input',
                         answer_class='bidi-auto', bubble_class='', rows=false, placeholder='chat.placeholder',
                         download='downloadChatResponse', memory=false, footer=none,
-                        composer_rows=2, composer_attrs='', download_if=none, note=none, note_if=none) -%}
+                        composer_rows=2, composer_attrs='', download_if=none, note=none, note_if=none,
+                        header=none, chat_header=none, banner=none, open_error=none) -%}
+{%- set _header = header or chat_header %}
+{%- if _header %}{{ _header() }}{% endif %}
+{%- if open_error %}<template v-if="!chatOpenError">{% endif %}
 <div :ref="assistant.setScroller" class="{{ timeline_class }} assistant-timeline"
      @scroll.passive="assistant.onScroll" @click="assistant.onTimelineClick">
-    <div v-if="assistant.messages.length === 0" class="assistant-empty">
+    <div v-if="assistant.historyLoading" class="assistant-loading p-3 space-y-3" role="status" aria-busy="true">
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 55%; background: var(--bg-tertiary);"></div>
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 85%; background: var(--bg-tertiary);"></div>
+        <div class="assistant-loading__bar h-4 rounded-md" style="width: 70%; background: var(--bg-tertiary);"></div>
+    </div>
+    <div v-if="assistant.messages.length === 0 && !assistant.historyLoading" class="assistant-empty">
         {%- if caller %}{{ caller() }}{% else %}
         <div class="empty">
             {% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
@@ -29,11 +41,30 @@
         {%- endif %}
     </div>
 
+    {%- if memory %}
+    <!-- Pinned compaction divider: the summarized turns sit before the
+         loaded message page (older messages are not loaded). -->
+    <div v-if="memoryState.pinned && memoryState.memory" class="my-2">
+        <button type="button" @click="memoryState.showMemory = !memoryState.showMemory"
+                class="w-full flex items-center gap-3 text-xs" style="color: var(--text-muted);">
+            <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>
+            <span class="flex items-center gap-1.5 whitespace-nowrap">
+                <i class="fas fa-layer-group" aria-hidden="true"></i>
+                <span v-text="t('inquire.earlierSummarized')"></span>
+                <i :class="['fas text-[10px]', memoryState.showMemory ? 'fa-chevron-up' : 'fa-chevron-down']" aria-hidden="true"></i>
+            </span>
+            <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>
+        </button>
+        <div v-if="memoryState.showMemory" class="surface-raised mt-2 text-xs whitespace-pre-wrap"
+             style="padding: var(--sp-3); color: var(--text-secondary);" v-text="memoryState.memory"></div>
+    </div>
+    {%- endif %}
+
     <template v-for="(message, index) in assistant.messages" :key="index">
         {%- if memory %}
         <!-- Compaction divider: older turns above this point were folded into
              a memory summary the assistant still sees. -->
-        <div v-if="index === memoryState.dividerIndex && memoryState.memory" class="my-2">
+        <div v-if="!memoryState.pinned && index === memoryState.dividerIndex && memoryState.memory" class="my-2">
             <button type="button" @click="memoryState.showMemory = !memoryState.showMemory"
                     class="w-full flex items-center gap-3 text-xs" style="color: var(--text-muted);">
                 <span class="flex-1 border-t" style="border-color: var(--border-primary);"></span>
@@ -123,6 +154,26 @@
                 </button>
                 {%- endif %}
             </div>
+            <!-- Status row under the assistant bubble: stopping now, or a
+                 terminal state loaded from a saved chat (localized only). -->
+            <div v-if="message.role === 'assistant' && assistant.turnStatus(message)"
+                 class="assistant-turn-status text-xs mt-1 flex items-center gap-1.5" role="status"
+                 style="color: var(--text-muted);">
+                <i class="fas fa-circle-info" aria-hidden="true"></i>
+                <span v-text="assistant.turnStatus(message)"></span>
+            </div>
+            <div v-if="message.role === 'assistant' && assistant.continueHint(message)"
+                 class="assistant-continue-hint text-xs mt-1 flex items-center gap-1.5"
+                 style="color: var(--text-muted);">
+                <span v-text="assistant.continueHint(message)"></span>
+            </div>
+            <!-- A question the server refused or never received: say so and offer Retry. -->
+            <div v-if="message.role === 'user' && message.notSent"
+                 class="assistant-not-sent text-xs mt-1 flex items-center justify-end gap-2" role="status">
+                <span v-text="assistant.notSentText()"></span>
+                <button type="button" class="btn btn--ghost btn--sm"
+                        @click="assistant.retry(message)" v-text="assistant.retryLabel()"></button>
+            </div>
         </div>
         {%- if rows %}
         </div>
@@ -135,7 +186,14 @@
         <span class="t-meta" v-text="assistant.runningLabel"></span>
     </div>
 </div>
+{%- if open_error %}
+</template>
+<div v-else class="assistant-open-error" role="alert">
+    {{ open_error() }}
+</div>
+{%- endif %}
 
+{%- if banner %}{{ banner() }}{% endif %}
 <div class="{{ composer_class }} assistant-composer"{% if composer_attrs %} {{ composer_attrs }}{% endif %}>
     <!-- "Jump to latest" while the user reads further up: a pill in its own
          row above the textarea, so it never covers the answer or its Sources. -->

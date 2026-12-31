@@ -50,6 +50,21 @@ When people with edit access change a recording many times, their changes are co
 
 The versions are stored in the database. The newest version of a text is a compressed copy, about a quarter of the size of a transcript, and each older version is stored as the differences from the next one. The size of a version with a few corrected words is less than 1 KB. The versions are included in database backups.
 
+## Saved Ambrose chats
+
+With the `enable_persistent_chats` setting (`ENABLE_PERSISTENT_CHATS` in `.env`, default `false`), Ambrose chats are saved to the account of the user for the recording chat and on the Ask page. Saved chats survive a reload, another tab or another device. Each user can keep or turn off chat history for their own account under **Account → Preferences** (see [Settings](../user-guide/settings.md#saved-chats)); turning it off deletes the saved chats of that account. Saved chats are private to their owner and are never shared with other users.
+
+These settings take effect without a restart. The environment variable sets the default until an override is saved in System Settings.
+
+| Setting | Environment variable | Default | Effect |
+|---|---|---|---|
+| `enable_persistent_chats` | `ENABLE_PERSISTENT_CHATS` | `false` | Saved chats are written and shown for users who keep chat history. When it is off, no chat rows are written and the recording chat and the Ask page keep their tab-only and in-memory behavior. Turning it off hides stored chats without deleting them, and the hourly cleanup keeps pruning them; turning it on again restores visibility. |
+| `chat_history_days` | `CHAT_HISTORY_DAYS` | `90` | Days after which a saved Ambrose chat is removed, based on the last question in the chat. With `0`, chats are kept without a time limit. Pinned chats are included in retention. A changed value applies at the next hourly cleanup. |
+| `max_chats_per_recording` | `MAX_CHATS_PER_RECORDING` | `20` | Saved Ambrose chats kept for one recording and user. Counts non-empty chats. With `0`, there is no limit. |
+| `max_ask_chats_per_user` | `MAX_ASK_CHATS_PER_USER` | `50` | Saved Ask Ambrose chats kept per user. Counts non-empty chats. With `0`, there is no limit. |
+
+The hourly cleanup also removes empty chats older than 24 hours and keeps the saved chats of all users within the age limit, whether or not the feature is currently on. When a user reaches one of the two chat limits, a new chat is refused with `chat_limit_reached` until the user deletes a chat. Imported tab chats count toward the same limits, up to 20 chats per import.
+
 ## Recording attachments
 
 Owners can attach files, such as slides or an agenda, to their recordings. The files are listed in the Notes tab of a recording (see [Files](../user-guide/transcripts.md#files)). Attachments are off on a new installation. To turn them on, open **Admin → System Settings**, edit `enable_attachments` and save it as on, or set `ENABLE_ATTACHMENTS=true` in `.env`.

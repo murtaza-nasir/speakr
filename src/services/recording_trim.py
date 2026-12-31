@@ -456,6 +456,9 @@ def run_trim_job(recording, params):
         from src.services.version_history import because, forget
         forget([recording.id], ['transcript'])
         because(recording, None)
+        from src.services.ambrose_chats import mark_stale
+        with db.session.no_autoflush:
+            mark_stale(recording.id, 'trim')
         recording.audio_path = stored.locator
         recording.file_size = size
         recording.audio_duration_seconds = float(duration)

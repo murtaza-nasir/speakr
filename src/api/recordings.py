@@ -72,6 +72,7 @@ from src.services.storage import get_storage_service
 from src.services.recording_ingestion import IngestionOutcome, ingest, init_ingestion_helpers
 from src.services.live_text import enabled as live_text_enabled
 from src.services.version_history import is_on as version_history_on, keep_apart
+from src.services.ambrose_chats import chat_history_config
 from src.services.recording_filters import (
     needs_transcription_condition,
     needs_summary_condition,
@@ -1345,6 +1346,10 @@ def index(recording_id=None, label_name=None):
                          server_recording_chunks_enabled=server_recording_chunks_enabled,
                          live_text_enabled=live_text_enabled(),
                          version_history=version_history_on(current_user),
+                         chat_history=(chat_history_config(current_user)
+                                       if current_user.is_authenticated
+                                       else {'adminEnabled': False, 'userEnabled': False,
+                                             'enabled': False, 'days': 0, 'userId': None}),
                          microphone_disabled=microphone_disabled,
                          recording_max_hours=recording_max_hours,
                          # How long the offline recorder's note lasts after
@@ -1738,6 +1743,9 @@ def get_recordings_paginated():
 
             # Add edit permission info (recording_access)
             rec_dict['can_edit'] = recording.id in editable_ids
+
+            # Saved Ambrose chat mark on the list row, before opening the recording.
+            rec_dict['has_saved_chats'] = batch.has_saved_chats(recording)
 
             # Whether the delete route would accept it (recording_deletion)
             rec_dict['can_delete'] = can(current_user, recording, DELETE, may_delete=may_delete)

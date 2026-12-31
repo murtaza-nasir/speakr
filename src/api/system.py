@@ -439,7 +439,7 @@ def get_config():
             from flask_login import current_user
             if current_user and current_user.is_authenticated:
                 from src.config.version import get_version, release_key
-                from src.services import live_text, version_history
+                from src.services import ambrose_chats, live_text, version_history
                 from src.services.meeting_calendar import service as meeting_calendar
                 payload['whats_new'] = {
                     'enabled': bool(SystemSetting.get_setting('show_whats_new', True)),
@@ -449,7 +449,8 @@ def get_config():
                     # Notes about a feature are shown only to users who have it.
                     'features': {'meeting_calendar': meeting_calendar.available_for(current_user),
                                  'live_text': live_text.enabled(),
-                                 'version_history': version_history.allowed()},
+                                 'version_history': version_history.allowed(),
+                                 'persistent_chats': ambrose_chats.can_use(current_user)},
                 }
         except Exception as e:
             current_app.logger.warning(f"Could not read the What's new state: {e}")

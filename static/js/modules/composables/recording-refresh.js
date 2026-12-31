@@ -11,7 +11,8 @@ import { isInProgressStatus } from '../utils/recording-status.js';
 const PAUSE_MS = 3000;
 const TEXTS = ['transcription', 'transcription_translation', 'summary', 'notes'];
 
-export function useRecordingRefresh(state, { t, showToast }) {
+export function useRecordingRefresh(state, utils) {
+    const { t, showToast } = utils;
     const {
         selectedRecording, recordings, currentView, editingSummary, editingNotes, asrEditorSession,
         showTextEditorModal, showSpeakerModal, viewingTranslation,
@@ -65,6 +66,7 @@ export function useRecordingRefresh(state, { t, showToast }) {
             });
             if (full && full.text_versions && selectedRecording.value?.id === full.id
                 && TEXTS.some((field) => full.text_versions[field] !== before[field])) {
+                if (utils.onChatContextChanged) utils.onChatContextChanged('recording');
                 showToast(t('textChanged.updated'), 'fa-sync-alt', 4000, 'info');
             }
         } catch (error) {

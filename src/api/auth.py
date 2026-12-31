@@ -1199,6 +1199,16 @@ def account():
                     current_user.keep_version_history = keep
                     removed = 0 if keep else version_history.forget_of_user(current_user)
                     audit.record_in_tx('auth.version_history.changed', details={'enabled': keep, 'count': removed})
+            # Saved chats: only while the administrator allows persistence.
+            # Turning it off deletes all saved Ambrose chats of the account.
+            if 'keep_chat_history_shown' in request.form:
+                from src.services import ambrose_chats
+                keep = 'keep_chat_history' in request.form
+                if ambrose_chats.admin_enabled() and keep != (current_user.keep_chat_history is not False):
+                    current_user.keep_chat_history = keep
+                    deleted = 0 if keep else ambrose_chats.delete_for_user(
+                        current_user.id, reason='preference_off')
+                    audit.record_in_tx('auth.chat_history.changed', details={'enabled': keep, 'count': deleted})
             # Speaker stats on the recording page: the same rule, so a form
             # without the checkbox cannot turn them off.
             if 'show_speaker_stats_shown' in request.form:
@@ -1524,6 +1534,7 @@ def account():
     user_language = current_user.ui_language if current_user.ui_language else 'en'
 
     from src.services.version_history import allowed as version_history_allowed
+    from src.services import ambrose_chats
     from src.services.inquire_agent import get_availability as _get_inquire_availability
     _inquire_availability = _get_inquire_availability(current_user)
 
@@ -1564,6 +1575,8 @@ def account():
                            attachments_enabled=bool(system_settings.get('enable_attachments')),
                            version_history_allowed=version_history_allowed(),
                            version_history_days=system_settings.get('version_history_days'),
+                           chat_history_enabled=ambrose_chats.admin_enabled(),
+                           chat_history_days=ambrose_chats.history_days(),
                            auto_summarization=current_user.auto_summarization if current_user.auto_summarization is not None else True,
                            inquire_allow_summaries=_inquire_availability['summaries'],
                            inquire_allow_notes=_inquire_availability['notes'],

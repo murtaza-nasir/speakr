@@ -178,6 +178,9 @@ class RecordingListBatch:
         # Files per recording, for the merge dialog (Recording.to_list_dict).
         self.attachment_counts = (_counts(RecordingAttachment.recording_id, ids)
                                   if system_settings.get('enable_attachments') else {})
+        # Read on demand by has_saved_chats: only the list route marks rows.
+        self._recording_ids = ids
+        self._saved_chat_ids = None
 
         self.states = {}
         if foreign_ids:
@@ -218,6 +221,12 @@ class RecordingListBatch:
             if (user_id, file_hash) in pairs:
                 copies.setdefault((user_id, file_hash), []).append((rid, title, created_at, start, end, duration))
         return copies
+
+    def has_saved_chats(self, recording):
+        if self._saved_chat_ids is None:
+            from src.services.ambrose_chats import recording_ids_with_chats
+            self._saved_chat_ids = recording_ids_with_chats(self.viewer, self._recording_ids)
+        return recording.id in self._saved_chat_ids
 
     def duplicate_info(self, recording):
         """Recording.get_duplicate_info for a row of the page."""

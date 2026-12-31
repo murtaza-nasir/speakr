@@ -472,6 +472,13 @@ def _add_meeting_calendar_schema(engine, app):
     add_column_if_not_exists(engine, 'calendar_meeting', 'accepted', 'BOOLEAN DEFAULT 0', logger=app.logger)
 
 
+def _add_ambrose_chat_schema(engine, app):
+    """The saved Ambrose chat tables (0027)."""
+    from src.models.ambrose_chat import AmbroseChat, AmbroseChatMessage
+    for model in (AmbroseChat, AmbroseChatMessage):
+        model.__table__.create(engine, checkfirst=True)
+
+
 def _add_ldap_pending_login_failure_schema(engine, app):
     """The pending_login_failure table (0026).
 
@@ -932,6 +939,7 @@ def _run_migrations(app, engine):
         add_column('user', 'editor_autosave', 'BOOLEAN DEFAULT 0')
         add_column('user', 'keyboard_shortcuts', 'BOOLEAN DEFAULT 1')
         add_column('user', 'keep_version_history', 'BOOLEAN DEFAULT 1')
+        add_column('user', 'keep_chat_history', 'BOOLEAN DEFAULT 1')
         # The recording page: speaker stats shown (NULL means shown) and the
         # place of the files in the Notes tab (NULL means below the notes).
         add_column('user', 'show_speaker_stats', 'BOOLEAN DEFAULT 1')
@@ -1004,6 +1012,10 @@ def _run_migrations(app, engine):
         # the database so that every worker sees the same count.
         run_once(engine, '0026_ldap_pending_login_failure',
                  lambda eng: _add_ldap_pending_login_failure_schema(eng, app), logger=app.logger)
+
+    with _migration_section(app, failures, "saved Ambrose chats"):
+        run_once(engine, '0027_ambrose_chats',
+                 lambda eng: _add_ambrose_chat_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

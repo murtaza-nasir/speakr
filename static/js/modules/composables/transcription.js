@@ -130,6 +130,8 @@ export function useTranscription(state, utils) {
             }
 
             showToast(t('messages.transcriptionUpdated'), 'fa-check-circle');
+            // Saved chats about this recording are stale after a transcript edit.
+            if (field === 'transcription' && utils.onChatContextChanged) utils.onChatContextChanged('edit');
             return true;
         } catch (error) {
             setGlobalError(t('errors.saveTranscriptionFailedDetail', { error: error.message }));

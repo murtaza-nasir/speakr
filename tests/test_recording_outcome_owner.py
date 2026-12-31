@@ -26,8 +26,10 @@ OWNER = os.path.join("src", "services", "recording_outcome.py")
 TERMINAL = {"COMPLETED", "FAILED"}
 
 # (relative path, line text stripped): writes of a computed value to the
-# status of something that is not a recording. None today.
-ALLOWED = set()
+# status of something that is not a recording. `row` is an AmbroseChatMessage.
+ALLOWED = {
+    ("src/services/ambrose_chat_stream.py", "row.status = status"),
+}
 
 _SQL = re.compile(r"update\s+recording\s+set\b[^;]*\bstatus\b", re.IGNORECASE)
 

@@ -2,7 +2,15 @@
  * The shared Ambrose chat's stream and history helpers (phase 2b).
  */
 import { describe, expect, it, vi } from 'vitest';
-import { historyOf, readEvents, upsertSegmentSource, upsertStep, useAssistantChat } from './chat.js';
+
+vi.mock('./render.js', () => ({
+    renderAnswer: (turn) => { turn.html = `<p>${turn.content}</p>`; return turn.html; },
+}));
+
+import {
+    historyOf, readEvents, upsertSegmentSource, upsertStep, useAssistantChat,
+    newClientMessageId, normalizeErrorCode, chatErrorText, turnStatusText, turnFromServer, turnsFromServer,
+} from './chat.js';
 import { filterFields, filterSummary } from './search-in.js';
 
 vi.mock('./render.js', () => ({
@@ -429,5 +437,338 @@ describe('partial answer notices in send', () => {
         await thinking.sending;
         expect(thinking.messages.value[1].content).toBe('');
         expect(thinking.messages.value[1].notice).toBe(null);
+    });
+});
+
+describe('persisted chat mode', () => {
+    const vue = {
+        ref: (value) => ({ value }),
+        reactive: (o) => o,
+        computed: (getter) => ({ get value() { return typeof getter === 'function' ? getter() : getter.get(); } }),
+        nextTick: (fn) => Promise.resolve().then(fn),
+    };
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const event = (data) => `data: ${JSON.stringify(data)}\n\n`;
+    const persisted = ({ request, stop, reconcile, onTurn, onError, onDone, input = 'What was decided?', messages = [] }) => {
+        globalThis.window = { Vue: vue };
+        const refs = { messages: vue.ref(messages), input: vue.ref(input), loading: vue.ref(false) };
+        const chat = useAssistantChat({
+            ...refs, t: (key) => key,
+            persist: { chatId: () => 42, ensureChat: vi.fn(), request, stop, reconcile, onTurn, onError },
+            onDone,
+        });
+        return { chat, ...refs };
+    };
+
+    it('sends only the strict body and waits for the saved event before finishing', async () => {
+        let captured = null;
+        const onTurn = vi.fn();
+        const onDone = vi.fn();
+        const request = vi.fn(async (params) => {
+            captured = params;
+            return streamOf(
+                event({ chat: { id: 42, kind: 'recording', recording_id: 1, title: 'Budget',
+                    title_source: 'auto', seq: 1, user_message_id: 11, assistant_seq: 2,
+                    assistant_message_id: 22 } }),
+                event({ delta: 'Hello [S1 "budget freeze"]' }),
+                event({ end_of_stream: true }),
+                event({ saved: true, assistant_message_id: 22, status: 'complete', seq: 2 }),
+                event({ delta: ' after saved' }),
+            );
+        });
+        const { chat, messages, input, loading } = persisted({ request, onTurn, onDone });
+        await chat.send();
+
+        expect(request).toHaveBeenCalledTimes(1);
+        expect(captured.chatId).toBe(42);
+        expect(Object.keys(captured.body).sort()).toEqual(['client_message_id', 'message']);
+        expect(captured.body.message).toBe('What was decided?');
+        expect(captured.history).toBeUndefined();
+        expect(input.value).toBe('');
+        expect(loading.value).toBe(false);
+        expect(messages.value).toHaveLength(2);
+        expect(messages.value[0]).toMatchObject({
+            role: 'user', content: 'What was decided?', clientMessageId: captured.body.client_message_id,
+            seq: 1, id: 11, saved: true, notSent: false,
+        });
+        expect(messages.value[1]).toMatchObject({
+            role: 'assistant', content: 'Hello [S1 "budget freeze"]', html: '<p>Hello [S1 "budget freeze"]</p>',
+            seq: 2, id: 22, status: 'complete', streaming: false, saved: true, failed: false,
+        });
+        expect(messages.value[1].content).not.toContain('after saved');
+        expect(onTurn.mock.calls.map(([meta]) => meta.type)).toEqual(['chat', 'saved']);
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a still-streaming replayed turn streaming and reports it to the host', async () => {
+        const onTurn = vi.fn();
+        const onDone = vi.fn();
+        const request = vi.fn(async () => ({
+            replayed: true,
+            chat: { id: 42, kind: 'recording', recording_id: 1, title: 'Budget' },
+            messages: [
+                { seq: 1, id: 11, role: 'user', content: 'What was decided?', status: 'complete' },
+                { seq: 2, id: 22, role: 'assistant', content: 'Working', status: 'streaming', sources: [], steps: [] },
+            ],
+        }));
+        const { chat, messages } = persisted({ request, onTurn, onDone });
+        await chat.send();
+        const answer = messages.value[messages.value.length - 1];
+        expect(answer.role).toBe('assistant');
+        expect(answer.streaming).toBe(true);
+        expect(answer.status).toBe('streaming');
+        const replayMeta = onTurn.mock.calls.map(([meta]) => meta).find((m) => m.type === 'replayed');
+        expect(replayMeta).toBeTruthy();
+        expect(replayMeta.assistantMessage.streaming).toBe(true);
+        expect(onDone).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not mark a terminal replayed turn as streaming', async () => {
+        const onTurn = vi.fn();
+        const request = vi.fn(async () => ({
+            replayed: true,
+            chat: { id: 42, kind: 'recording', recording_id: 1 },
+            messages: [
+                { seq: 1, id: 11, role: 'user', content: 'What was decided?', status: 'complete' },
+                { seq: 2, id: 22, role: 'assistant', content: 'Done', status: 'complete', sources: [], steps: [] },
+            ],
+        }));
+        const { chat, messages } = persisted({ request, onTurn });
+        await chat.send();
+        const answer = messages.value[messages.value.length - 1];
+        expect(answer.streaming).toBe(false);
+        expect(answer.status).toBe('complete');
+        const replayMeta = onTurn.mock.calls.map(([meta]) => meta).find((m) => m.type === 'replayed');
+        expect(replayMeta.assistantMessage.streaming).toBeFalsy();
+    });
+
+    it('keeps truncated content raw and leaves the warning as UI status', async () => {
+        const request = vi.fn(async () => streamOf(
+            event({ chat: { id: 42, kind: 'recording', recording_id: 1, seq: 1, assistant_seq: 2 } }),
+            event({ delta: 'partial' }),
+            event({ end_of_stream: true, truncated: true }),
+            event({ saved: true, assistant_message_id: 22, status: 'truncated', seq: 2 }),
+        ));
+        const { chat, messages } = persisted({ request });
+        await chat.send();
+        const answer = messages.value[1];
+        expect(answer.content).toBe('partial');
+        expect(answer.content).not.toContain('chat.responseTruncated');
+        expect(answer.status).toBe('truncated');
+        expect(chat.turnStatus(answer)).toBe('The reply was cut off.');
+    });
+
+    it('keeps the legacy local truncation warning when persistence is off', async () => {
+        globalThis.window = { Vue: vue };
+        const messages = vue.ref([]);
+        const chat = useAssistantChat({
+            messages, input: vue.ref('q'), loading: vue.ref(false), t: (key) => key,
+            request: async () => streamOf(
+                event({ delta: 'partial' }),
+                event({ end_of_stream: true, truncated: true }),
+            ),
+        });
+        await chat.send();
+        expect(messages.value[1].content).toContain('partial');
+        expect(messages.value[1].content).toContain('chat.responseTruncated');
+    });
+
+    it('marks an HTTP error Not sent, restores the question and reports the code', async () => {
+        const onError = vi.fn();
+        const onTurn = vi.fn();
+        const request = vi.fn(async () => ({
+            ok: false, status: 409, json: async () => ({ code: 'chat_context_stale' }),
+        }));
+        const { chat, messages, input, loading } = persisted({ request, onError, onTurn });
+        await chat.send();
+        expect(messages.value).toHaveLength(1);
+        expect(messages.value[0]).toMatchObject({
+            role: 'user', content: 'What was decided?', notSent: true, saved: false,
+            errorCode: 'chat_context_stale',
+        });
+        expect(input.value).toBe('What was decided?');
+        expect(loading.value).toBe(false);
+        expect(onError).toHaveBeenCalledWith(expect.objectContaining({
+            code: 'chat_context_stale', stage: 'send', status: 409,
+        }));
+        expect(onTurn).toHaveBeenCalledWith(expect.objectContaining({
+            type: 'error', code: 'chat_context_stale', notSent: true, chatId: 42,
+        }));
+    });
+
+    it('reconciles a network error by client_message_id and keeps the saved turn', async () => {
+        let clientMessageId = null;
+        const onError = vi.fn();
+        const reconcile = vi.fn(async (args) => {
+            clientMessageId = args.clientMessageId;
+            return {
+                found: true,
+                chat: { id: 42, kind: 'recording', recording_id: 1 },
+                messages: [
+                    { seq: 1, id: 11, role: 'user', content: 'What was decided?',
+                        client_message_id: args.clientMessageId, status: 'complete' },
+                    { seq: 2, id: 22, role: 'assistant', content: 'Saved answer',
+                        status: 'complete', sources: [] },
+                ],
+            };
+        });
+        const request = vi.fn(async ({ clientMessageId: cid }) => {
+            expect(cid).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+            throw new Error('offline');
+        });
+        const { chat, messages, input, loading } = persisted({ request, reconcile, onError });
+        await chat.send();
+        expect(reconcile).toHaveBeenCalledWith(expect.objectContaining({
+            chatId: 42, clientMessageId, lastSeq: 0,
+        }));
+        expect(input.value).toBe('');
+        expect(loading.value).toBe(false);
+        expect(onError).not.toHaveBeenCalled();
+        expect(messages.value).toHaveLength(2);
+        expect(messages.value[0]).toMatchObject({ seq: 1, id: 11, saved: true, notSent: false });
+        expect(messages.value[1]).toMatchObject({
+            role: 'assistant', content: 'Saved answer', seq: 2, id: 22,
+            saved: true, streaming: false, status: 'complete',
+        });
+    });
+
+    it('restores the question when reconciliation finds no stored message', async () => {
+        const onError = vi.fn();
+        const reconcile = vi.fn(async () => ({ found: false }));
+        const request = vi.fn(async () => { throw new Error('offline'); });
+        const { chat, messages, input } = persisted({ request, reconcile, onError });
+        await chat.send();
+        expect(messages.value[0]).toMatchObject({
+            content: 'What was decided?', notSent: true, saved: false, errorCode: 'network_error',
+        });
+        expect(input.value).toBe('What was decided?');
+        expect(onError).toHaveBeenCalledWith(expect.objectContaining({
+            code: 'network_error', stage: 'send',
+        }));
+    });
+
+    it('posts stop before aborting the stream and marks the answer stopped', async () => {
+        const order = [];
+        let signalRef = null;
+        const stream = () => {
+            const queue = [];
+            let wake = null;
+            const push = (item) => { queue.push(item); if (wake) { wake(); wake = null; } };
+            const response = {
+                ok: true,
+                body: {
+                    getReader() {
+                        return {
+                            read: async () => {
+                                while (!queue.length) {
+                                    if (signalRef && signalRef.aborted) {
+                                        const e = new Error('aborted'); e.name = 'AbortError'; throw e;
+                                    }
+                                    await new Promise((resolve) => { wake = resolve; });
+                                }
+                                if (signalRef && signalRef.aborted) {
+                                    const e = new Error('aborted'); e.name = 'AbortError'; throw e;
+                                }
+                                const item = queue.shift();
+                                if (item === null) return { done: true };
+                                return { done: false, value: new TextEncoder().encode(item) };
+                            },
+                            cancel() {},
+                        };
+                    },
+                },
+            };
+            return { response, push, wake: () => { if (wake) { wake(); wake = null; } } };
+        };
+        const source = stream();
+        const stop = vi.fn(async () => { order.push('stop'); });
+        const request = vi.fn(async ({ signal }) => {
+            signalRef = signal;
+            signal.addEventListener('abort', () => { order.push('abort'); source.wake(); }, { once: true });
+            return source.response;
+        });
+        const { chat, messages } = persisted({ request, stop });
+        const sending = chat.send();
+        await flush();
+        source.push(event({ chat: { id: 42, kind: 'recording', recording_id: 1,
+            seq: 1, assistant_seq: 2, assistant_message_id: 22 } }));
+        source.push(event({ delta: 'The bud' }));
+        await flush();
+        await flush();
+        expect(messages.value[1]).toMatchObject({ id: 22, content: 'The bud', streaming: true });
+
+        await chat.stop();
+        await sending;
+        expect(order).toEqual(['stop', 'abort']);
+        expect(stop).toHaveBeenCalledWith({ chatId: 42, messageId: 22 });
+        expect(messages.value[1]).toMatchObject({
+            content: 'The bud', status: 'stopped', streaming: false, stopRequested: true,
+        });
+    });
+});
+
+describe('persisted turn and error helpers', () => {
+    it('converts server rows without trusting server html', () => {
+        const rows = turnsFromServer([
+            { seq: 1, id: 11, role: 'user', content: 'Question', client_message_id: 'cid',
+                html: '<b>bad</b>', status: 'complete' },
+            { seq: 2, id: 22, role: 'assistant', content: 'Answer [S1 "q"]',
+                html: '<script>alert(1)</script>', sources_json: JSON.stringify([
+                    { n: 4, kind: 'segment', segment_index: 1, start_time: 2, speaker: 'Dana',
+                        verified: true, quote_hash: 'abc' },
+                ]), steps: [{ id: 1, status: 'done' }], activity_summary: '1 search',
+                keyword_search: true, status: 'stopped', stop_requested: true, error_code: null },
+            { role: 'system', content: 'ignored' },
+        ]);
+        expect(rows).toHaveLength(2);
+        expect(rows[0]).toMatchObject({
+            role: 'user', content: 'Question', html: '', seq: 1, id: 11,
+            clientMessageId: 'cid', saved: true,
+        });
+        expect(rows[1]).toMatchObject({
+            role: 'assistant', content: 'Answer [S1 "q"]', html: '', seq: 2, id: 22,
+            status: 'stopped', streaming: false, failed: false, stopRequested: true,
+            activitySummary: '1 search', keywordSearch: true,
+        });
+        expect(rows[1].persistedSources).toEqual([
+            { n: 4, kind: 'segment', segment_index: 1, start_time: 2, speaker: 'Dana',
+                verified: true, quote_hash: 'abc' },
+        ]);
+        const failed = turnFromServer({ role: 'assistant', status: 'failed',
+            error_code: 'budget_exceeded', content: '' });
+        expect(failed).toMatchObject({ failed: true, errorCode: 'budget_exceeded' });
+        expect(turnStatusText(failed, (key) => key)).toBe('The token budget was reached.');
+    });
+
+    it('normalizes codes and shows localized status rows', () => {
+        expect(normalizeErrorCode('raw provider error: details')).toBe('chat_error');
+        expect(normalizeErrorCode({ code: 'turn_in_progress' })).toBe('turn_in_progress');
+        expect(normalizeErrorCode({ budget_exceeded: true })).toBe('budget_exceeded');
+        expect(normalizeErrorCode({ name: 'AbortError' })).toBe('aborted');
+        expect(chatErrorText('chat_history_disabled', () => 'Disabled locally')).toBe('Disabled locally');
+        expect(chatErrorText('chat_history_disabled', (key) => key))
+            .toBe('Saved chats are turned off for your account.');
+        expect(chatErrorText('unknown_provider_code', (key) => key))
+            .toBe('The answer could not be completed.');
+
+        const t = (key) => ({
+            'chatHistory.status.stopped': 'Stopped locally',
+            'chatHistory.status.stopping': 'Stopping locally',
+        }[key] || key);
+        expect(turnStatusText({ role: 'assistant', status: 'streaming', stopRequested: true }, t))
+            .toBe('Stopping locally');
+        expect(turnStatusText({ role: 'assistant', status: 'stopped' }, t)).toBe('Stopped locally');
+        expect(turnStatusText({ role: 'assistant', status: 'interrupted' }, t))
+            .toBe('The reply was interrupted.');
+        expect(turnStatusText({ role: 'assistant', status: 'complete' }, null)).toBe('');
+        expect(turnStatusText({ role: 'assistant', status: 'streaming' }, null)).toBe('');
+    });
+
+    it('creates stable-format client message ids', () => {
+        const first = newClientMessageId();
+        const second = newClientMessageId();
+        expect(first).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+        expect(second).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
+        expect(first).not.toBe(second);
     });
 });

@@ -25,6 +25,7 @@ from src.services.assistant_events import (FilterError, checked_filters, filters
 from src.services.embeddings import (get_accessible_recording_ids, semantic_search_chunks,
                                      SEARCH_MODE_KEYWORD, search_mode_of)
 from src.services import llm_config
+from src.services.ambrose_chats import chat_history_config
 from src.services.recording_access import listed_condition
 from src.services.recording_list import folder_dicts, folder_load_options, tag_dicts, tag_load_options
 from src.utils.request_body import json_object_body
@@ -85,7 +86,8 @@ def inquire():
                          use_asr_endpoint=USE_ASR_ENDPOINT,
                          current_user=current_user,
                          is_team_admin=is_team_admin,
-                         user_language=user_language)
+                         user_language=user_language,
+                         chat_history=chat_history_config(current_user))
 
 
 

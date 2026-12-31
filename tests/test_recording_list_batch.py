@@ -238,6 +238,8 @@ def _legacy_rows(viewer_id, ids):
             rec_dict['is_archived'] = get_user_archived(recording, current_user)
             rec_dict['can_edit'] = recording_access.can(current_user, recording, recording_access.EDIT)
             rec_dict['can_delete'] = is_owner and may_delete_recordings(current_user)
+            # The list also marks the viewer's non-empty saved chats; this fixture has none.
+            rec_dict['has_saved_chats'] = False
             if not is_owner:
                 owner = db.session.get(User, recording.user_id)
                 rec_dict['owner_username'] = _legacy_owner_username(owner)

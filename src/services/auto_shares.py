@@ -107,6 +107,9 @@ def limit_member(recording_id, user_id, limit):
                                      is_inbox=True, is_highlighted=False)
         db.session.add(state)
     state.group_share_limit = limit
+    if limit == REVOKED:
+        from src.services.ambrose_chats import delete_for_recording_recipient
+        delete_for_recording_recipient(recording_id, user_id, reason='share_revoked')
 
 
 def revoked_members(recording_id):

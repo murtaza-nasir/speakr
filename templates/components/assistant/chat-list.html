@@ -1,0 +1,166 @@
+{#- Shared saved-chat list (phase 5 recording drawer/phone sheet and phase 6
+    Ask rail). Renders the search field, loading/error/empty states, grouped
+    rows and Load more.
+
+    Host bindings: chatSearchQuery, setChatSearchInput, onChatSearchInput,
+    chatListSearching, chatListView, chatGroups, chatListHasMore,
+    chatListLoadingMore, activeChatId, isRowRenaming(chat),
+    chatRowTitle(chat), chatRowCount(chat), chatRowTime(chat),
+    isChatAnswering(chat), toggleChatPin(chat), beginChatRename(chat),
+    promptChatRename(chat), commitChatRename(), cancelChatRename(),
+    confirmDeleteChat(chat), retryChatList(), loadMoreChats(),
+    chatRenameValue, renameError.
+
+    Desktop rows reveal Pin, Rename and Delete on hover/focus and rename
+    inline. Phone rows keep Pin and an overflow menu whose Rename uses the
+    app prompt dialog. `select_action` opens a chat from a row. -#}
+{% macro chat_list(mobile=false, empty_key='chatHistory.emptyRecording', select_action='selectChatFromList', select_sheet_action='selectChatFromSheet', import_action=false) -%}
+<div class="recording-chat-list{{ ' recording-chat-list--mobile' if mobile }}" data-chat-list>
+    <div class="recording-chat-list__search">
+        <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+        <input type="search" class="field recording-chat-list__input" data-chat-search
+               :ref="setChatSearchInput"
+               :value="chatSearchQuery"
+               @input="onChatSearchInput($event.target.value)"
+               :placeholder="t('chatHistory.searchPlaceholder')"
+               :aria-label="t('chatHistory.searchPlaceholder')"
+               autocomplete="off" spellcheck="false">
+        <span v-if="chatListSearching" class="recording-chat-list__searching" role="status"
+              v-text="t('chatHistory.searching')"></span>
+    </div>
+    {%- if import_action %}
+    <div v-if="showImportAction" class="recording-chat-list__import">
+        <button type="button" class="btn btn--ghost btn--sm" data-chat-import-action
+                :disabled="chatImportBusy" @click="runChatImport()">
+            <span v-if="chatImportBusy" class="spinner spinner--sm" aria-hidden="true"></span>
+            <span v-text="chatImportBusy ? t('chatHistory.import.saving') : t('chatHistory.import.action')"></span>
+        </button>
+    </div>
+    {%- endif %}
+    <div class="recording-chat-list__body">
+        <div v-if="chatListView === 'loading'" class="recording-chat-list__state" role="status" data-chat-list-loading>
+            <span class="spinner spinner--sm" aria-hidden="true"></span>
+            <span v-text="t('chatHistory.loading')"></span>
+        </div>
+        <div v-else-if="chatListView === 'error'" class="recording-chat-list__state" role="alert" data-chat-list-error>
+            <span v-text="t('chatHistory.loadError')"></span>
+            <button type="button" class="btn btn--ghost btn--sm" data-chat-list-retry
+                    @click="retryChatList()" v-text="t('chatHistory.retry')"></button>
+        </div>
+        <div v-else-if="chatListView === 'empty'" class="recording-chat-list__state" data-chat-list-empty>
+            <span v-text="t('{{ empty_key }}')"></span>
+        </div>
+        <div v-else-if="chatListView === 'noResults'" class="recording-chat-list__state" data-chat-list-no-results>
+            <span v-text="t('chatHistory.noResults')"></span>
+        </div>
+        <template v-else>
+            <div v-for="group in chatGroups" :key="group.key" class="recording-chat-group" :data-chat-group="group.key">
+                <div class="recording-chat-group__label" v-text="t(group.labelKey)"></div>
+                {%- if mobile %}
+                    <div v-for="chat in group.items" :key="chat.id" class="recording-chat-row recording-chat-row--mobile"
+                         :class="{ 'is-active': activeChatId !== null && activeChatId !== undefined && String(activeChatId) === String(chat.id), 'is-answering': isChatAnswering(chat) }"
+                         :data-chat-row="chat.id">
+                        <button type="button" class="recording-chat-row__open" @click="{{ select_sheet_action }}(chat)"
+                                :aria-current="activeChatId !== null && activeChatId !== undefined && String(activeChatId) === String(chat.id) ? 'true' : null">
+                            <span class="recording-chat-row__title" dir="auto" v-text="chatRowTitle(chat)"></span>
+                            <span class="recording-chat-row__meta">
+                                <span v-if="isChatAnswering(chat)" class="recording-chat-row__answering">
+                                    <span class="spinner spinner--sm" aria-hidden="true"></span>
+                                    <span v-text="t('chatHistory.status.streaming')"></span>
+                                </span>
+                                <span v-text="chatRowCount(chat)"></span>
+                                <span v-if="chatRowTime(chat).label" :title="chatRowTime(chat).title" v-text="chatRowTime(chat).label"></span>
+                            </span>
+                        </button>
+                        <div class="recording-chat-row__actions">
+                            <button type="button" class="recording-chat-row__act recording-chat-row__pin"
+                                    :class="{ 'is-active': chat.pinned }" @click.stop="toggleChatPin(chat)"
+                                    :title="chat.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+                                    :aria-label="chat.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+                                    :aria-pressed="chat.pinned ? 'true' : 'false'">
+                                <i class="fas fa-thumbtack" aria-hidden="true"></i>
+                            </button>
+                            <details class="recording-chat-row__more" data-close-outside
+                                     @click="$event.target.closest('.recording-chat-row__menu button') && $event.currentTarget.removeAttribute('open')"
+                                     @keydown.esc="$event.currentTarget.removeAttribute('open')">
+                                <summary class="recording-chat-row__more-btn"
+                                         :title="t('chatHistory.moreActions')" :aria-label="t('chatHistory.moreActions')">
+                                    <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+                                </summary>
+                                <div class="recording-chat-row__menu" role="menu">
+                                    <button type="button" role="menuitem" data-chat-row-rename @click="promptChatRename(chat)">
+                                        <i class="fas fa-pen" aria-hidden="true"></i>
+                                        <span v-text="t('chatHistory.actions.renameChat')"></span>
+                                    </button>
+                                    <button type="button" role="menuitem" class="is-danger" data-chat-row-delete
+                                            @click="confirmDeleteChat(chat)">
+                                        <i class="fas fa-trash" aria-hidden="true"></i>
+                                        <span v-text="t('chatHistory.actions.deleteChat')"></span>
+                                    </button>
+                                </div>
+                            </details>
+                        </div>
+                    </div>
+                {%- else %}
+                    <div v-for="chat in group.items" :key="chat.id" class="recording-chat-row"
+                         :class="{ 'is-active': activeChatId !== null && activeChatId !== undefined && String(activeChatId) === String(chat.id), 'is-answering': isChatAnswering(chat) }"
+                         :data-chat-row="chat.id">
+                        <template v-if="isRowRenaming(chat)">
+                            <div class="recording-chat-row__rename">
+                                <input type="text" class="field recording-chat-row__input" data-chat-rename-input
+                                       v-model="chatRenameValue" maxlength="120"
+                                       :placeholder="t('chatHistory.actions.renamePlaceholder')"
+                                       :aria-label="t('chatHistory.actions.renameTitle')"
+                                       @keydown.enter.prevent="commitChatRename()"
+                                       @keydown.esc.stop.prevent="cancelChatRename()"
+                                       @blur="commitChatRename()" @click.stop>
+                                <span v-if="renameError" class="recording-chat-row__error" role="alert"
+                                      v-text="renameError"></span>
+                            </div>
+                        </template>
+                        <template v-else>
+                            <button type="button" class="recording-chat-row__open" @click="{{ select_action }}(chat)"
+                                    :aria-current="activeChatId !== null && activeChatId !== undefined && String(activeChatId) === String(chat.id) ? 'true' : null">
+                                <span class="recording-chat-row__title" dir="auto" v-text="chatRowTitle(chat)"></span>
+                                <span class="recording-chat-row__meta">
+                                    <span v-if="isChatAnswering(chat)" class="recording-chat-row__answering">
+                                        <span class="spinner spinner--sm" aria-hidden="true"></span>
+                                        <span v-text="t('chatHistory.status.streaming')"></span>
+                                    </span>
+                                    <span v-text="chatRowCount(chat)"></span>
+                                    <span v-if="chatRowTime(chat).label" :title="chatRowTime(chat).title" v-text="chatRowTime(chat).label"></span>
+                                </span>
+                            </button>
+                            <div class="recording-chat-row__actions">
+                                <button type="button" class="btn btn--icon btn--sm recording-chat-row__act"
+                                        :class="{ 'is-active': chat.pinned }" data-chat-row-pin
+                                        @click.stop="toggleChatPin(chat)"
+                                        :title="chat.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+                                        :aria-label="chat.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+                                        :aria-pressed="chat.pinned ? 'true' : 'false'">
+                                    <i class="fas fa-thumbtack" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="btn btn--icon btn--sm recording-chat-row__act" data-chat-row-rename
+                                        @click.stop="beginChatRename(chat)"
+                                        :title="t('chatHistory.actions.renameChat')" :aria-label="t('chatHistory.actions.renameChat')">
+                                    <i class="fas fa-pen" aria-hidden="true"></i>
+                                </button>
+                                <button type="button" class="btn btn--icon btn--sm recording-chat-row__act recording-chat-row__act--danger"
+                                        data-chat-row-delete @click.stop="confirmDeleteChat(chat)"
+                                        :title="t('chatHistory.actions.deleteChat')" :aria-label="t('chatHistory.actions.deleteChat')">
+                                    <i class="fas fa-trash" aria-hidden="true"></i>
+                                </button>
+                            </div>
+                        </template>
+                    </div>
+                {%- endif %}
+            </div>
+            <button v-if="chatListHasMore" type="button" class="btn btn--ghost btn--sm recording-chat-list__more"
+                    data-chat-list-more :disabled="chatListLoadingMore" @click="loadMoreChats()">
+                <span v-if="chatListLoadingMore" class="spinner spinner--sm" aria-hidden="true"></span>
+                <span v-text="t('chatHistory.loadMore')"></span>
+            </button>
+        </template>
+    </div>
+</div>
+{%- endmacro %}
