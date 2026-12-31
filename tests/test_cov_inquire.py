@@ -829,7 +829,8 @@ def test_the_prompt_names_the_speaker_and_date_filters_when_passages_are_found(c
                                          MagicMock(side_effect=_capturing_chat_completion(captured)))):
         _sse_events(client.post('/api/inquire/chat', json={
             'message': 'q', 'filter_speakers': ['Alice'], 'filter_date_from': '2020-01-01'}))
-    assert '(filtered by speakers: Alice; dates: from 2020-01-01)' in str(captured)
+    assert ('(filtered by <recording_data>\nspeakers: Alice\n</recording_data>; dates: from 2020-01-01)'
+            in captured['system_prompt'])
 
 
 # --------------------------------------------------------------------------- #

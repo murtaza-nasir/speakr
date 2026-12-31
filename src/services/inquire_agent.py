@@ -279,12 +279,12 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
             label_bits.append(f"tags: {', '.join(tag_names)}")
         if f.get('folder_ids'):
             label_bits.append(f"folders: {', '.join(folder_names)}")
-        if label_bits:
-            # Fenced like tool results: a crafted tag or folder name (also on
-            # a shared recording) is data for the prompt, never an instruction.
-            filter_bits.append(fence_tool_result('; '.join(label_bits)))
         if f.get('speaker_names'):
-            filter_bits.append(f"speakers: {', '.join(f['speaker_names'])}")
+            label_bits.append(f"speakers: {', '.join(f['speaker_names'])}")
+        if label_bits:
+            # Fenced like tool results: a crafted tag, folder or speaker name (also
+            # on a shared recording) is data for the prompt, never an instruction.
+            filter_bits.append(fence_tool_result('; '.join(label_bits)))
         if f.get('date_from') or f.get('date_to'):
             filter_bits.append(f"dates {f.get('date_from', '...')} to {f.get('date_to', '...')}")
         if f.get('recording_ids'):

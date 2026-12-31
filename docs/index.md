@@ -130,7 +130,7 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 !!! info "Version 0.12.21"
     - An answer or a whole chat with Ambrose can now be saved to the notes of a recording. The text can be added at the end or at the start of the notes, or in place of the current notes.
-    - Questions about a recording that are sent through the API are now counted toward the monthly token budget of the user.
+    - Questions about a recording sent through the API are now counted toward the monthly token budget of the user.
 
 !!! info "Version 0.12.20"
     - Version history: earlier versions of transcripts, summaries and notes can be kept, compared and restored by the owner of a recording. An administrator can turn on the version history with `ENABLE_VERSION_HISTORY=true`.
