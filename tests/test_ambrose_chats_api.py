@@ -498,21 +498,15 @@ def test_get_chat_pagination_serialization_and_access(env):
     assert client.get(f'/api/chats/{foreign}').status_code == 404
     assert client.get(f'/api/chats/{foreign}').get_json()['code'] == 'chat_not_found'
 
-    # Chats stay readable and manageable by their owner after recording access
-    # is lost; only library sources are marked unavailable.
+    # A chat about a recording that cannot be opened is not shown. Its owner can delete the chat.
     inaccessible = _make_chat(env['user'], recording_id=env['other_rec'])
     _add_message(inaccessible, 1, 'user', 'old question')
     _add_message(inaccessible, 2, 'assistant', 'old answer', sources_json=json.dumps([
         {'n': 1, 'kind': 'library', 'recording_id': env['other_rec'], 'seconds': 30}]))
     unreadable = client.get(f'/api/chats/{inaccessible}')
-    assert unreadable.status_code == 200
-    source = unreadable.get_json()['messages'][1]['sources'][0]
-    assert source == {
-        'n': 1, 'kind': 'library', 'recording_id': env['other_rec'], 'seconds': 30,
-        'title': None, 'available': False}
+    assert unreadable.status_code == 404 and unreadable.get_json()['code'] == 'chat_not_found'
     renamed = client.patch(f'/api/chats/{inaccessible}', json={'title': 'Still mine'})
-    assert renamed.status_code == 200
-    assert renamed.get_json()['chat']['title'] == 'Still mine'
+    assert renamed.status_code == 404
     deleted = client.delete(f'/api/chats/{inaccessible}')
     assert deleted.status_code == 200 and deleted.get_json()['deleted'] is True
 

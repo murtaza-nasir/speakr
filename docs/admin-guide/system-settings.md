@@ -83,7 +83,7 @@ Ambrose can answer from every recording that a user can open, including recordin
 - A stricter value also applies to access that was lost earlier. The affected chats are changed at the next hourly cleanup, and the deletion cannot be undone.
 - Answers about a user's own recordings are kept, also after the user deletes the recording.
 - A chat about the recording itself is always deleted when the share ends or the recording is deleted.
-- Turning off internal sharing for the whole server does not delete anything, because the shares themselves remain.
+- Turning off internal sharing for the whole server does not delete anything, because the shares themselves remain. Chats about a shared recording are hidden until internal sharing is turned on again.
 
 ## Recording attachments
 

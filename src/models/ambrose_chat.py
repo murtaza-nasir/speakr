@@ -100,8 +100,8 @@ class AmbroseChatMessage(db.Model):
 
 class AmbroseChatRecording(db.Model):
     """A recording whose content was given to the model for a saved answer
-    (src/services/ambrose_chat_access.py). The row outlives the recording, so
-    recording_id is not a foreign key."""
+    (src/services/ambrose_chat_access.py). The row outlives the recording (with
+    the negative id), so recording_id is not a foreign key."""
     __tablename__ = 'ambrose_chat_recording'
 
     id = db.Column(db.Integer, primary_key=True)

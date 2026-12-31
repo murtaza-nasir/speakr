@@ -81,6 +81,14 @@ def access_lost(recording_id, user_id=None, session=None):
     return _apply(session, rows.all())
 
 
+def forget_id(recording_id, session=None):
+    """Keep the rows of a deleted recording under a number that no recording has:
+    SQLite can give the id to the next recording. sweep() then still finds the
+    rows when a stricter choice is made later. No commit."""
+    (session or db.session).query(AmbroseChatRecording).filter_by(recording_id=recording_id).update(
+        {'recording_id': -recording_id}, synchronize_session='fetch')
+
+
 def sweep(session=None):
     """The same for access lost while another choice was set; no commit."""
     session = session or db.session

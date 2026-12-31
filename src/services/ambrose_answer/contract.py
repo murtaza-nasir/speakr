@@ -110,8 +110,9 @@ API_V1 = SurfaceContract(
     log_question_debug=True,
 )
 
-# Saved Ambrose chats reuse the recording panel and Ask engines but never log
-# question text, answer text, or raw provider errors (spec section 6.4).
+# Saved Ambrose chats reuse the recording panel and Ask engines but log no
+# question text, answer text or raw provider error at INFO or above. At DEBUG the
+# engines log content, as for every other chat (docs/admin-guide/privacy.md).
 SAVED_RECORDING = replace(
     RECORDING_PANEL,
     surface='saved_recording',

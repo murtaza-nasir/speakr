@@ -134,6 +134,8 @@ class ToolContext:
         # Why a semantic search of this request ran as a keyword search
         # (the embeddings are unavailable, #723); None while none did.
         self.keyword_fallback_reason = None
+        # Recordings behind a result that does not name them (find_people)
+        self.used_recordings = set()
 
     @property
     def labels(self):
@@ -976,6 +978,8 @@ def tool_find_people(ctx, args):
     matched.sort(key=lambda item: (item[0], item[1]), reverse=True)
     result = {'name': query, 'result_count': min(len(matched), FIND_PEOPLE_CAP),
               'people': [row(p, how) for _b, _n, p, how in matched[:FIND_PEOPLE_CAP]]}
+    for _best, _count, person, _how in matched[:FIND_PEOPLE_CAP]:
+        ctx.used_recordings.update(person['recordings'])
     if len(matched) > FIND_PEOPLE_CAP:
         result['truncated'] = True
     if matched:
@@ -994,6 +998,9 @@ def tool_find_people(ctx, args):
     result['note'] = f'No speaker profile or participant matches "{query}".'
     if closest:
         result['closest'] = closest
+        for person in people:
+            if any(name in closest for name in person['spellings']):
+                ctx.used_recordings.update(person['recordings'])
     return result
 
 

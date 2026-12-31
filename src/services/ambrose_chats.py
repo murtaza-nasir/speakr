@@ -34,11 +34,12 @@ HEARTBEAT_SECONDS = 20
 STREAM_DEAD_SECONDS = 90
 MAX_SOURCES = 100
 TITLE_MAX = 120
+MAX_HISTORY_DAYS = 36500  # a larger number of days has no date
 AUTO_TITLE_MAX = 72
 
-# A link to a recording in an answer. The start is bound to one bracket and the
-# text to a length, so a long run of brackets is read in linear time.
-_LIBRARY_RE = re.compile(r'(?<!\[)\[+([^\]\n]{1,500})\]\((/recordings/(\d{1,10})(?:\?t=(\d{1,9}))?)\)')
+# A link to a recording in an answer. The text has no bracket and a bound length,
+# so an answer full of opening brackets is read in linear time.
+_LIBRARY_RE = re.compile(r'(?<!\[)\[+([^\[\]\n]{1,500})\]\((/recordings/(\d{1,10})(?:\?t=(\d{1,9}))?)\)')
 
 
 class ChatError(Exception):
@@ -69,7 +70,7 @@ def admin_enabled():
 
 
 def history_days():
-    return int(system_settings.get('chat_history_days') or 0)
+    return min(int(system_settings.get('chat_history_days') or 0), MAX_HISTORY_DAYS)
 
 
 def max_chats_per_recording():
@@ -251,6 +252,13 @@ def get_chat(user, chat_id):
     return chat
 
 
+def require_readable(user, chat):
+    """A chat about a recording is shown only while its owner can open the recording.
+    The chat remains when internal sharing is switched off for everybody, and can be deleted."""
+    if chat.recording_id is not None and not _visible_recording_ids(user, [chat.recording_id]):
+        raise ChatNotFound()
+
+
 def recording_ids_with_chats(user, recording_ids):
     """The visible recordings of ``recording_ids`` that hold a chat with messages for ``user``.
 
@@ -291,6 +299,12 @@ def list_chats(user, kind=None, recording_id=None, q=None, limit=50, offset=0):
             return [], 0
         criteria.append(AmbroseChat.recording_id == recording_id)
         criteria.append(AmbroseChat.kind == 'recording')
+    elif kind != 'ask':
+        about = {rid for (rid,) in db.session.query(AmbroseChat.recording_id).filter(
+            AmbroseChat.user_id == user.id, AmbroseChat.recording_id.isnot(None)).distinct()}
+        hidden = about - _visible_recording_ids(user, about)
+        if hidden:
+            criteria.append(or_(AmbroseChat.recording_id.is_(None), AmbroseChat.recording_id.notin_(hidden)))
     if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1 or limit > 100:
         raise ChatError('invalid_parameter', 400)
     if not isinstance(offset, int) or isinstance(offset, bool) or offset < 0:
@@ -382,9 +396,10 @@ def delete_chat(user, chat_id):
 def delete_for_recording(recording_id, session=None):
     """The recording is deleted: the chats about it go for everyone, and the
     answers others got from it as the setting chat_lost_access says."""
-    from src.services.ambrose_chat_access import access_lost
+    from src.services.ambrose_chat_access import access_lost, forget_id
     deleted = _delete_where(session, AmbroseChat.recording_id == recording_id)[0]
     access_lost(recording_id, session=session)
+    forget_id(recording_id, session=session)
     return deleted
 
 

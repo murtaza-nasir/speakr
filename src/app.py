@@ -1125,7 +1125,7 @@ from src.api.groups import groups_bp, init_groups_helpers
 from src.api.admin import admin_bp, init_admin_helpers
 from src.api.speakers import speakers_bp, init_speakers_helpers
 from src.api.inquire import inquire_bp, init_inquire_helpers
-from src.api.chats import chats_bp
+from src.api.chats import chats_bp, init_chats_helpers
 from src.api.templates import templates_bp, init_templates_helpers
 from src.api.naming_templates import naming_templates_bp
 from src.api.export_templates import export_templates_bp
@@ -1177,6 +1177,7 @@ init_groups_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
 init_admin_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
 init_speakers_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
 init_inquire_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
+init_chats_helpers(limiter=limiter)
 init_templates_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
 init_events_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter)
 init_system_helpers(bcrypt=bcrypt, csrf=csrf, limiter=limiter, chunking_service=chunking_service)

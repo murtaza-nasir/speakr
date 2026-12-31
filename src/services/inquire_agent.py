@@ -469,7 +469,7 @@ def run_inquire_agent(app, user_id, user_ctx, user_message, message_history,
                     tool_counts[name] = tool_counts.get(name, 0) + 1
             if on_recordings:
                 from src.services.ambrose_chat_access import recording_ids_in
-                on_recordings(recording_ids_in(result))
+                on_recordings(recording_ids_in(result) | tool_ctx.used_recordings)
             if tool_ctx.keyword_fallback_reason and not keyword_notice_sent:
                 # A search ran as a keyword search: the browser says so
                 # under the answer (#723), once per answer.

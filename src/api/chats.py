@@ -5,6 +5,7 @@ import re
 from flask import Blueprint, Response, current_app, jsonify, request
 from flask_login import current_user, login_required
 from sqlalchemy.exc import IntegrityError, OperationalError
+from werkzeug.exceptions import RequestEntityTooLarge
 
 from src.api.access_http import authorized_response
 from src.config import settings_spec
@@ -21,9 +22,33 @@ from src.services.recording_access import ASK_MODEL
 from src.utils import is_transcription_error
 from src.utils.assistant_limits import MAX_HISTORY_MESSAGES, checked_question
 from src.utils.localization import api_error
+from src.utils.rate_limit import make_rate_limit
 from src.utils.request_body import DB_INT_MAX, DB_INT_MIN, is_db_id, json_object_body
 
 chats_bp = Blueprint('chats', __name__)
+
+limiter = None
+rate_limit = make_rate_limit(lambda: limiter)
+SEND_RATE_LIMIT = '60 per minute'
+IMPORT_RATE_LIMIT = '10 per minute'
+
+
+def init_chats_helpers(**kwargs):
+    """Initialize extensions from app."""
+    global limiter
+    limiter = kwargs.get('limiter')
+
+
+@chats_bp.url_value_preprocessor
+def _bound_import(endpoint, values):
+    # A body sent in chunks has no Content-Length. Set before Flask-WTF can
+    # read the body (as in src/api/live_text.py).
+    if endpoint == 'chats.import_chats':
+        request.max_content_length = chat_import.MAX_BODY_BYTES
+
+
+def _user_key():
+    return f'saved-chats:{current_user.id}' if current_user.is_authenticated else request.remote_addr
 
 ENABLE_INQUIRE_MODE = settings_spec.ENABLE_INQUIRE_MODE.read()
 
@@ -188,6 +213,7 @@ def get_chat(chat_id):
     try:
         chats.require_enabled(current_user)
         chat = _owned_chat(chat_id)
+        chats.require_readable(current_user, chat)
         chats.settle_chat(chat.id)
         limit = _parse_query_int('limit', 100, 1, 200)
         before_seq = _parse_query_int('before_seq', None, DB_INT_MIN, DB_INT_MAX)
@@ -233,6 +259,7 @@ def update_chat(chat_id):
     try:
         chats.require_enabled(current_user)
         chat = _owned_chat(chat_id)
+        chats.require_readable(current_user, chat)
         data, body_error = json_object_body()
         if body_error:
             return body_error
@@ -263,6 +290,7 @@ def delete_chat(chat_id):
 
 @chats_bp.route('/api/chats/<int:chat_id>/messages', methods=['POST'])
 @login_required
+@rate_limit(SEND_RATE_LIMIT, key_func=_user_key)
 def send_message(chat_id):
     try:
         chats.require_enabled(current_user)
@@ -388,11 +416,10 @@ def stop_message(chat_id):
 
 @chats_bp.route('/api/chats/import', methods=['POST'])
 @login_required
+@rate_limit(IMPORT_RATE_LIMIT, key_func=_user_key)
 def import_chats():
     try:
         chats.require_enabled(current_user)
-        if (request.content_length or 0) > chat_import.MAX_BODY_BYTES:
-            return _error_response('body_too_large', 413)
         data, body_error = json_object_body()
         if body_error:
             return body_error
@@ -408,6 +435,8 @@ def import_chats():
             if any(key not in ('recording_id', 'messages') for key in raw_chat):
                 raise chats.ChatError('invalid_parameter', 400)
         return jsonify(chat_import.import_chats(current_user, raw_chats))
+    except RequestEntityTooLarge:
+        return _error_response('body_too_large', 413)
     except chats.ChatError as error:
         return _chat_error_response(error)
     except Exception as error:

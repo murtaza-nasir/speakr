@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 # Recording column -> the name in the API and in the table
 FIELDS = {'transcription': 'transcript', 'summary': 'summary', 'notes': 'notes'}
+MAX_DAYS = 36500  # a larger number of days has no date
 COLUMNS = {name: column for column, name in FIELDS.items()}
 
 # edit: a person changed the text. speakers, times: speaker names, or the start
@@ -449,7 +450,7 @@ def prune(now=None):
     days = system_settings.get('version_history_days')
     if days <= 0:
         return 0
-    horizon = (now or datetime.utcnow()) - timedelta(days=days)
+    horizon = (now or datetime.utcnow()) - timedelta(days=min(days, MAX_DAYS))
     removed = TextVersion.query.filter(TextVersion.replaced_at < horizon).delete(synchronize_session=False)
     db.session.commit()
     return removed
@@ -492,7 +493,7 @@ def counts_of(recording):
 def _within_the_days(query):
     from src.models import TextVersion
     days = system_settings.get('version_history_days')
-    return query.filter(TextVersion.replaced_at >= datetime.utcnow() - timedelta(days=days)) if days > 0 else query
+    return query.filter(TextVersion.replaced_at >= datetime.utcnow() - timedelta(days=min(days, MAX_DAYS))) if days > 0 else query
 
 
 def version_of(recording, version_id):
