@@ -1789,7 +1789,7 @@
       "renameFailed": "Couldn't rename the chat.",
       "deleteChat": "Delete chat",
       "deleteConfirmTitle": "Delete chat?",
-      "deleteConfirmMessage": "This removes its messages from your account.",
+      "deleteConfirmMessage": "Delete the chat \"{{title}}\" from your account? This can't be undone.",
       "deleteFailed": "Couldn't delete the chat."
     },
     "status": {

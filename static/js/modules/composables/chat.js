@@ -38,7 +38,8 @@ export function useChat(state, utils) {
         config: state.chatHistory,
         selectedRecording, recordings: state.recordings, threads,
         panelState: () => state.chatPanelState.value,
-        panelWidth: () => state.chatPanelW.value,
+        // chatPanelW is the width of the floating panel; a docked one is as wide as its columns
+        panelWidth: () => parseFloat(state.floatingChatPanelStyle.value.width) || state.chatPanelW.value,
         sheet: state.chatSheet,
         render: (...args) => assistant.render(...args),
         onShown: () => assistant.jumpToLatest(),

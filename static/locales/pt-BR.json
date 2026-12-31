@@ -1789,7 +1789,7 @@
       "renameFailed": "Não foi possível renomear o chat.",
       "deleteChat": "Excluir chat",
       "deleteConfirmTitle": "Excluir chat?",
-      "deleteConfirmMessage": "Isso remove as mensagens da sua conta.",
+      "deleteConfirmMessage": "Excluir a conversa “{{title}}” da sua conta? Esta ação não pode ser desfeita.",
       "deleteFailed": "Não foi possível excluir o chat."
     },
     "status": {

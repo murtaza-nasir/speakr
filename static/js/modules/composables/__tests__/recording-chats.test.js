@@ -36,10 +36,14 @@ const setup = async ({ enabled = true, tab = {}, open = 42, dismissed = true } =
     });
     const sheet = { open: vi.fn(), close: vi.fn() };
     const chatPanelW = ref(480);
+    const chatPanelState = ref('floating');
+    const dockWidth = ref(900);     // the columns a docked panel covers
     const chat = useChat({
         selectedRecording, recordings: ref(RECORDINGS), chatThreads: threads, chatThreadShown, chatSheet: sheet,
         chatHistory: { enabled, days: 0, userId: 7 },
-        chatPanelState: ref('floating'), chatPanelW, showChat: ref(true), isChatMaximized: ref(false),
+        chatPanelState, chatPanelW,
+        floatingChatPanelStyle: computed(() => ({ width: `${chatPanelState.value === 'floating' ? chatPanelW.value : dockWidth.value}px` })),
+        showChat: ref(true), isChatMaximized: ref(false),
         chatMessages: field('messages'), chatInput: field('input'), isChatLoading: field('loading'),
         chatMessagesRef: ref(null), chatInputRef: ref(null),
     }, { t, tc, showToast: page.toast, setGlobalError: vi.fn() });
@@ -51,7 +55,7 @@ const setup = async ({ enabled = true, tab = {}, open = 42, dismissed = true } =
         await done;
     };
     await select(open);
-    return { chat, threads, select, sheet, chatPanelW };
+    return { chat, threads, select, sheet, chatPanelW, chatPanelState, dockWidth };
 };
 const shown = (chat) => chat.assistant.messages.map((message) => message.content);
 
@@ -152,6 +156,16 @@ describe('the list', () => {
         expect(chatDrawerPlacement('dock-left', 700)).toBe('left');
         expect(chatDrawerPlacement('dock-right', 700)).toBe('right');
         expect(chatDrawerPlacement('dock-full', 1200)).toBe('rail');
+    });
+
+    it('is beside the chat in a docked panel that is wide enough', async () => {
+        const { chat, chatPanelState, dockWidth } = await setup();
+        expect(chat.chatDrawerPlacement.value).toBe('replace');
+        chatPanelState.value = 'dock-full';
+        expect(chat.chatDrawerPlacement.value).toBe('rail');
+        chatPanelState.value = 'dock-right';
+        dockWidth.value = 410;
+        expect(chat.chatDrawerPlacement.value).toBe('replace');
     });
 
     it('makes way for the chosen chat only where it covers the chat', async () => {

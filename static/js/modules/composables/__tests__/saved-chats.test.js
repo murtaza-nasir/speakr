@@ -412,6 +412,25 @@ describe('answers that arrive elsewhere', () => {
         expect(server.calls.length).toBe(requests);
     });
 
+    it('goes on showing the newest message unless the user has scrolled away', async () => {
+        const chat = server.addChat({ recording_id: 42 }, ['q', 'a']);
+        const app = await setup();
+        const before = app.host.shown;
+        server.addMessage(chat, { role: 'user', content: 'q2' });
+        server.addMessage(chat, { role: 'assistant', content: 'a2' });
+        page.focusWindow();
+        await settle();
+        expect(app.host.shown).toBeGreaterThan(before);
+        app.assistant.following = false;
+        const after = app.host.shown;
+        await settle(2000);     // two looks within a second count as one
+        server.addMessage(chat, { role: 'user', content: 'q3' });
+        server.addMessage(chat, { role: 'assistant', content: 'a3' });
+        page.focusWindow();
+        await settle(2000);
+        expect(app.host.shown).toBe(after);
+    });
+
     it('does not leave a row "answering" after another chat was opened', async () => {
         const { chat, answer } = otherTab();
         const app = await setup();

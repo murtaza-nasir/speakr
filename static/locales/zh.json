@@ -1789,7 +1789,7 @@
       "renameFailed": "无法重命名聊天。",
       "deleteChat": "删除聊天",
       "deleteConfirmTitle": "删除聊天？",
-      "deleteConfirmMessage": "这将从您的账户中移除其消息。",
+      "deleteConfirmMessage": "要从您的账户中删除聊天“{{title}}”吗？此操作无法撤销。",
       "deleteFailed": "无法删除聊天。"
     },
     "status": {

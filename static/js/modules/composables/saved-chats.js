@@ -310,6 +310,8 @@ export function useSavedChats(opts) {
         thread.remote = thread.messages.some((m) => m.streaming);
         if (!asking) thread.loading = thread.remote;
         adopt(data.chat, thread, isNew);
+        // Messages from another tab: go on showing the newest, unless the user has scrolled away
+        if (thread === active.value && thread.following && !asking && !thread.opening) opts.onShown(thread);
         // Another tab asked in between
         if (after !== null && !thread.hasOlder && thread.messages.filter(isSaved).length !== data.chat.message_count) {
             return load(thread, { asking, all: true });
@@ -726,7 +728,7 @@ export function useSavedChats(opts) {
     const confirmDeleteChat = async (chat) => {
         const confirmed = await confirmDialog({
             title: t('chatHistory.actions.deleteConfirmTitle'),
-            message: t('chatHistory.actions.deleteConfirmMessage'),
+            message: t('chatHistory.actions.deleteConfirmMessage', { title: chatTitle(chat, t) }),
             confirmLabel: t('chatHistory.actions.deleteChat'), cancelLabel: t('common.cancel'), danger: true,
         });
         if (!confirmed) return;

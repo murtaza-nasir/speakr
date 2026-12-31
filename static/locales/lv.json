@@ -1789,7 +1789,7 @@
       "renameFailed": "Neizdevās pārdēvēt sarunu.",
       "deleteChat": "Dzēst sarunu",
       "deleteConfirmTitle": "Dzēst sarunu?",
-      "deleteConfirmMessage": "Tas noņems tās ziņojumus no jūsu konta.",
+      "deleteConfirmMessage": "Vai dzēst tērzēšanu “{{title}}” no jūsu konta? Šo darbību nevar atsaukt.",
       "deleteFailed": "Neizdevās dzēst sarunu."
     },
     "status": {

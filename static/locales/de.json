@@ -1789,7 +1789,7 @@
       "renameFailed": "Der Chat konnte nicht umbenannt werden.",
       "deleteChat": "Chat löschen",
       "deleteConfirmTitle": "Chat löschen?",
-      "deleteConfirmMessage": "Dadurch werden die Nachrichten aus Ihrem Konto entfernt.",
+      "deleteConfirmMessage": "Chat „{{title}}“ aus Ihrem Konto löschen? Das kann nicht rückgängig gemacht werden.",
       "deleteFailed": "Der Chat konnte nicht gelöscht werden."
     },
     "status": {

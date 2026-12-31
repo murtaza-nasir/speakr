@@ -1789,7 +1789,7 @@
       "renameFailed": "Impossible de renommer le chat.",
       "deleteChat": "Supprimer le chat",
       "deleteConfirmTitle": "Supprimer le chat ?",
-      "deleteConfirmMessage": "Cela supprime ses messages de votre compte.",
+      "deleteConfirmMessage": "Supprimer la discussion « {{title}} » de votre compte ? Cette action est irréversible.",
       "deleteFailed": "Impossible de supprimer le chat."
     },
     "status": {

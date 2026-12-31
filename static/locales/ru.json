@@ -1789,7 +1789,7 @@
       "renameFailed": "Не удалось переименовать чат.",
       "deleteChat": "Удалить чат",
       "deleteConfirmTitle": "Удалить чат?",
-      "deleteConfirmMessage": "Сообщения чата будут удалены из вашего аккаунта.",
+      "deleteConfirmMessage": "Удалить чат «{{title}}» из вашего аккаунта? Это действие нельзя отменить.",
       "deleteFailed": "Не удалось удалить чат."
     },
     "status": {
