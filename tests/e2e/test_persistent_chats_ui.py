@@ -2,10 +2,10 @@
 
 With saved chats enabled, a recording chat is stored on the server: it
 survives a reload and a new browser context, can be searched, renamed,
-pinned and deleted, and shows the saved status and retention copy. Editing
-the transcript marks the chat stale; the stale banner disables its composer
-and New chat starts a fresh draft whose first send saves a new chat. The
-phone Ambrose tab lists saved chats in a bottom sheet with New chat. Turning
+pinned and deleted, and shows the saved status and retention copy. After
+an edit of the transcript a note says that some answers are older, and the
+chat goes on. Text that was not sent is kept per chat. The phone Ambrose tab
+lists saved chats in a bottom sheet. Turning
 the setting off restores the tab-only chat controls and sends to /chat.
 
 The language model answers through the FakeLLMServer of this directory; the
@@ -200,8 +200,8 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     assert page.locator(".floating-chat-panel").inner_text().count(en("chatHistory.status.draft")) >= 1
 
     send(page, panel, question)
-    assert panel.locator("[data-chat-titlebar]").inner_text().count(en("chatHistory.status.saved")) >= 1
-    footer = panel.locator(".recording-chat-footer-line").all_inner_texts()
+    assert question in panel.locator("[data-chat-title]").inner_text()
+    footer = panel.locator("[data-chat-status]").all_inner_texts()
     assert any(en("chatHistory.status.savedToAccount") in line for line in footer), footer
     assert any(lex("chatHistory.status.keptDays", days=90) in line for line in footer), footer
     listed = chats.chats()
@@ -215,7 +215,8 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     open_page(page, problems, BASE, f"/recordings/{chats.rid}")
     panel = open_panel(page)
     wait_answer(panel)
-    assert question in panel.inner_text() and en("chatHistory.status.saved") in panel.locator("[data-chat-titlebar]").inner_text()
+    assert question in panel.locator("[data-chat-title]").inner_text()
+    wait_saved(page)
 
     # A fresh browser context signed in as the same user also finds it.
     context2 = chats.browser.new_context(viewport={"width": 1400, "height": 900}, locale="en-US")
@@ -237,7 +238,7 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     drawer.wait_for(state="visible", timeout=WAIT)
     search = drawer.locator("[data-chat-search]")
     search.fill("zzzz-no-match")
-    drawer.locator("[data-chat-list-no-results]").wait_for(state="visible", timeout=WAIT)
+    drawer.locator("[data-chat-list-view='noResults']").wait_for(state="visible", timeout=WAIT)
     assert en("chatHistory.noResults") in drawer.inner_text()
     search.fill("pricing")
     row = drawer.locator(f"[data-chat-row='{cid}']")
@@ -253,8 +254,8 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     row.get_by_text("Pricing follow-up", exact=True).wait_for(state="visible", timeout=WAIT)
 
     with page.expect_response(lambda r: f"/api/chats/{cid}" in r.url and r.request.method == "PATCH", timeout=WAIT):
-        row.locator("[data-chat-row-pin]").click()
-    row.locator("[data-chat-row-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
+        row.locator("[data-chat-pin]").click()
+    row.locator("[data-chat-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
     status, body = chats.json_api("GET", f"/api/chats/{cid}")
     assert status == 200 and body["chat"]["pinned"] is True, body
 
@@ -262,57 +263,75 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     page.locator("[data-app-dialog-confirm]").click()
     row.wait_for(state="detached", timeout=WAIT)
     # The active search no longer matches anything; clearing it shows the empty list.
-    drawer.locator("[data-chat-list-no-results]").wait_for(state="visible", timeout=WAIT)
+    drawer.locator("[data-chat-list-view='noResults']").wait_for(state="visible", timeout=WAIT)
     drawer.locator("[data-chat-search]").fill("")
-    drawer.locator("[data-chat-list-empty]").wait_for(state="visible", timeout=WAIT)
+    drawer.locator("[data-chat-list-view='empty']").wait_for(state="visible", timeout=WAIT)
     assert chats.chats() == []
     check_common(page, problems, "saved recording chat")
 
 
-def test_stale_chat_offers_new_chat_after_transcript_edit(chats):
+def test_chat_stays_usable_after_a_transcript_edit(chats):
     page, problems = chats.page, chats.problems
+    for existing in chats.chats():
+        chats.api("DELETE", f"/api/chats/{existing['id']}")
     open_page(page, problems, BASE, f"/recordings/{chats.rid}")
     panel = open_panel(page)
-    if not panel.locator("[data-chat-titlebar]").inner_text().count(en("chatHistory.status.saved")):
-        send(page, panel, "First chat before the edit")
-    listed = chats.chats()
-    assert len(listed) == 1, listed
-    old_id = listed[0]["id"]
+    send(page, panel, "First question before the edit")
+    assert panel.locator("[data-chat-changed]").count() == 0
+    chat_id = chats.chats()[0]["id"]
 
     edited = chats.original_transcription
     try:
         parsed = json.loads(edited)
-        parsed[0]["sentence"] = parsed[0]["sentence"] + " Edited for the stale test."
+        parsed[0]["sentence"] = parsed[0]["sentence"] + " Edited for the test."
         edited = json.dumps(parsed)
     except (TypeError, ValueError, KeyError, IndexError):
-        edited = (edited or "") + " Edited for the stale test."
+        edited = (edited or "") + " Edited for the test."
     response = chats.api("POST", f"/recording/{chats.rid}/update_transcription", {"transcription": edited})
     assert response.ok, f"edit transcript: {response.status} {response.text()}"
-    status, body = chats.json_api("GET", f"/api/chats/{old_id}")
+    status, body = chats.json_api("GET", f"/api/chats/{chat_id}")
     assert status == 200 and body["chat"]["stale_at"], body
 
+    # A note, and the next question goes into the same chat.
     open_page(page, problems, BASE, f"/recordings/{chats.rid}")
     panel = open_panel(page)
-    stale = panel.locator("[data-chat-stale]")
-    stale.wait_for(state="visible", timeout=WAIT)
-    assert en("chatHistory.stale.banner") in stale.inner_text()
-    assert en("chatHistory.stale.reasonEdit") in stale.inner_text()
-    assert panel.locator("textarea.field").first.is_disabled()
-    assert stale.locator("[data-chat-stale-new]").is_visible()
-
-    stale.locator("[data-chat-stale-new]").click()
-    panel.locator("[data-chat-stale]").wait_for(state="detached", timeout=WAIT)
+    note = panel.locator("[data-chat-changed]")
+    note.wait_for(state="visible", timeout=WAIT)
+    assert en("chatHistory.stale.note") in note.inner_text()
     composer = panel.locator("textarea.field").first
     assert not composer.is_disabled()
-    assert en("chatHistory.newChat") in panel.locator("[data-chat-titlebar]").inner_text()
-    send(page, panel, "Second chat after the edit")
-    assert panel.locator("[data-chat-stale]").count() == 0
+    composer.fill("Second question after the edit")
+    panel.locator(f"button[aria-label='{en('buttons.send')}']").first.click()
+    page.wait_for_function("""() => document.querySelectorAll(
+        '.floating-chat-panel .ai-message .assistant-answer-actions').length === 2""", timeout=WAIT)
+    wait_saved(page)
     listed = chats.chats()
-    assert len(listed) == 2, listed
-    fresh = [c for c in listed if c["id"] != old_id]
-    assert len(fresh) == 1 and not fresh[0].get("stale_at")
-    assert fresh[0]["title"] == "Second chat after the edit"
-    check_common(page, problems, "stale recording chat")
+    assert [c["id"] for c in listed] == [chat_id] and listed[0]["message_count"] == 4, listed
+    check_common(page, problems, "chat after a transcript edit")
+
+
+def test_drafts_are_kept_per_chat_without_a_question(chats):
+    page, problems = chats.page, chats.problems
+    open_page(page, problems, BASE, f"/recordings/{chats.rid}")
+    panel = open_panel(page)
+    if not chats.chats():
+        send(page, panel, "A question")
+    composer = panel.locator("textarea.field").first
+    composer.fill("About this chat")
+    panel.locator("[data-chat-new]").click()
+    page.wait_for_function("() => document.querySelector('.floating-chat-panel textarea.field').value === ''", timeout=WAIT)
+    composer.fill("For a new chat")
+    assert page.locator("[data-app-dialog]").count() == 0
+    panel.locator("[data-chat-history-toggle]").click()
+    panel.locator("[data-chat-drawer] .saved-chat-row__open").first.click()
+    page.wait_for_function(
+        "() => document.querySelector('.floating-chat-panel textarea.field').value === 'About this chat'", timeout=WAIT)
+    panel.locator("[data-chat-new]").click()
+    page.wait_for_function(
+        "() => document.querySelector('.floating-chat-panel textarea.field').value === 'For a new chat'", timeout=WAIT)
+    composer.fill("")
+    page.wait_for_timeout(200)
+    check_common(page, problems, "drafts of recording chats")
 
 
 def test_mobile_ambrose_tab_uses_the_chats_sheet(chats):
@@ -335,15 +354,13 @@ def test_mobile_ambrose_tab_uses_the_chats_sheet(chats):
         sheet = page.locator("[data-phone-sheet='chats']")
         sheet.wait_for(state="visible", timeout=WAIT)
         assert sheet.locator("[data-chat-row]").count() >= 1
-        assert sheet.locator("[data-phone-chat-new]").is_visible()
-        sheet.locator(".recording-chat-row__open").first.click()
+        sheet.locator(".saved-chat-row__open").first.click()
         sheet.wait_for(state="detached", timeout=WAIT)
         page.wait_for_function("""() => (document.querySelector('[data-phone-pane=chat]')?.innerText || '').includes('Test meeting summary.')""", timeout=WAIT)
         assert pane.locator("[data-chat-titlebar]").is_visible()
-        chats_button.click()
-        sheet.wait_for(state="visible", timeout=WAIT)
-        sheet.locator("[data-phone-chat-new]").click()
-        sheet.wait_for(state="detached", timeout=WAIT)
+        acts.locator("[data-phone-new-chat]").click()
+        page.wait_for_function("""(title) => (document.querySelector('[data-phone-pane=chat] [data-chat-title]')?.innerText || '')
+            .trim() === title""", arg=en("chatHistory.newChat"), timeout=WAIT)
         composer = pane.locator("textarea.field").first
         assert not composer.is_disabled() and composer.input_value() == ""
         check_common(page, problems, "mobile saved chats")

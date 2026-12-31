@@ -85,11 +85,10 @@ def wait_answers(page, count, text=ANSWER):
 def wait_saved(page):
     page.wait_for_function(
         """(args) => {
-            const el = document.querySelector('[data-ask-footer-status]');
-            const text = el ? el.innerText : '';
+            const text = Array.from(document.querySelectorAll('[data-chat-status]')).map((el) => el.innerText).join(' ');
             return text.includes(args.saved) && text.includes(args.retained);
         }""",
-        arg={"saved": en("chatHistory.status.saved"),
+        arg={"saved": en("chatHistory.status.savedToAccount"),
              "retained": lex("chatHistory.status.keptDays", days=90)},
         timeout=WAIT)
 
@@ -109,12 +108,9 @@ def wait_saved_chats(chats, count, message_count=None, title=None):
 
 
 def open_rail(page):
-    rail = page.locator("#ask-history-rail")
+    rail = page.locator("#chat-history-rail")
     if not rail.is_visible():
-        trigger = page.locator("[data-ask-conv-header] [data-ask-chats-trigger]:visible")
-        if trigger.count() == 0:
-            trigger = page.locator("[data-ask-compact-header] [data-ask-chats-trigger]:visible")
-        trigger.first.click()
+        page.locator("[data-chat-history-toggle]").click()
     rail.wait_for(state="visible", timeout=WAIT)
     return rail
 
@@ -217,17 +213,14 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     page, problems = chats.page, chats.problems
     open_page(page, problems, BASE, "/inquire")
     page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-    assert page.locator("[data-ask-conv-header]").is_visible()
-    assert not page.locator("[data-ask-compact-header]").is_visible()
+    assert page.locator("[data-chat-history-toggle]").is_visible()
+    assert page.locator("[data-chat-title]").inner_text().strip() == en("chatHistory.newChat")
 
     page.locator(f"input[aria-label='{en('inquire.from')}']:visible").fill("2026-01-01")
     question = "What did we decide about pricing?"
     send_question(page, question)
     wait_answers(page, 1)
     wait_saved(page)
-    footer = page.locator("[data-ask-footer-status]").inner_text()
-    assert en("chatHistory.status.saved") in footer
-    assert lex("chatHistory.status.keptDays", days=90) in footer
 
     listed = wait_saved_chats(chats, 1, message_count=2, title=question)
     chat = listed[0]
@@ -246,26 +239,26 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
 
     open_page(page, problems, BASE, "/inquire")
     page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-    rail = page.locator("#ask-history-rail")
+    rail = page.locator("#chat-history-rail")
     rail.wait_for(state="visible", timeout=WAIT)
     row = row_for(rail, cid)
     row.wait_for(state="visible", timeout=WAIT)
     assert page.locator(".assistant-answer-actions").count() == 0
-    row.locator(".recording-chat-row__open").click()
+    row.locator(".saved-chat-row__open").click()
 
     wait_answers(page, 1)
     wait_saved(page)
     assert ANSWER in page.locator(".assistant-timeline").inner_text()
-    assert page.locator("[data-ask-conv-header] .ask-conv-title").inner_text().strip() == question
+    assert page.locator("[data-chat-title]").inner_text().strip() == question
     assert page.locator(f"input[aria-label='{en('inquire.from')}']:visible").input_value() == "2026-01-01"
-    assert en("inquire.dateRange") in page.locator("[data-ask-conv-header] .assistant-scope").inner_text()
+    assert en("inquire.dateRange") in page.locator(".inquire-conversation-header .assistant-scope").inner_text()
 
     # A typed draft survives a filter change; the header title can be renamed
     # inline while the chat is open.
     draft = "Draft kept while switching"
     composer(page).fill(draft)
-    page.locator("[data-ask-conv-header] .ask-conv-title").dblclick()
-    rename_input = page.locator("[data-ask-conv-header] [data-chat-rename-input]")
+    page.locator("[data-chat-title]").dblclick()
+    rename_input = page.locator("[data-chat-titlebar] [data-chat-rename-input]")
     rename_input.wait_for(state="visible", timeout=WAIT)
     rename_input.fill("Pricing follow-up")
     with page.expect_response(lambda r: f"/api/chats/{cid}" in r.url and r.request.method == "PATCH", timeout=WAIT):
@@ -274,7 +267,7 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     assert status == 200 and body["chat"]["title"] == "Pricing follow-up", body
     assert body["chat"]["title_source"] == "user", body
     page.wait_for_function(
-        "(title) => (document.querySelector('[data-ask-conv-header] .ask-conv-title')?.innerText || '').trim() === title",
+        "(title) => (document.querySelector('[data-chat-title]')?.innerText || '').trim() === title",
         arg="Pricing follow-up", timeout=WAIT)
 
     # Changing a filter starts a new draft with the new filter, keeps the
@@ -284,13 +277,13 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     toast.wait_for(state="visible", timeout=WAIT)
     page.wait_for_function(
         """(args) => {
-            const title = (document.querySelector('[data-ask-conv-header] .ask-conv-title')?.innerText || '').trim();
+            const title = (document.querySelector('[data-chat-title]')?.innerText || '').trim();
             return title === args.title && !!document.querySelector('.assistant-empty')
                 && document.querySelectorAll('.ai-message').length === 0;
         }""",
         arg={"title": en("chatHistory.newChat")}, timeout=WAIT)
     assert composer(page).input_value() == draft
-    rail = page.locator("#ask-history-rail")
+    rail = page.locator("#chat-history-rail")
     row = row_for(rail, cid)
     row.wait_for(state="visible", timeout=WAIT)
     assert row.get_by_text("Pricing follow-up", exact=True).is_visible()
@@ -310,8 +303,8 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     row.get_by_text("Pricing review", exact=True).wait_for(state="visible", timeout=WAIT)
 
     with page.expect_response(lambda r: f"/api/chats/{cid}" in r.url and r.request.method == "PATCH", timeout=WAIT):
-        row.locator("[data-chat-row-pin]").click()
-    row.locator("[data-chat-row-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
+        row.locator("[data-chat-pin]").click()
+    row.locator("[data-chat-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
     status, body = chats.json_api("GET", f"/api/chats/{cid}")
     assert status == 200 and body["chat"]["pinned"] is True, body
 
@@ -378,7 +371,7 @@ def test_saved_ask_chat_restores_memory_divider_and_context_meter(chats):
         rail = open_rail(page)
         row = row_for(rail, cid)
         row.wait_for(state="visible", timeout=WAIT)
-        row.locator(".recording-chat-row__open").click()
+        row.locator(".saved-chat-row__open").click()
         wait_answers(page, 1)
         assert page.locator(".assistant-timeline .user-message").count() == 1
         assert page.locator(".assistant-timeline .ai-message").count() == 1
@@ -386,6 +379,7 @@ def test_saved_ask_chat_restores_memory_divider_and_context_meter(chats):
         divider = page.locator(".assistant-timeline button", has_text=en("inquire.earlierSummarized"))
         divider.wait_for(state="visible", timeout=WAIT)
         assert page.locator(".assistant-timeline .surface-raised").count() == 0
+        assert page.locator("[data-chat-load-older]").is_visible()
         assert divider.bounding_box()["y"] < page.locator(".assistant-timeline .ai-message").first.bounding_box()["y"]
         divider.click()
         memory = page.locator(".assistant-timeline .surface-raised", has_text=MEMORY_TEXT)
@@ -400,7 +394,7 @@ def test_saved_ask_chat_restores_memory_divider_and_context_meter(chats):
         rail = open_rail(page)
         row = row_for(rail, cid)
         row.wait_for(state="visible", timeout=WAIT)
-        row.locator(".recording-chat-row__open").click()
+        row.locator(".saved-chat-row__open").click()
         wait_answers(page, 2)
         timeline = page.locator(".assistant-timeline")
         assert "First compaction question" in timeline.inner_text()
@@ -431,9 +425,7 @@ def test_mobile_ask_rail_overlays_and_does_not_stack_with_filters(chats):
         login(page, BASE, ADMIN_EMAIL, ADMIN_PASSWORD)
         open_page(page, problems, BASE, "/inquire")
         page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-        assert page.locator("[data-ask-compact-header]").is_visible()
-        assert not page.locator("[data-ask-conv-header]").is_visible()
-        assert page.locator("#ask-history-rail").count() == 0
+        assert page.locator("#chat-history-rail").count() == 0
 
         question = "Mobile saved question"
         send_question(page, question)
@@ -442,12 +434,12 @@ def test_mobile_ask_rail_overlays_and_does_not_stack_with_filters(chats):
         listed = wait_saved_chats(chats, 1, message_count=2, title=question)
         cid = listed[0]["id"]
 
-        trigger = page.locator("[data-ask-compact-header] [data-ask-chats-trigger]")
+        trigger = page.locator("[data-chat-history-toggle]")
         trigger.click()
-        rail = page.locator("#ask-history-rail")
+        rail = page.locator("#chat-history-rail")
         rail.wait_for(state="visible", timeout=WAIT)
         assert "is-overlay" in (rail.get_attribute("class") or "")
-        backdrop = page.locator(".ask-rail-backdrop")
+        backdrop = page.locator(".ask-body__scrim")
         backdrop.wait_for(state="visible", timeout=WAIT)
         row = row_for(rail, cid)
         row.wait_for(state="visible", timeout=WAIT)
@@ -455,28 +447,26 @@ def test_mobile_ask_rail_overlays_and_does_not_stack_with_filters(chats):
         box = backdrop.bounding_box()
         page.mouse.click(box["x"] + box["width"] - 14, box["y"] + box["height"] / 2)
         rail.wait_for(state="detached", timeout=WAIT)
-        assert page.locator(".ask-rail-backdrop").count() == 0
+        assert page.locator(".ask-body__scrim").count() == 0
 
         trigger.click()
         rail.wait_for(state="visible", timeout=WAIT)
         page.locator(f"button[aria-label='{en('sidebar.filters')}']:visible").first.click()
         rail.wait_for(state="detached", timeout=WAIT)
-        assert page.locator(".ask-rail-backdrop").count() == 0
+        assert page.locator(".ask-body__scrim").count() == 0
 
         # Reloading drops the filters drawer; the closed rail stays closed.
         open_page(page, problems, BASE, "/inquire")
         page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-        assert page.locator("#ask-history-rail").count() == 0
-        trigger = page.locator("[data-ask-compact-header] [data-ask-chats-trigger]")
+        assert page.locator("#chat-history-rail").count() == 0
+        trigger = page.locator("[data-chat-history-toggle]")
         trigger.click()
-        page.locator("#ask-history-rail").wait_for(state="visible", timeout=WAIT)
+        page.locator("#chat-history-rail").wait_for(state="visible", timeout=WAIT)
 
-        # Reloading while the rail is open keeps it open.
+        # A rail that would cover the chat is closed after a reload.
         open_page(page, problems, BASE, "/inquire")
         page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-        page.locator("#ask-history-rail.is-overlay").wait_for(state="visible", timeout=WAIT)
-        assert page.locator("[data-ask-compact-header]").is_visible()
-        assert not page.locator("[data-ask-conv-header]").is_visible()
+        assert page.locator("#chat-history-rail").count() == 0
         check_common(page, problems, "mobile saved Ask chats")
     finally:
         chats.delete_new_chats()
@@ -501,10 +491,10 @@ def test_persistence_off_keeps_the_stateless_ask_page(chats):
     try:
         open_page(page, problems, BASE, "/inquire")
         page.locator("#inquire-app[data-v-app]").wait_for(timeout=WAIT)
-        assert page.locator("[data-ask-conv-header]").count() == 0
-        assert page.locator("[data-ask-compact-header]").count() == 0
-        assert page.locator("[data-ask-chats-trigger]").count() == 0
-        assert page.locator("#ask-history-rail").count() == 0
+        assert page.locator(".inquire-conversation-header").count() == 0
+        assert page.locator("[data-chat-history-toggle]").count() == 0
+        assert page.locator("[data-chat-titlebar]").count() == 0
+        assert page.locator("#chat-history-rail").count() == 0
 
         page.route("**/api/inquire/chat", answer)
         composer(page).fill("Stateless Ask question")

@@ -7,9 +7,9 @@ keep them in this tab, or never ask again. Saving uploads only finished
 question and answer pairs through POST /api/chats/import, removes the
 imported local threads, and opens the imported chat. A partial failure
 keeps the failed threads local and says so exactly. Keeping them in this
-tab suppresses the modal and banner for the tab session, and "Don't ask
+tab suppresses the modal for the tab session, and "Don't ask
 again" suppresses the prompt in this browser, while the Chats list keeps
-an "Import from this tab" action. With persistence off nothing is offered.
+an "Import from this tab" action and opens the chat kept in this tab. With persistence off nothing is offered.
 
 Every page fails on a JavaScript error, an unexpected same-origin
 response of 400 or higher and template text left in the page
@@ -44,6 +44,7 @@ ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 WAIT = 30000
 
 MISSING_RID = 999999
+MARKER = '[S1 "the budget"]'
 
 
 def lex(key, **params):
@@ -73,8 +74,6 @@ def answer_import_dialog(page, action, count):
     assert en("chatHistory.import.title") in dialog.inner_text()
     body_key = "chatHistory.import.body" if count == 1 else "chatHistory.import.bodyPlural"
     assert lex(body_key, count=count) in dialog.inner_text()
-    assert en("chatHistory.import.privacyNote") in dialog.inner_text()
-    assert en("chatHistory.import.limitNote") in dialog.inner_text()
     save_key = "chatHistory.import.save" if count == 1 else "chatHistory.import.savePlural"
     assert dialog.locator("[data-app-dialog-confirm]").inner_text().strip() == lex(save_key, count=count)
     assert dialog.locator("[data-app-dialog-cancel]").inner_text().strip() == en("chatHistory.import.keep")
@@ -103,12 +102,12 @@ def assistant_msg(content, **extra):
 
 
 def finished_thread(rid, question="Legacy question about the budget?",
-                    answer="Legacy answer about the budget.", extra=(), input_text=""):
+                    answer=f"Legacy answer about the budget. {MARKER}", extra=(), input_text=""):
     sources = [{
         "n": 1, "kind": "segment", "segment_index": 0, "verified": True,
         "start_time": 1.5, "end_time": 4.0, "speaker": "Ada",
-        "quote": "legacy-quoted-secret", "title": "LegacyTitleSecret",
-        "html": "<p>legacy-html-secret</p>", "marker": "[legacy-marker-secret]",
+        "quote": "the budget", "title": "LegacyTitleSecret",
+        "html": "<p>legacy-html-secret</p>", "marker": MARKER,
     }]
     return {
         "key": str(rid), "recordingId": rid, "title": "Legacy thread", "lastUsed": 1,
@@ -331,10 +330,9 @@ def test_first_open_save_imports_only_finished_messages(chats):
     messages = body.get("messages") or (body.get("chat") or {}).get("messages") or []
     assert [m["role"] for m in messages] == ["user", "assistant"], messages
     assert messages[0]["content"] == "Legacy question about the budget?"
-    assert messages[1]["content"] == "Legacy answer about the budget."
+    assert messages[1]["content"] == f"Legacy answer about the budget. {MARKER}"
     raw = json.dumps(body)
-    for secret in ("legacy-quoted-secret", "LegacyTitleSecret", "legacy-html-secret",
-                   "legacy-marker-secret", "draft-never-imported-secret",
+    for secret in ("LegacyTitleSecret", "legacy-html-secret", "draft-never-imported-secret",
                    "Failed legacy answer stays local.", "Streaming legacy answer stays local.",
                    "Incognito legacy answer stays local."):
         assert secret not in raw, secret
@@ -342,12 +340,12 @@ def test_first_open_save_imports_only_finished_messages(chats):
     if not isinstance(sources, list):
         sources = json.loads(messages[1].get("sources_json") or "[]")
     assert sources and sources[0].get("segment_index") == 0, sources
-    for key in ("quote", "title", "html", "marker"):
+    assert sources[0]["marker"] == MARKER and sources[0]["quote"] == "the budget", sources
+    for key in ("title", "html"):
         assert key not in sources[0], sources
 
     panel = open_panel(page)
     assert "Legacy answer about the budget." in panel.inner_text()
-    assert panel.locator("[data-chat-import-banner]").count() == 0
     panel.locator("[data-chat-history-toggle]").click()
     drawer = panel.locator("[data-chat-drawer]")
     drawer.wait_for(state="visible", timeout=WAIT)
@@ -368,8 +366,7 @@ def test_partial_import_keeps_failed_thread_and_drawer_action(chats):
     toast = wait_toast(page, lex("chatHistory.import.partial", saved=1, total=2))
     text = toast.inner_text()
     assert lex("chatHistory.import.partial", saved=1, total=2) in text
-    assert en("chatHistory.import.skippedRecording") in text
-    assert en("chatHistory.errors.recording_not_found") in text
+    assert en("server.apiError.recording_not_found") in text
 
     ids = stored_thread_ids(page)
     assert str(MISSING_RID) in ids, ids
@@ -377,17 +374,6 @@ def test_partial_import_keeps_failed_thread_and_drawer_action(chats):
     assert len(chats.chats()) == 1
 
     panel = open_panel(page)
-    banner = panel.locator("[data-chat-import-banner]")
-    banner.wait_for(state="visible", timeout=WAIT)
-    assert en("chatHistory.import.banner") in banner.inner_text()
-    dismiss = banner.locator("[data-chat-import-dismiss]")
-    assert dismiss.get_attribute("aria-label") == en("chatHistory.close")
-    assert dismiss.get_attribute("title") == en("chatHistory.close")
-    dismiss.click()
-    banner.wait_for(state="detached", timeout=WAIT)
-    uid = current_user_id(page)
-    assert page.evaluate(
-        "(uid) => sessionStorage.getItem('speakr.chatImportKept.' + uid)", uid) == "1"
     panel.locator("[data-chat-history-toggle]").click()
     drawer = panel.locator("[data-chat-drawer]")
     drawer.wait_for(state="visible", timeout=WAIT)
@@ -409,11 +395,16 @@ def test_keep_in_this_tab_suppresses_prompt_and_drawer_action_still_imports(chat
     reload_recording(page, problems, chats.rid)
     assert page.locator("[data-app-dialog='confirm']").count() == 0
     panel = open_panel(page)
-    assert panel.locator("[data-chat-import-banner]").count() == 0
 
     panel.locator("[data-chat-history-toggle]").click()
     drawer = panel.locator("[data-chat-drawer]")
     drawer.wait_for(state="visible", timeout=WAIT)
+    # The chat of this recording can be read and continued in this tab.
+    drawer.locator("[data-chat-open-tab]").click()
+    panel.get_by_text("Legacy answer about the budget.").first.wait_for(state="visible", timeout=WAIT)
+    assert en("chat.chatInThisTab") in panel.locator("[data-chat-title]").inner_text()
+    if not drawer.is_visible():
+        panel.locator("[data-chat-history-toggle]").click()
     drawer.locator("[data-chat-import-action]").click()
     wait_toast(page, lex("chatHistory.import.success", count=1))
     assert len(chats.chats()) == 1
@@ -422,7 +413,6 @@ def test_keep_in_this_tab_suppresses_prompt_and_drawer_action_still_imports(chat
     reload_recording(page, problems, chats.rid)
     assert page.locator("[data-app-dialog='confirm']").count() == 0
     panel = open_panel(page)
-    assert panel.locator("[data-chat-import-banner]").count() == 0
     check_common(page, problems, "keep in this tab then import from drawer")
 
 
@@ -441,7 +431,6 @@ def test_dont_ask_again_dismisses_prompt_but_drawer_action_remains(chats):
     reload_recording(page, problems, chats.rid)
     assert page.locator("[data-app-dialog='confirm']").count() == 0
     panel = open_panel(page)
-    assert panel.locator("[data-chat-import-banner]").count() == 0
     panel.locator("[data-chat-history-toggle]").click()
     drawer = panel.locator("[data-chat-drawer]")
     drawer.wait_for(state="visible", timeout=WAIT)
@@ -450,7 +439,7 @@ def test_dont_ask_again_dismisses_prompt_but_drawer_action_remains(chats):
     check_common(page, problems, "dont ask again keeps drawer action")
 
 
-def test_persistence_off_shows_no_import_prompt_or_banner(chats):
+def test_persistence_off_shows_no_import_prompt(chats):
     page, problems = chats.page, chats.problems
     chats.enable(False)
     try:
@@ -459,7 +448,6 @@ def test_persistence_off_shows_no_import_prompt_or_banner(chats):
         assert not [url for url in chats.request_urls if "/api/chats" in url], chats.request_urls
         assert page.locator("[data-app-dialog='confirm']").count() == 0
         panel = open_panel(page)
-        assert panel.locator("[data-chat-import-banner]").count() == 0
         assert panel.locator("[data-chat-history-toggle]").count() == 0
         assert panel.locator("[data-chat-import-action]").count() == 0
         check_common(page, problems, "no import prompt with persistence off")
@@ -491,7 +479,7 @@ def test_mobile_chats_sheet_shows_import_action(chats):
         sheet.wait_for(state="visible", timeout=WAIT)
         action = sheet.locator("[data-chat-import-action]")
         assert action.is_visible()
-        assert action.inner_text().strip() == en("chatHistory.import.action")
+        assert action.inner_text().strip() == lex("chatHistory.import.action", count=1)
         box = action.bounding_box()
         assert box and box["height"] >= 44, box
         check_common(page, problems, "mobile sheet import action")
