@@ -2478,6 +2478,7 @@ textarea:focus-visible {
 
 .floating-chat-header-title {
     flex: 1;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
     gap: var(--sp-2);
@@ -2488,6 +2489,7 @@ textarea:focus-visible {
 .floating-chat-header-title i { color: var(--text-muted); font-size: 12px; }
 
 .floating-chat-header-actions {
+    flex: none;
     display: inline-flex;
     align-items: center;
     gap: 2px;
@@ -2547,7 +2549,7 @@ textarea:focus-visible {
     pointer-events: none;
 }
 .saved-chat-list__search .field { width: 100%; padding-inline-start: 30px; }
-.saved-chat-list__import { flex: none; display: flex; flex-direction: column; align-items: flex-start; padding: 0 var(--sp-2) var(--sp-2); }
+.saved-chat-list__import { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); padding: 0 var(--sp-2) var(--sp-2); }
 .saved-chat-list__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--sp-2) var(--sp-2); }
 .saved-chat-list__state {
     display: flex;

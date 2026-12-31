@@ -422,15 +422,15 @@ html body .ph-scroll .ph-pane--transcript .speaker-legend { top: var(--ph-tbar-h
 .ph-composer .btn.btn--icon { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; }
 .ph-composer .t-meta { margin-top: 4px; font-size: 12px; text-align: center; }
 .ph-composer .assistant-composer__bar { margin-bottom: 6px; }
-/* Saved chats: the buttons of the title row and of the list are touch targets */
+/* Saved chats: the buttons of the title row and of the list are touch targets, in every theme */
 .ph-chat .saved-chat-title { padding-inline: max(12px, var(--ph-safe-l)) max(6px, var(--ph-safe-r)); }
-.ph-chat .saved-chat-title .btn,
-.saved-chat-list--phone .btn { min-width: 44px; min-height: 44px; }
+html body .ph-chat .saved-chat-title .btn.btn,
+html body .saved-chat-list--phone .btn.btn { min-width: 44px; min-height: 44px; }
 .saved-chat-list--phone .saved-chat-row__open { min-height: 56px; }
 .saved-chat-list--phone .saved-chat-row__title { font-size: 15px; }
 .saved-chat-list--phone .saved-chat-list__body { overflow-y: visible; }
 .saved-chat-list--phone .saved-chat-list__search { position: sticky; top: 0; z-index: 5; background: var(--ph-surface); }
-.saved-chat-list--phone .field { min-height: 44px; font-size: 16px; }
+html body .saved-chat-list--phone .field { min-height: 44px; font-size: 16px; }
 .ph-chat .saved-chat-menu__items button,
 .saved-chat-list--phone .saved-chat-menu__items button { min-height: 44px; }
 /* The keyboard takes half the screen: the details block makes room for the chat */

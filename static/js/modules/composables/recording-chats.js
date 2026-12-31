@@ -144,7 +144,7 @@ export function useRecordingChats(opts) {
         }
         if (saved.isAnswering(`recording:${id}`) && String(id) !== String(scopeId.value)) return 'answering';
         const list = saved.lists[`recording:${id}`];
-        if (list && list.loaded && !list.query) return list.items.length ? 'chat' : null;
+        if (list && list.loaded) return list.total > 0 ? 'chat' : null;
         const recording = opts.recordings.value.find((item) => item.id === id);
         return recording && recording.has_saved_chats ? 'chat' : null;
     };

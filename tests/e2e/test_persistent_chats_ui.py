@@ -243,6 +243,7 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     search.fill("pricing")
     row = drawer.locator(f"[data-chat-row='{cid}']")
     row.wait_for(state="visible", timeout=WAIT)
+    row.hover()
     row.locator("[data-chat-row-rename]").click()
     rename_input = row.locator("[data-chat-rename-input]")
     rename_input.wait_for(state="visible", timeout=WAIT)
@@ -254,11 +255,13 @@ def test_saved_chat_persists_and_can_be_searched_renamed_pinned_and_deleted(chat
     row.get_by_text("Pricing follow-up", exact=True).wait_for(state="visible", timeout=WAIT)
 
     with page.expect_response(lambda r: f"/api/chats/{cid}" in r.url and r.request.method == "PATCH", timeout=WAIT):
+        row.hover()
         row.locator("[data-chat-pin]").click()
     row.locator("[data-chat-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
     status, body = chats.json_api("GET", f"/api/chats/{cid}")
     assert status == 200 and body["chat"]["pinned"] is True, body
 
+    row.hover()
     row.locator("[data-chat-row-delete]").click()
     page.locator("[data-app-dialog-confirm]").click()
     row.wait_for(state="detached", timeout=WAIT)

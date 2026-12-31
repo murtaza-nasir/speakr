@@ -401,7 +401,7 @@ def test_keep_in_this_tab_suppresses_prompt_and_drawer_action_still_imports(chat
     drawer.wait_for(state="visible", timeout=WAIT)
     # The chat of this recording can be read and continued in this tab.
     drawer.locator("[data-chat-open-tab]").click()
-    panel.get_by_text("Legacy answer about the budget.").first.wait_for(state="visible", timeout=WAIT)
+    panel.get_by_text("legacy-html-secret").first.wait_for(state="visible", timeout=WAIT)
     assert en("chat.chatInThisTab") in panel.locator("[data-chat-title]").inner_text()
     if not drawer.is_visible():
         panel.locator("[data-chat-history-toggle]").click()

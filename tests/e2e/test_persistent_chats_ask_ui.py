@@ -292,6 +292,7 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     assert body["chat"]["filters"]["filter_date_from"] == "2026-01-01", body["chat"]["filters"]
 
     # Rail row: inline rename, pin, then delete with the app confirm.
+    row.hover()
     row.locator("[data-chat-row-rename]").click()
     inline = row.locator("[data-chat-rename-input]")
     inline.wait_for(state="visible", timeout=WAIT)
@@ -303,11 +304,13 @@ def test_saved_ask_chat_persists_restores_filters_and_can_be_renamed_pinned_and_
     row.get_by_text("Pricing review", exact=True).wait_for(state="visible", timeout=WAIT)
 
     with page.expect_response(lambda r: f"/api/chats/{cid}" in r.url and r.request.method == "PATCH", timeout=WAIT):
+        row.hover()
         row.locator("[data-chat-pin]").click()
     row.locator("[data-chat-pin][aria-pressed='true']").wait_for(state="visible", timeout=WAIT)
     status, body = chats.json_api("GET", f"/api/chats/{cid}")
     assert status == 200 and body["chat"]["pinned"] is True, body
 
+    row.hover()
     row.locator("[data-chat-row-delete]").click()
     page.locator("[data-app-dialog-confirm]").click()
     row.wait_for(state="detached", timeout=WAIT)

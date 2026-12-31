@@ -582,6 +582,27 @@ describe('the list', () => {
         expect(rows(app)).toHaveLength(2);
     });
 
+    it('knows how many chats there are while a search shows some of them', async () => {
+        server.addChat({ recording_id: 42, title: 'Budget' }, ['q', 'a']);
+        const other = server.addChat({ recording_id: 42, title: 'Plan' }, ['q', 'a']);
+        const app = await setup();
+        const list = app.chats.lists['recording:42'];
+        app.onChatSearchInput('nothing like it');
+        await settle(300);
+        expect(rows(app)).toEqual([]);
+        expect(list.total).toBe(2);
+        app.chats.newChat();
+        await ask(app, 'One more');
+        expect(list.total).toBe(3);
+        app.onChatSearchInput('');
+        await settle(300);
+        expect(list.total).toBe(3);
+        page.confirm = true;
+        await app.confirmDeleteChat(other);
+        expect(list.total).toBe(2);
+        expect(list.total).toBe(rows(app).length);
+    });
+
     it('pins at once and takes the pin back when that failed', async () => {
         server.addChat({ recording_id: 42 }, ['q1', 'a1']);
         server.addChat({ recording_id: 42 }, ['q2', 'a2']);

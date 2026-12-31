@@ -156,7 +156,8 @@ export function useSavedChats(opts) {
 
     // ------------------------------------------------------------ the list
     const lists = reactive({});     // by scope
-    const noList = { items: [], hasMore: false, loading: false, loadingMore: false, error: null, query: '', loaded: false };
+    // total: how many chats the scope has, also while a search shows some of them
+    const noList = { items: [], total: 0, hasMore: false, loading: false, loadingMore: false, error: null, query: '', loaded: false };
     const list = computed(() => lists[opts.scope()] || noList);
     const now = ref(Date.now());
 
@@ -185,6 +186,7 @@ export function useSavedChats(opts) {
                 : data.chats;
             state.items = sortChats(rows);
             state.hasMore = data.has_more;
+            if (!state.query.trim()) state.total = rows.length;
             state.loaded = true;
             state.error = null;
             now.value = Date.now();
@@ -215,8 +217,11 @@ export function useSavedChats(opts) {
         for (const [scope, state] of Object.entries(lists)) {
             const row = state.items.find((item) => item.id === chat.id);
             if (row) Object.assign(row, chat);
-            else if (add && thread.scope === scope && !state.query) state.items.push({ ...thread.chat });
-            else continue;
+            else if (add && thread.scope === scope) {
+                state.total += 1;
+                if (state.query) continue;
+                state.items.push({ ...thread.chat });
+            } else continue;
             state.items = sortChats(state.items);
         }
     };
@@ -420,7 +425,11 @@ export function useSavedChats(opts) {
 
     /** Forget a chat that no longer exists. */
     const drop = (chatId) => {
-        for (const state of Object.values(lists)) state.items = state.items.filter((chat) => chat.id !== chatId);
+        for (const state of Object.values(lists)) {
+            const items = state.items.filter((chat) => chat.id !== chatId);
+            state.total -= state.items.length - items.length;
+            state.items = items;
+        }
         const thread = threadOf(chatId);
         stored('sessionStorage', draftKey(`chat:${chatId}`), null);
         if (!thread) return;
