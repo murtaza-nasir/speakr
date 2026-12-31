@@ -30,22 +30,27 @@ For tips on questions and for the export buttons, see [Ask Ambrose about a recor
 
 ### Chats per recording
 
-Each recording can have more than one conversation with Ambrose. When you open another recording, its chats are shown, and the chats of the first recording are still there when you come back.
+Each recording has its own chats. When you open another recording, its chat is shown, and the chat of the first recording is still there when you come back.
 
 #### Saved chats
 
-When your administrator has turned on saved Ambrose chats and **Keep chat history** is on under Account → Preferences (see [Settings](settings.md#saved-chats)), the recording chat keeps its conversations in your account.
+With saved chats, the chats of a recording are kept in your account and can be opened after a reload, in another tab or on another device. Saved chats are available when your administrator has turned on the feature and **Keep chat history** is on under Account → Preferences (see [Settings](settings.md#saved-chats)). Other people with access to a recording do not see your chats.
 
-- A clock button in the chat header opens the **Chats** list. On a phone it opens as a sheet from the bottom of the Ambrose tab. The list is grouped into Pinned, Today, Yesterday, Previous 7 days and Older, and each row shows the title, the number of messages and the time of the last question. Use the search box to find a chat by its title or its messages.
-- **New chat** (the plus button) starts an empty chat for the open recording. A draft is created on the server when you send the first question. Typed text that has not been sent stays on this device until you send it or discard it.
-- Select a chat to open it. Its title can be renamed inline or from the chat menu, and the title can have at most 120 characters. With the pin button you keep a chat at the top of the list. **Delete chat** removes the chat and its messages from your account after you confirm.
-- The saved indicator under the chat box says "Saved to your account." and shows the retention period, for example "Chats are kept for 90 days." With no age limit it says "Chats are kept until you delete them." Pinned chats stay at the top of the list but are still removed when the retention period ends.
-- A chat can be answered in the background while you open another chat or recording. Its row shows "Answering..." with a small spinner. **Stop** ends the answer and keeps the partial text.
-- If a transcript is trimmed, edited or reprocessed after a chat was saved, the chat is marked as historical and can still be read. A banner above the timeline says "This chat was saved before the transcript changed. Start a new chat to ask about the current version." The question box is disabled in that chat; start a **New chat** to ask about the current transcript. Sources of a historical answer are marked "Historical".
-- By default a recording keeps up to 20 saved chats per user, and the Ask page keeps up to 50 saved chats per user. Your administrator can change or remove these limits. When a limit is reached, delete a chat before you start another one.
-- Saved chats stay in your account until you delete them, the retention period ends, the recording or account is deleted, or you turn **Keep chat history** off. When the administrator turns saved chats off, the stored chats are hidden but not deleted.
+- **Chats** (the clock button in the chat header) opens the list of chats. On a phone, the list opens as a sheet. The search box finds chats by title and by the text of their messages.
+- **New chat** (the plus button) starts an empty chat. The chat is saved with your first question.
+- The title is the first question. Use the menu of a chat to rename, pin or delete the chat. Pinned chats are at the top of the list, and are also removed at the end of the retention period.
+- An answer continues when you open another chat or another recording. **Stop** ends the answer and keeps the text received so far.
+- A question that did not reach the server is marked "Not sent" and has a **Retry** button. **Retry** is also shown under an answer that failed.
+- Text that you typed and did not send is kept in the browser tab, separately for each chat.
+- In a long chat, use **Load earlier messages** at the top. The downloads and **Save chat as note** always contain the whole chat.
 
-If you had chats in the browser tab before saved chats were turned on, the first time you open a recording chat in that tab Ambrose asks "Save chats from this tab?". **Save N chats** uploads the finished questions and answers from this tab, **Keep in this tab** leaves them local for now, and **Don't ask again** hides the prompt in this browser. Drafts, unfinished answers and incognito recordings are never imported. Nothing is uploaded until you choose to save, and the Chats list has an **Import from this tab** action while local chats remain.
+You can continue a chat after the transcript was corrected, trimmed or transcribed again. New answers use the current transcript. A note says that the transcript changed, and the sources of earlier answers are marked "Earlier transcript", because their quotes and times may not match any more. New speaker names do not have this effect.
+
+The number of days that chats are kept is shown under the chat box. By default, up to 20 chats are kept for each recording. When this limit is reached, delete a chat before you start another one. The chats of a recording are also deleted with the recording, and when a share with you ends.
+
+#### Import from the tab
+
+Chats that you had in the browser tab before saved chats were turned on can be moved to your account. When you open a recording, you are asked once whether to save them. With **Keep in this tab**, the chats stay in the tab: **Open the chat in this tab** and **Import from this tab** are then shown in the list of chats. Unfinished answers and chats about incognito recordings are not imported. The import will be removed in a later release.
 
 #### Chats in the tab
 

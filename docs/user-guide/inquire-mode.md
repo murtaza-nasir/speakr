@@ -37,17 +37,12 @@ The scope chip is updated as you change the filters. Ambrose can narrow a search
 
 ## Saved chats
 
-When your administrator has turned on saved Ambrose chats and **Keep chat history** is on under Account → Preferences (see [Settings](settings.md#saved-chats)), the Ask page saves each conversation to your account. A saved chat opens with the same questions, answers, citations, filters, compacted memory and context usage after a reload or on another device.
+With saved chats, the conversations on this page are kept in your account. The list and its search, renaming, pinning, retries and drafts are the same as for the [saved chats of a recording](ambrose.md#saved-chats), with these differences:
 
-- The **Chats** button in the conversation header opens the chat list (a drawer on a phone). It groups saved chats into Pinned, Today, Yesterday, Previous 7 days and Older, and its search box finds chats by title and messages. **New chat** starts an empty chat with the current filters.
-- Each saved Ask chat keeps the filters it was created with. Opening it restores those filters in the filter column and in the scope chip. If you change any filter while a saved chat is open, Ambrose starts a new unsaved chat with the new filters and shows "Started a new chat with the updated filters." The saved chat is not changed.
-- Rename a chat from its title or menu (at most 120 characters), pin it to keep it at the top, or delete it with confirmation. Deleting removes its messages from your account.
-- A saved answer shows "Saved to your account." and the retention period, for example "Chats are kept for 90 days." With no age limit it says "Chats are kept until you delete them." Pinned chats stay at the top but are still removed when the retention period ends.
-- A draft that has not been sent stays on this device until you send it or discard it.
-- Ask chats are not marked stale when a recording they cite changes. A citation to a deleted or revoked recording is shown as unavailable.
-- By default the Ask page keeps up to 50 saved chats per user. Your administrator can change or remove the limit. When the limit is reached, delete a chat before you start another one.
-
-When saved chats are off, the conversation is not stored and **Clear conversation** is shown. With saved chats on, **Clear conversation** becomes **New chat**: it clears the draft and keeps the current filters, but it does not delete saved chats. Use **Delete** in the chat menu to remove a saved chat.
+- A chat keeps the filters that were set for its first question, and the filters are set again when you open the chat. When you change a filter, a new chat is started and the earlier chat stays in the list.
+- On a wide screen, the list of chats is shown beside the conversation. On a narrow screen, open the list with **Chats**.
+- By default, up to 50 chats are kept.
+- A recording that was deleted or is no longer shared with you is shown as "Source unavailable" in earlier answers. Depending on a [setting of your administrator](../admin-guide/system-settings.md#lost-access-to-a-recording), answers that used a recording of another person are deleted when you lose access to the recording.
 
 ## Asking effective questions
 
@@ -93,7 +88,7 @@ When a conversation grows past the context budget, the older turns are folded in
 
 ## Downloading the conversation
 
-Once the conversation has a question or an answer, a header appears above it. On the left are Ambrose's monogram, the word **Conversation** and the scope chip. With saved chats on, the header also has **Chats**, the chat title, a pin button, **New chat** and a delete button. On the right are the download button and, when saved chats are off, the **Clear conversation** button.
+Once the conversation has a question or an answer, a header appears above it. On the left are Ambrose's monogram, the word **Conversation** and the scope chip. On the right are the download button and the **Clear conversation** button. With saved chats, the header has **Chats** and **New chat** in place of **Clear conversation**.
 
 With the download button you save the questions and answers on screen as a Word file named `inquire.docx`, titled "Ask Ambrose" (with the name you chose).
 
@@ -105,9 +100,9 @@ With the download button you save the questions and answers on screen as a Word 
 
 Each finished answer also has a copy button and a download button at its bottom right, below its Sources list. With the copy button you copy the answer's text as Markdown. With the download button you save that answer and the question before it as a Word file named `inquire-response.docx`, with the same layout as the conversation download. The two buttons appear once the answer has finished streaming.
 
-**Clear conversation** removes the questions and answers and starts a new conversation. The filters stay as they are. An answer that is still streaming is stopped first. **Clear all** in the filter column removes the filters as well as the conversation. With saved chats on, **Clear conversation** becomes **New chat** and does not delete saved chats; changing the filters in a saved chat also starts a new chat.
+**Clear conversation** removes the questions and answers and starts a new conversation. The filters stay as they are. An answer that is still streaming is stopped first. **Clear all** in the filter column removes the filters as well as the conversation.
 
-When saved chats are on, the conversation is stored in your account as described under [Saved chats](#saved-chats). When saved chats are off, or **Keep chat history** is off, the conversation on the Ask page is not stored: it lives in the open page only. Download it before you leave or refresh the page.
+Without [saved chats](#saved-chats), the conversation on the Ask page is not stored. Download the conversation before you leave or refresh the page.
 
 ## Searching from other tools
 
