@@ -599,8 +599,8 @@
       "versionHistoryMaxVersionsDesc": "Earlier versions kept of each transcript, summary and notes. The oldest are removed first.",
       "versionHistoryMaxKbDesc": "Space for the earlier versions of one recording, in KB of the database. The oldest are removed first.",
       "enablePersistentChatsDesc": "Keep Ambrose chats with recordings and on Ask Ambrose, so that users can return to them. Each user can turn chat history off for their own account. Off by default.",
-      "chatHistoryDaysDesc": "Days after which a saved Ambrose chat is removed. With 0, chats are kept without a time limit. Retention includes pinned chats. A changed value applies at the next hourly cleanup.",
-      "chatLostAccessDesc": "What happens to saved Ambrose chats when a user loses access to a recording of another person. A stricter choice also deletes the affected parts of existing chats. Chats about a user's own recordings stay.",
+      "chatHistoryDaysDesc": "Days after which a saved Ambrose chat is removed. With 0, chats are kept without a time limit. Pinned chats are removed as well. A changed value applies at the next hourly cleanup.",
+      "chatLostAccessDesc": "What happens to saved Ambrose chats when a user loses access to a recording of another person. With a stricter choice, the affected parts of existing chats are also deleted. Chats about a user's own recordings are kept.",
       "maxChatsPerRecordingDesc": "Saved Ambrose chats kept for one recording and user. With 0, there is no limit.",
       "maxAskChatsPerUserDesc": "Saved Ask Ambrose chats kept per user. With 0, there is no limit."
     },
@@ -1795,7 +1795,7 @@
     "status": {
       "saving": "Saving...",
       "savedToAccount": "Saved to your account.",
-      "draft": "This draft stays on this device until you send it.",
+      "draft": "This draft is kept on this device until you send it.",
       "keptDays": "Chats are kept for {{days}} days.",
       "keptUntilDeleted": "Chats are kept until you delete them.",
       "streaming": "Answering...",
@@ -1821,8 +1821,8 @@
       "saving": "Saving chats...",
       "success": "Saved {{count}} chat to your account.",
       "successPlural": "Saved {{count}} chats to your account.",
-      "partial": "Saved {{saved}} of {{total}} chats. The others stay in this tab.",
-      "failed": "Couldn't save the chats. They stay in this tab."
+      "partial": "Saved {{saved}} of {{total}} chats. The others are kept in this tab.",
+      "failed": "Couldn't save the chats. They are kept in this tab."
     },
     "errors": {
       "budget_exceeded": "The monthly budget is used up.",
@@ -4776,7 +4776,7 @@
       "invalid_parameter": "Invalid request parameter.",
       "invalid_title": "Invalid title. A title must be between 1 and 120 characters.",
       "persistent_chats_disabled": "Saved chats are disabled.",
-      "turn_in_progress": "This chat is already answering. Wait for the answer to finish or stop it first.",
+      "turn_in_progress": "An answer is still in progress in this chat. Wait until the answer is complete, or stop the answer.",
       "chat_not_found": "Chat not found."
     },
     "apiMessage": {
@@ -5141,7 +5141,7 @@
         "1": "You can save an answer or a whole chat with Ambrose to the notes of a recording. Choose the note icon in the chat."
       },
       "0_12_22": {
-        "1": "Your chats with Ambrose are now saved, and you can open them later or on another device. Choose the clock icon in the chat.",
+        "1": "Your chats with Ambrose are now saved to your account. To open a saved chat later or on another device, choose the clock icon in the chat.",
         "2": "You can search, rename, pin and delete your saved chats."
       }
     }

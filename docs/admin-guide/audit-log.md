@@ -77,7 +77,7 @@ With media on S3 storage, a request is answered with a redirect to the storage. 
 | `recording.trimmed` | A trim of the audio and the transcript of a recording was started | `start` and `end` (seconds of the audio before the trim), `removed_segments` |
 | `recording.merged` | Recordings were merged into a new recording | `count`: the number of source recordings |
 | `chat.deleted` | A user deleted a saved Ambrose chat | `kind`, `message_count` |
-| `chat.imported` | A user explicitly imported chats from the browser tab | `count` (chats), `messages`, `skipped` |
+| `chat.imported` | A user imported chats from the browser tab | `count` (chats), `messages`, `skipped` |
 | `meeting_bot.created` | A meeting bot was sent to a meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
 | `meeting_bot.joined` | A user joined the request for a bot that was already in the meeting: by hand or from the user's calendar | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |
 | `meeting_bot.asked` | A user without the same calendar invitation asked for the recording of a bot that another user sent | `bot_id`, `platform`, `provider`, `origin` (`web` or `calendar`) |

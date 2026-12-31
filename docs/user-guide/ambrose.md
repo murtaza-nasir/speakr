@@ -36,21 +36,21 @@ Each recording has its own chats. When you open another recording, its chat is s
 
 With saved chats, the chats of a recording are kept in your account and can be opened after a reload, in another tab or on another device. Saved chats are available when your administrator has turned on the feature and **Keep chat history** is on under Account → Preferences (see [Settings](settings.md#saved-chats)). Other people with access to a recording do not see your chats.
 
-- **Chats** (the clock button in the chat header) opens the list of chats. On a phone, the list opens as a sheet. The search box finds chats by title and by the text of their messages.
-- **New chat** (the plus button) starts an empty chat. The chat is saved with your first question.
+- To open the list of chats, select **Chats** (the clock button in the chat header). Chats can be searched by title and by the text of their messages.
+- To start an empty chat, select **New chat** (the plus button). The chat is saved with your first question.
 - The title is the first question. Use the menu of a chat to rename, pin or delete the chat. Pinned chats are at the top of the list, and are also removed at the end of the retention period.
-- An answer continues when you open another chat or another recording. **Stop** ends the answer and keeps the text received so far.
+- An answer is completed also when you open another chat or another recording. To end an answer, select **Stop**. The text received so far is kept.
 - A question that did not reach the server is marked "Not sent" and has a **Retry** button. **Retry** is also shown under an answer that failed.
 - Text that you typed and did not send is kept in the browser tab, separately for each chat.
 - In a long chat, use **Load earlier messages** at the top. The downloads and **Save chat as note** always contain the whole chat.
 
-You can continue a chat after the transcript was corrected, trimmed or transcribed again. New answers use the current transcript. A note says that the transcript changed, and the sources of earlier answers are marked "Earlier transcript", because their quotes and times may not match any more. New speaker names do not have this effect.
+You can continue a chat after the transcript was corrected, trimmed or transcribed again. New answers are based on the current transcript. A note about the change is shown in the chat, and the sources of earlier answers are marked "Earlier transcript", because their quotes and times may not match any more. The note is not shown when only speaker names were changed.
 
 The number of days that chats are kept is shown under the chat box. By default, up to 20 chats are kept for each recording. When this limit is reached, delete a chat before you start another one. The chats of a recording are also deleted with the recording, and when a share with you ends.
 
 #### Import from the tab
 
-Chats that you had in the browser tab before saved chats were turned on can be moved to your account. When you open a recording, you are asked once whether to save them. With **Keep in this tab**, the chats stay in the tab: **Open the chat in this tab** and **Import from this tab** are then shown in the list of chats. Unfinished answers and chats about incognito recordings are not imported. The import will be removed in a later release.
+Chats that you had in the browser tab before saved chats were turned on can be moved to your account. When you open a recording, you are asked once whether to save these chats. With **Keep in this tab**, the chats stay in the tab: **Open the chat in this tab** and **Import from this tab** are then shown in the list of chats. Unfinished answers and chats about incognito recordings are not imported. The import will be removed in a later release.
 
 #### Chats in the tab
 

@@ -238,7 +238,7 @@ This section is shown when your administrator has allowed the version history. *
 
 ### Saved Chats
 
-This section is shown when your administrator has turned on saved Ambrose chats. **Keep chat history** is on by default: your [chats with recordings](ambrose.md#saved-chats) and on the Ask page are saved to your account. The number of days they are kept is shown under the setting. When you turn the setting off and save, all saved Ambrose chats of your account are deleted, and new chats stay in the browser. When your administrator turns off saved chats, the section stays visible while your account still has saved chats, so that you can delete them.
+This section is shown when your administrator has turned on saved Ambrose chats. **Keep chat history** is on by default: your [chats with recordings](ambrose.md#saved-chats) and on the Ask page are saved to your account. The retention period is shown under the setting. When you turn the setting off and save, all saved Ambrose chats of your account are deleted, and new chats are kept in the browser. When your administrator turns off saved chats, the section is still shown while your account has saved chats, so that you can delete the chats.
 
 ### Translation
 

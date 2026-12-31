@@ -39,7 +39,7 @@ The scope chip is updated as you change the filters. Ambrose can narrow a search
 
 With saved chats, the conversations on this page are kept in your account. The list and its search, renaming, pinning, retries and drafts are the same as for the [saved chats of a recording](ambrose.md#saved-chats), with these differences:
 
-- A chat keeps the filters that were set for its first question, and the filters are set again when you open the chat. When you change a filter, a new chat is started and the earlier chat stays in the list.
+- The filters of the first question are saved with the chat and are set again when you open the chat. When you change a filter, a new chat is started, and the earlier chat is kept in the list.
 - On a wide screen, the list of chats is shown beside the conversation. On a narrow screen, open the list with **Chats**.
 - By default, up to 50 chats are kept.
 - A recording that was deleted or is no longer shared with you is shown as "Source unavailable" in earlier answers. Depending on a [setting of your administrator](../admin-guide/system-settings.md#lost-access-to-a-recording), answers that used a recording of another person are deleted when you lose access to the recording.

@@ -7,7 +7,7 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
 </div>
 
 !!! success "Latest Release: v0.12.22: Saved Ambrose chats"
-    Ambrose chats can be saved to the account of the user and opened again later or on another device. See [Saved chats](user-guide/ambrose.md#saved-chats).
+    Ambrose chats can be saved to the account of the user and opened later or on another device. See [Saved chats](user-guide/ambrose.md#saved-chats).
 
     See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) for details.
 
@@ -129,8 +129,8 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 ## Latest Updates
 
 !!! info "Version 0.12.22"
-    - Ambrose chats about recordings and on the Ask page can now be saved to the account of the user, and opened again later or on another device. Saved chats can be searched, renamed, pinned and deleted.
-    - Saved chats are off by default. An administrator can turn them on with `ENABLE_PERSISTENT_CHATS=true`.
+    - Ambrose chats about recordings and on the Ask page can now be saved to the account of the user. Saved chats can be opened later or on another device, and can be searched, renamed, pinned and deleted.
+    - Saved chats are off by default and can be turned on by an administrator with `ENABLE_PERSISTENT_CHATS=true`.
 
 !!! info "Version 0.12.21"
     - An answer or a whole chat with Ambrose can now be saved to the notes of a recording. The text can be added at the end or at the start of the notes, or in place of the current notes.

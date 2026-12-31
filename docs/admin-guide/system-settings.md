@@ -52,25 +52,25 @@ The versions are stored in the database. The newest version of a text is a compr
 
 ## Saved Ambrose chats
 
-With the `enable_persistent_chats` setting (`ENABLE_PERSISTENT_CHATS` in `.env`, default `false`), Ambrose chats are saved to the account of the user for the recording chat and on the Ask page. Saved chats survive a reload, another tab or another device. Each user can keep or turn off chat history for their own account under **Account → Preferences** (see [Settings](../user-guide/settings.md#saved-chats)); turning it off deletes the saved chats of that account. Saved chats are private to their owner and are never shared with other users.
+With the `enable_persistent_chats` setting (`ENABLE_PERSISTENT_CHATS` in `.env`, default `false`), Ambrose chats are saved to the account of the user for the recording chat and on the Ask page. Saved chats can be opened after a reload, in another tab or on another device. Each user can keep or turn off chat history for their own account under **Account → Preferences** (see [Settings](../user-guide/settings.md#saved-chats)). When a user turns off chat history, the saved chats of that account are deleted. Saved chats are not shown to other users.
 
 These settings take effect without a restart. The environment variable sets the default until an override is saved in System Settings.
 
 | Setting | Environment variable | Default | Effect |
 |---|---|---|---|
-| `enable_persistent_chats` | `ENABLE_PERSISTENT_CHATS` | `false` | Saved chats are written and shown for users who keep chat history. When it is off, no chat rows are written and the recording chat and the Ask page keep their tab-only and in-memory behavior. Turning it off hides stored chats without deleting them, and the hourly cleanup keeps pruning them; turning it on again restores visibility. |
-| `chat_history_days` | `CHAT_HISTORY_DAYS` | `90` | Days after which a saved Ambrose chat is removed, based on the last question in the chat. With `0`, chats are kept without a time limit. Pinned chats are included in retention. A changed value applies at the next hourly cleanup. |
+| `enable_persistent_chats` | `ENABLE_PERSISTENT_CHATS` | `false` | Saved chats are written and shown for users who keep chat history. When the setting is off, new chats are not saved: the chats of a recording are kept in the browser tab, and the conversation on the Ask page is not stored. Chats that were saved earlier are hidden but not deleted, and are still removed at the end of the retention period. The hidden chats are shown again when the setting is turned on. |
+| `chat_history_days` | `CHAT_HISTORY_DAYS` | `90` | Days after which a saved Ambrose chat is removed, based on the last question in the chat. With `0`, chats are kept without a time limit. Pinned chats are removed as well. A changed value applies at the next hourly cleanup. |
 | `chat_lost_access` | `CHAT_LOST_ACCESS` | `keep` | What happens to saved answers when a user loses access to a recording of another person. See [Lost access to a recording](#lost-access-to-a-recording). |
 | `max_chats_per_recording` | `MAX_CHATS_PER_RECORDING` | `20` | Saved Ambrose chats kept for one recording and user. Counts non-empty chats. With `0`, there is no limit. |
 | `max_ask_chats_per_user` | `MAX_ASK_CHATS_PER_USER` | `50` | Saved Ask Ambrose chats kept per user. Counts non-empty chats. With `0`, there is no limit. |
 
-The hourly cleanup also removes empty chats older than 24 hours and keeps the saved chats of all users within the age limit, whether or not the feature is currently on. When a user reaches one of the two chat limits, a new chat is refused with `chat_limit_reached` until the user deletes a chat. Imported tab chats count toward the same limits, up to 20 chats per import.
+At the hourly cleanup, chats without messages are removed after 24 hours, and chats past the age limit are removed also when saved chats are turned off. When a user reaches one of the two chat limits, a new chat is refused with `chat_limit_reached` until the user deletes a chat. Imported tab chats count toward the same limits, up to 20 chats per import.
 
 When saved chats are turned off, the stored chats are hidden. A user who still has saved chats can delete all of them under **Account → Preferences**.
 
 ### Lost access to a recording
 
-Ambrose can answer from every recording that a user can open, including recordings shared by other people. With each saved answer, Speakr stores the ids of the recordings that were given to the model: recordings found by a search, read by a tool, or linked in the answer. When a share ends or the owner deletes the recording, the `chat_lost_access` setting determines what happens to the saved chats of the people who had access:
+Ambrose can answer from every recording that a user can open, including recordings shared by other people. The ids of the recordings that were given to the model are stored with each saved answer: recordings found by a search, read by a tool, or linked in the answer. When a share ends or the owner deletes the recording, the saved chats of the people who had access are handled according to the `chat_lost_access` setting:
 
 | Value | Effect |
 |---|---|
@@ -79,11 +79,11 @@ Ambrose can answer from every recording that a user can open, including recordin
 | `following` | The first such question and everything after it are deleted. |
 | `chat` | The whole chat is deleted. |
 
-- With every value except `keep`, the summary that Ambrose keeps of a long conversation is deleted as well.
+- With every value except `keep`, the stored summary of a long conversation is deleted as well.
 - A stricter value also applies to access that was lost earlier. The affected chats are changed at the next hourly cleanup, and the deletion cannot be undone.
 - Answers about a user's own recordings are kept, also after the user deletes the recording.
 - A chat about the recording itself is always deleted when the share ends or the recording is deleted.
-- Turning off internal sharing for the whole server does not delete anything, because the shares themselves remain. Chats about a shared recording are hidden until internal sharing is turned on again.
+- When internal sharing is turned off for the whole server, chats are not deleted, because the shares are kept. Chats about a shared recording are hidden until internal sharing is turned on again.
 
 ## Recording attachments
 

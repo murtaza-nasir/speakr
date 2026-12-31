@@ -148,8 +148,8 @@ The following apps are developed and maintained by members of the community. I h
 
 ## Latest Release (v0.12.22)
 
-- Ambrose chats about recordings and on the Ask page can now be saved to the account of the user, and opened again later or on another device. Saved chats can be searched, renamed, pinned and deleted.
-- Saved chats are off by default. An administrator can turn them on with `ENABLE_PERSISTENT_CHATS=true`.
+- Ambrose chats about recordings and on the Ask page can now be saved to the account of the user. Saved chats can be opened later or on another device, and can be searched, renamed, pinned and deleted.
+- Saved chats are off by default and can be turned on by an administrator with `ENABLE_PERSISTENT_CHATS=true`.
 
 [Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
