@@ -2594,7 +2594,7 @@ textarea:focus-visible {
 .saved-chat-row__actions { flex: none; display: flex; }
 .saved-chat-row__actions .btn { color: var(--text-muted); }
 .saved-chat-row__actions .btn.is-danger:hover { color: var(--text-danger); }
-.saved-chat-pin.btn.is-active { color: var(--text-accent); }
+.saved-chat-pin.is-active i { color: var(--text-accent); }
 /* With a pointer, the actions of a row take no room until they are needed */
 @media (hover: hover) {
     .saved-chat-list:not(.saved-chat-list--phone) .saved-chat-row:not(:hover):not(:focus-within) .saved-chat-row__actions {

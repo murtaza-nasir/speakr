@@ -4831,6 +4831,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                 // Wait for DOM to update
                 await nextTick();
 
+                // The chat of a phone is made anew with its tab: show its latest message
+                if (newTab === 'chat') chatComposable.assistant.jumpToLatest();
+
                 // If switching to summary tab and still in edit mode, reinitialize editor
                 if (newTab === 'summary' && editingSummary.value) {
                     uiComposable.initializeSummaryMarkdownEditor();

@@ -1073,9 +1073,9 @@
                                         {% if not chat_history_enabled %}
                                         <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryOff" data-i18n-params='{"count": {{ saved_chats }}}'>Saved chats are turned off by your administrator. Your account still has {{ saved_chats }} saved chats. To delete all of them, turn this setting off and save.</span>
                                         {% elif chat_history_days > 0 %}
-                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelp" data-i18n-params='{"days": {{ chat_history_days }}}'>Your Ambrose chats with recordings and on Ask are saved for {{ chat_history_days }} days. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.</span>
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelp" data-i18n-params='{"days": {{ chat_history_days }}}'>Your Ambrose chats are saved for {{ chat_history_days }} days. When you turn this setting off, all saved Ambrose chats of your account are deleted.</span>
                                         {% else %}
-                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelpNoLimit">Your Ambrose chats with recordings and on Ask are saved without a time limit. When you turn this setting off, all saved Ambrose chats of your account are deleted. This setting is separate from version history.</span>
+                                        <span class="block text-xs text-[var(--text-muted)] mt-0.5" data-i18n="preferences.keepChatHistoryHelpNoLimit">Your Ambrose chats are saved without a time limit. When you turn this setting off, all saved Ambrose chats of your account are deleted.</span>
                                         {% endif %}
                                     </span>
                                 </label>

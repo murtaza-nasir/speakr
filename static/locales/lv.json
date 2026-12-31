@@ -1789,7 +1789,7 @@
       "renameFailed": "Neizdevās pārdēvēt sarunu.",
       "deleteChat": "Dzēst sarunu",
       "deleteConfirmTitle": "Dzēst sarunu?",
-      "deleteConfirmMessage": "Vai dzēst tērzēšanu “{{title}}” no jūsu konta? Šo darbību nevar atsaukt.",
+      "deleteConfirmMessage": "Vai dzēst sarunu “{{title}}” no jūsu konta? Šo darbību nevar atsaukt.",
       "deleteFailed": "Neizdevās dzēst sarunu."
     },
     "status": {
@@ -3209,8 +3209,8 @@
     "versionHistoryOffConfirm": "Izslēgt",
     "savedChats": "Saglabātās sarunas",
     "keepChatHistory": "Saglabāt tērzēšanas vēsturi",
-    "keepChatHistoryHelp": "Jūsu Ambrose sarunas ar ierakstiem un Ask tiek glabātas {{days}} dienas. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas. Šis iestatījums ir atsevišķs no versiju vēstures.",
-    "keepChatHistoryHelpNoLimit": "Jūsu Ambrose sarunas ar ierakstiem un Ask tiek glabātas bez laika ierobežojuma. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas. Šis iestatījums ir atsevišķs no versiju vēstures.",
+    "keepChatHistoryHelp": "Jūsu Ambrose sarunas tiek glabātas {{days}} dienas. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas.",
+    "keepChatHistoryHelpNoLimit": "Jūsu Ambrose sarunas tiek glabātas bez laika ierobežojuma. Ja to izslēgsiet, visas jūsu konta saglabātās Ambrose sarunas tiks dzēstas.",
     "keepChatHistoryOff": "Administrators ir izslēdzis saglabātās sarunas. Jūsu kontā vēl ir {{count}} saglabātas sarunas. Lai tās visas dzēstu, izslēdziet šo iestatījumu un saglabājiet.",
     "chatHistoryOffTitle": "Vai izslēgt tērzēšanas vēsturi?",
     "chatHistoryOffMessage": "Saglabājot tiks dzēstas visas jūsu konta saglabātās Ambrose sarunas. To nevar atsaukt.",

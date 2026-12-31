@@ -1789,7 +1789,7 @@
       "renameFailed": "Não foi possível renomear o chat.",
       "deleteChat": "Excluir chat",
       "deleteConfirmTitle": "Excluir chat?",
-      "deleteConfirmMessage": "Excluir a conversa “{{title}}” da sua conta? Esta ação não pode ser desfeita.",
+      "deleteConfirmMessage": "Excluir o chat “{{title}}” da sua conta? Esta ação não pode ser desfeita.",
       "deleteFailed": "Não foi possível excluir o chat."
     },
     "status": {
@@ -3209,8 +3209,8 @@
     "versionHistoryOffConfirm": "Desativar",
     "savedChats": "Chats salvos",
     "keepChatHistory": "Manter histórico de chats",
-    "keepChatHistoryHelp": "Seus chats do Ambrose com gravações e no Ask são mantidos por {{days}} dias. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos. Esta opção é separada do histórico de versões.",
-    "keepChatHistoryHelpNoLimit": "Seus chats do Ambrose com gravações e no Ask são mantidos sem limite de tempo. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos. Esta opção é separada do histórico de versões.",
+    "keepChatHistoryHelp": "Seus chats do Ambrose são mantidos por {{days}} dias. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos.",
+    "keepChatHistoryHelpNoLimit": "Seus chats do Ambrose são mantidos sem limite de tempo. Se você desativar esta opção, todos os chats salvos do Ambrose da sua conta serão excluídos.",
     "keepChatHistoryOff": "Os chats salvos foram desativados pelo administrador. Sua conta ainda tem {{count}} chats salvos. Para excluir todos, desative esta opção e salve.",
     "chatHistoryOffTitle": "Desativar o histórico de chats?",
     "chatHistoryOffMessage": "Ao salvar, todos os chats salvos do Ambrose da sua conta serão excluídos. Isso não pode ser desfeito.",

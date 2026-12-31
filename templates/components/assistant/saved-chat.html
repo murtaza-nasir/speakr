@@ -6,6 +6,7 @@
     dialog. -#}
 {% macro chat_menu(chat, phone, menu_class='') -%}
 <details class="saved-chat-menu {{ menu_class }}" data-close-outside data-chat-menu
+         {%- if phone %} @toggle="$event.target.open && $event.target.lastElementChild.scrollIntoView({ block: 'nearest' })"{% endif %}
          @click="$event.target.closest('[role=menuitem]') && $event.currentTarget.removeAttribute('open')">
     <summary class="btn btn--icon btn--sm" :title="t('chatHistory.moreActions')" :aria-label="t('chatHistory.moreActions')">
         <i class="fas fa-ellipsis-h" aria-hidden="true"></i>

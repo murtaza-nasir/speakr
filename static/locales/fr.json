@@ -1789,7 +1789,7 @@
       "renameFailed": "Impossible de renommer le chat.",
       "deleteChat": "Supprimer le chat",
       "deleteConfirmTitle": "Supprimer le chat ?",
-      "deleteConfirmMessage": "Supprimer la discussion « {{title}} » de votre compte ? Cette action est irréversible.",
+      "deleteConfirmMessage": "Supprimer le chat « {{title}} » de votre compte ? Cette action est irréversible.",
       "deleteFailed": "Impossible de supprimer le chat."
     },
     "status": {
@@ -3209,8 +3209,8 @@
     "versionHistoryOffConfirm": "Désactiver",
     "savedChats": "Chats enregistrés",
     "keepChatHistory": "Conserver l’historique des chats",
-    "keepChatHistoryHelp": "Vos chats Ambrose sur les enregistrements et dans Ask sont enregistrés pendant {{days}} jours. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette option est indépendante de l’historique des versions.",
-    "keepChatHistoryHelpNoLimit": "Vos chats Ambrose sur les enregistrements et dans Ask sont enregistrés sans limite de temps. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette option est indépendante de l’historique des versions.",
+    "keepChatHistoryHelp": "Vos chats Ambrose sont enregistrés pendant {{days}} jours. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés.",
+    "keepChatHistoryHelpNoLimit": "Vos chats Ambrose sont enregistrés sans limite de temps. Si vous désactivez cette option, tous les chats Ambrose enregistrés de votre compte sont supprimés.",
     "keepChatHistoryOff": "Les chats enregistrés ont été désactivés par l’administrateur. Votre compte contient encore {{count}} chats enregistrés. Pour tous les supprimer, désactivez cette option et enregistrez.",
     "chatHistoryOffTitle": "Désactiver l’historique des chats ?",
     "chatHistoryOffMessage": "À l’enregistrement, tous les chats Ambrose enregistrés de votre compte sont supprimés. Cette action est irréversible.",
