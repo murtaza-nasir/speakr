@@ -5139,6 +5139,10 @@
       },
       "0_12_21": {
         "1": "You can save an answer or a whole chat with Ambrose to the notes of a recording. Choose the note icon in the chat."
+      },
+      "0_12_22": {
+        "1": "Your chats with Ambrose are now saved, and you can open them later or on another device. Choose the clock icon in the chat.",
+        "2": "You can search, rename, pin and delete your saved chats."
       }
     }
   },

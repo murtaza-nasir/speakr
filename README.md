@@ -3,7 +3,7 @@
   <h1>Speakr</h1>
   <p><strong>Self-hosted transcription, summaries and search for recordings</strong></p>
   <p>
-    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.21-brightgreen.svg"></a>
+    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.22-brightgreen.svg"></a>
     <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
     <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
     <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
@@ -146,12 +146,12 @@ The following apps are developed and maintained by members of the community. I h
 | [Mimio](https://github.com/i-iooi-i/Mimio) | Windows | Desktop client with a floating recorder, in English and Simplified Chinese |
 | [speakr-mcp](https://github.com/jjsmackay/speakr-mcp) | MCP server | Access to recordings for AI assistants such as Claude Code |
 
-## Latest Release (v0.12.21)
+## Latest Release (v0.12.22)
 
-- An answer or a whole chat with Ambrose can now be saved to the notes of a recording. The text can be added at the end or at the start of the notes, or in place of the current notes.
-- Questions about a recording sent through the API are now counted toward the monthly token budget of the user.
+- Ambrose chats about recordings and on the Ask page can now be saved to the account of the user, and opened again later or on another device. Saved chats can be searched, renamed, pinned and deleted.
+- Saved chats are off by default. An administrator can turn them on with `ENABLE_PERSISTENT_CHATS=true`.
 
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.21) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Help and contributions
 

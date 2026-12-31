@@ -5139,6 +5139,10 @@
       },
       "0_12_21": {
         "1": "Sie können eine Antwort oder einen ganzen Chat mit Ambrose in den Notizen einer Aufnahme speichern. Wählen Sie dazu das Notizsymbol im Chat."
+      },
+      "0_12_22": {
+        "1": "Ihre Chats mit Ambrose werden jetzt gespeichert, und Sie können sie später oder auf einem anderen Gerät öffnen. Wählen Sie dazu das Uhrsymbol im Chat.",
+        "2": "Sie können Ihre gespeicherten Chats durchsuchen, umbenennen, anheften und löschen."
       }
     }
   },

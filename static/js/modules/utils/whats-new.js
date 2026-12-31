@@ -11,7 +11,7 @@ export const WHATS_NEW_MAX_RELEASES = 5;
  * are for users: changes for administrators and API clients belong in the
  * release notes on GitHub.
  */
-export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar', '0_12_18': 'live_text' };
+export const RELEASE_REQUIRES = { '0_12_14': 'meeting_calendar', '0_12_18': 'live_text', '0_12_22': 'persistent_chats' };
 
 /** The same for single notes of a release: '<release>.<number of the note>'. */
 export const NOTE_REQUIRES = { '0_12_20.1': 'version_history' };

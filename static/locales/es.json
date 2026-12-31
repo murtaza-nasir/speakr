@@ -5139,6 +5139,10 @@
       },
       "0_12_21": {
         "1": "Puedes guardar una respuesta o un chat completo con Ambrose en las notas de una grabación. Elige el icono de nota en el chat."
+      },
+      "0_12_22": {
+        "1": "Tus chats con Ambrose ahora se guardan y puedes abrirlos más tarde o en otro dispositivo. Elige el icono de reloj en el chat.",
+        "2": "Puedes buscar, renombrar, fijar y eliminar tus chats guardados."
       }
     }
   },

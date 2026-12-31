@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.21: Ambrose chats can be saved as notes"
-    An answer or a whole chat with Ambrose can be saved to the notes of a recording.
+!!! success "Latest Release: v0.12.22: Saved Ambrose chats"
+    Ambrose chats can be saved to the account of the user and opened again later or on another device. See [Saved chats](user-guide/ambrose.md#saved-chats).
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.21) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,10 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.22"
+    - Ambrose chats about recordings and on the Ask page can now be saved to the account of the user, and opened again later or on another device. Saved chats can be searched, renamed, pinned and deleted.
+    - Saved chats are off by default. An administrator can turn them on with `ENABLE_PERSISTENT_CHATS=true`.
+
 !!! info "Version 0.12.21"
     - An answer or a whole chat with Ambrose can now be saved to the notes of a recording. The text can be added at the end or at the start of the notes, or in place of the current notes.
     - Questions about a recording sent through the API are now counted toward the monthly token budget of the user.
@@ -143,12 +147,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - Default tags and a default folder for uploads can be set for each API token. In an upload request, tags and a folder can also be given by name.
     - Only the person who created a group tag or group folder can now turn it into a personal tag or folder.
     - Fixed: with OpenASR 0.2.10 or later, a recording is now transcribed when a speaker has too little clean speech for a voice embedding.
-
-!!! info "Version 0.12.18"
-    - Live text: a draft of the spoken text can be shown while a recording is made in the browser. Questions about the recording so far can be asked in the Ambrose tab. An administrator can turn on live text with `ENABLE_LIVE_TEXT=true`.
-    - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, without a second transcription of the recording. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
-    - The live text of a running recording can be read through the API.
-    - Approval by an administrator can be required for new accounts (`REGISTRATION_REQUIRES_APPROVAL=true`).
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).
