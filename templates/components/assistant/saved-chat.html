@@ -1,0 +1,89 @@
+{#- The parts a saved Ambrose chat adds to the shared chat (chat.html), on a
+    recording and on the Ask page: its title row, the note that the transcript
+    changed, the error above the composer, the block in place of a chat that
+    could not be opened, and the state under the composer. The bindings are
+    those of composables/saved-chats.js. With `phone`, a chat is renamed in a
+    dialog. -#}
+{% macro chat_menu(chat, phone, menu_class='') -%}
+<details class="saved-chat-menu {{ menu_class }}" data-close-outside data-chat-menu
+         @click="$event.target.closest('[role=menuitem]') && $event.currentTarget.removeAttribute('open')">
+    <summary class="btn btn--icon btn--sm" :title="t('chatHistory.moreActions')" :aria-label="t('chatHistory.moreActions')">
+        <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
+    </summary>
+    <div class="saved-chat-menu__items surface-raised" role="menu">
+        <button type="button" role="menuitem" data-chat-menu-rename
+                @click="{% if phone %}promptChatRename({{ chat }}){% else %}beginChatRename({{ chat }}, 'title'){% endif %}">
+            <i class="fas fa-pen" aria-hidden="true"></i><span v-text="t('chatHistory.actions.renameChat')"></span>
+        </button>
+        <button type="button" role="menuitem" class="is-danger" data-chat-menu-delete @click="confirmDeleteChat({{ chat }})">
+            <i class="fas fa-trash" aria-hidden="true"></i><span v-text="t('chatHistory.actions.deleteChat')"></span>
+        </button>
+    </div>
+</details>
+{%- endmacro %}
+
+{% macro chat_pin_button(chat) -%}
+<button type="button" class="btn btn--icon btn--sm saved-chat-pin" :class="{ 'is-active': {{ chat }}.pinned }" data-chat-pin
+        @click="toggleChatPin({{ chat }})"
+        :title="{{ chat }}.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+        :aria-label="{{ chat }}.pinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
+        :aria-pressed="{{ chat }}.pinned ? 'true' : 'false'">
+    <i class="fas fa-thumbtack" aria-hidden="true"></i>
+</button>
+{%- endmacro %}
+
+{% macro chat_rename_field() -%}
+<div class="saved-chat-rename">
+    <input type="text" class="field" data-chat-rename-input v-model="chatRename.value" maxlength="120"
+           :placeholder="t('chatHistory.actions.renamePlaceholder')" :aria-label="t('chatHistory.actions.renameChat')"
+           :aria-invalid="chatRename.error ? 'true' : null"
+           @keydown.enter.prevent="commitChatRename()" @keydown.esc.stop.prevent="cancelChatRename()"
+           @blur="commitChatRename()">
+    <span v-if="chatRename.error" class="saved-chat-rename__error" role="alert" v-text="chatRename.error"></span>
+</div>
+{%- endmacro %}
+
+{% macro saved_chat_title(phone=false) -%}
+<div class="saved-chat-title" data-chat-titlebar>
+    <template v-if="chatActive && isRenaming(chatActive, 'title')">{{ chat_rename_field() }}</template>
+    <template v-else>
+        <span class="saved-chat-title__text" dir="auto" :title="chatTitle" data-chat-title
+              {%- if not phone %} @dblclick="chatActive && beginChatRename(chatActive, 'title')"{% endif %} v-text="chatTitle"></span>
+        <template v-if="chatActive">
+            {{ chat_pin_button('chatActive') }}
+            {{ chat_menu('chatActive', phone) }}
+        </template>
+    </template>
+</div>
+<div v-if="chatChanged" class="saved-chat-note" role="note" data-chat-changed>
+    <i class="fas fa-circle-info" aria-hidden="true"></i>
+    <span v-text="t('chatHistory.stale.note')"></span>
+</div>
+{%- endmacro %}
+
+{% macro saved_chat_open_error() -%}
+<div class="saved-chat-open-error" role="alert" data-chat-open-error>
+    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+    <p v-text="t('chatHistory.openError')"></p>
+    <p v-text="chatOpenError"></p>
+    <button type="button" class="btn btn--ghost btn--sm" data-chat-open-retry @click="retryOpenChat()" v-text="t('common.retry')"></button>
+</div>
+{%- endmacro %}
+
+{% macro saved_chat_error() -%}
+<div v-if="chatError" class="saved-chat-error" role="alert" data-chat-send-error>
+    <i class="fas fa-circle-exclamation" aria-hidden="true"></i>
+    <span class="saved-chat-error__text" v-text="chatError"></span>
+    <button type="button" class="btn btn--icon btn--sm" @click="dismissChatError()"
+            :title="t('common.close')" :aria-label="t('common.close')">
+        <i class="fas fa-times" aria-hidden="true"></i>
+    </button>
+</div>
+{%- endmacro %}
+
+{% macro saved_chat_status() -%}
+<span v-for="line in chatStatusLines" :key="line.key" class="flex items-center gap-1.5" data-chat-status>
+    <span v-if="line.busy" class="spinner spinner--sm" aria-hidden="true"></span>
+    <span v-text="t(line.key, line.params)"></span>
+</span>
+{%- endmacro %}

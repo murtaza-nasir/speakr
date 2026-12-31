@@ -90,6 +90,8 @@ function load({
     // `local` is the content of localStorage; null stands for a browser that refuses access to it.
     const localStorage = {
         getItem: vi.fn((key) => { if (local === null) throw new Error('SecurityError'); return key in local ? local[key] : null; }),
+        key: (i) => Object.keys(local)[i],
+        get length() { return Object.keys(local || {}).length; },
         removeItem: vi.fn((key) => { if (local === null) throw new Error('SecurityError'); delete local[key]; }),
     };
     const confirmDialog = vi.fn(async () => confirmAnswer);
@@ -340,6 +342,18 @@ describe('after a sign-out', () => {
         const { api } = load({ cookie: 'speakr_signed_out=1', local });
         await api.ready;
         expect(local).toEqual({ preferredLanguage: 'de' });
+    });
+
+    it('removes the chat last open per recording and the declined import of chats', async () => {
+        const local = {
+            'speakr.lastChat.7.42': '5', 'speakr.lastChat.7.43': '6', 'speakr.chatImportDismissed.7': '1',
+            'speakr.chatHistoryRailOpen': '0', darkMode: 'true',
+        };
+        const { api, sessionStorage } = load({ cookie: 'speakr_signed_out=1', local });
+        await api.ready;
+        expect(local).toEqual({ 'speakr.chatHistoryRailOpen': '0', darkMode: 'true' });
+        // The text of questions that were not sent
+        expect(sessionStorage.clear).toHaveBeenCalledTimes(1);
     });
 
     it('uses the key and the lifetime of the upload module', () => {

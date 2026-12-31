@@ -194,205 +194,18 @@
             text-decoration: underline;
         }
 
-        /* Saved Ask chats: conversation header rows, history rail, compact
-           mobile header, inline rename and error/open states. */
-        .ask-conv-header {
-            display: flex;
-            flex-direction: column;
-            align-items: stretch;
-            gap: 4px;
-            position: relative;
-        }
-        .ask-conv-header__row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-        .ask-conv-header__row--scope { gap: 8px; }
-        .ask-conv-title-wrap { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 auto; }
-        .ask-conv-title {
-            min-width: 0;
-            flex: 1 1 auto;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: var(--fs-meta);
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-        .ask-conv-title--empty { color: var(--text-muted); font-weight: 500; }
-        .ask-new-chat { flex-shrink: 0; }
-        .ask-rename-form {
-            display: flex;
-            align-items: center;
-            gap: 4px;
-            flex: 1 1 auto;
-            min-width: 0;
-            flex-wrap: wrap;
-        }
-        .ask-rename-input { flex: 1 1 100px; min-width: 70px; height: 30px; padding: 4px 8px; }
-        .ask-rename-error {
-            width: 100%;
-            font-size: var(--fs-label, 0.75rem);
-            color: var(--text-danger);
-        }
-        .ask-compact-header {
-            display: none;
-            flex-direction: column;
-            gap: 4px;
-            padding: 6px 12px;
-            border-bottom: 1px solid var(--border-primary);
-            background: var(--bg-secondary);
-            flex-shrink: 0;
-        }
-        .ask-compact-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
-        .ask-compact-title {
-            flex: 1 1 auto;
-            min-width: 0;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-            font-size: var(--fs-meta);
-            font-weight: 600;
-            color: var(--text-primary);
-        }
-        .ask-compact-scope { display: flex; min-width: 0; }
-        .ask-compact-scope .assistant-scope { max-width: 100%; }
-
-        .ask-chat-body {
-            display: flex;
-            flex: 1 1 auto;
-            min-width: 0;
-            min-height: 0;
-            position: relative;
-            overflow: hidden;
-        }
-        .ask-chat-column {
-            display: flex;
-            flex-direction: column;
-            flex: 1 1 auto;
-            min-width: 0;
-            min-height: 0;
-            overflow: hidden;
-        }
-        .ask-history-rail {
-            display: flex;
-            flex-direction: column;
-            flex: 0 0 260px;
-            width: 260px;
-            min-height: 0;
-            background: var(--bg-secondary);
-            border-right: 1px solid var(--border-primary);
-            overflow: hidden;
-        }
-        .ask-history-rail.is-overlay {
+        /* The chat, with the list of saved chats beside it or over it */
+        .ask-body { position: relative; flex: 1; min-height: 0; display: flex; }
+        .ask-body__chat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .ask-body > .saved-chats-drawer.is-overlay {
             position: absolute;
-            top: 0;
-            left: 0;
-            bottom: 0;
+            inset-block: 0;
+            inset-inline-start: 0;
             z-index: 30;
-            flex: none;
-            width: min(320px, calc(100vw - 48px));
-            max-width: min(320px, calc(100vw - 48px));
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+            width: min(320px, calc(100% - 48px));
+            box-shadow: var(--shadow-lg);
         }
-        .ask-rail-backdrop {
-            position: absolute;
-            inset: 0;
-            z-index: 25;
-            background: rgba(0, 0, 0, 0.45);
-        }
-        .ask-rail-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 10px 12px 8px;
-            flex-shrink: 0;
-        }
-        .ask-rail-title { font-size: var(--fs-meta); font-weight: 600; color: var(--text-primary); }
-        .ask-rail-footer {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            padding: 10px 12px;
-            border-top: 1px solid var(--border-primary);
-            background: var(--bg-secondary);
-            flex-shrink: 0;
-        }
-        .ask-rail-footer .btn { justify-content: flex-start; }
-        .ask-menu {
-            position: fixed;
-            z-index: 80;
-            min-width: 160px;
-            padding: 4px;
-            display: flex;
-            flex-direction: column;
-            background: var(--bg-secondary);
-            border: 1px solid var(--border-primary);
-            border-radius: var(--radius-md, 8px);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-        }
-        .ask-header-menu { position: absolute; right: 12px; top: 44px; z-index: 40; }
-        .ask-menu__item {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            width: 100%;
-            padding: 8px 10px;
-            border: 0;
-            border-radius: 6px;
-            background: transparent;
-            color: var(--text-primary);
-            text-align: left;
-            cursor: pointer;
-            font-size: var(--fs-meta);
-        }
-        .ask-menu__item:hover:not(:disabled) { background: var(--bg-tertiary); }
-        .ask-menu__item:disabled { opacity: 0.5; cursor: default; }
-        .ask-menu__item.is-danger { color: var(--text-danger); }
-        .ask-chat-banner {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            padding: 10px 16px;
-            border-top: 1px solid var(--border-danger, var(--border-primary));
-            background: var(--bg-danger-light, var(--bg-secondary));
-            color: var(--text-danger, var(--text-primary));
-            font-size: var(--fs-meta);
-            flex-shrink: 0;
-        }
-        .ask-chat-banner__text { flex: 1 1 auto; min-width: 0; }
-        .ask-chat-banner__actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
-        .ask-open-error {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            gap: 10px;
-            padding: 48px 16px;
-            text-align: center;
-            color: var(--text-muted);
-        }
-        .ask-footer-status { min-width: 0; text-align: right; color: var(--text-muted); }
-
-        /* Cards theme targets the old direct composer child. The composer now
-           lives inside the chat column next to the history rail. */
-        html[data-ui-theme="cards"] .inq-side + div .ask-chat-column > .assistant-composer {
-            background: var(--c-surface);
-            border-top: 1px solid var(--c-divider);
-        }
-        html[data-ui-theme="cards"] .inq-side + div .ask-chat-column > .assistant-composer .field {
-            border-radius: var(--c-r-lg);
-            background: var(--c-surface-2);
-            padding: 12px 16px;
-        }
-        html[data-ui-theme="cards"] .inq-side + div .ask-chat-column > .assistant-composer .btn--primary.btn--icon {
-            border-radius: 50%;
-        }
-
-        @media (max-width: 639px) {
-            .ask-conv-header { display: none !important; }
-            .ask-compact-header { display: flex; }
-            .ask-history-rail.is-overlay { width: min(300px, calc(100vw - 56px)); max-width: none; }
-            .ask-chat-banner { padding: 8px 12px; flex-wrap: wrap; }
-            .ask-chat-banner__actions { margin-left: auto; }
-        }
+        .ask-body__scrim { position: absolute; inset: 0; z-index: 25; background: rgba(0, 0, 0, 0.45); }
     </style>
     <!-- Tailwind utilities, compiled at build time (scripts/build_css.sh). Last in
          <head> so that, as with the former runtime build, they follow the page's
@@ -418,185 +231,13 @@
 <body class="h-full bg-[var(--bg-primary)] text-[var(--text-primary)] transition-colors duration-300">
     {% from 'components/assistant/chat.html' import assistant_chat with context %}
     {% from 'components/assistant/chat-list.html' import chat_list with context %}
-    {#- Conversation header of the Ask page. With chat history on it has two
-        desktop rows (title, pin, download, overflow; scope chip, New chat)
-        and a compact mobile row. With history off the old header is kept. -#}
-    {% macro ask_header() -%}
-    <div v-if="chatHistoryEnabled"
-         class="ask-conv-header inquire-conversation-header px-3 sm:px-4 py-1.5 border-b flex-shrink-0"
-         style="border-bottom-color: var(--border-primary); background: var(--bg-secondary);"
-         data-ask-conv-header>
-        <div class="ask-conv-header__row">
-            <button type="button" @click="toggleRail" data-ask-chats-trigger
-                    class="btn btn--ghost btn--sm flex-shrink-0"
-                    :aria-expanded="railOpen ? 'true' : 'false'"
-                    aria-controls="ask-history-rail"
-                    :title="t('chatHistory.historyTooltip')"
-                    :aria-label="t('chatHistory.openChats')">
-                <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
-                <span class="hidden sm:inline" v-text="t('chatHistory.title')"></span>
-            </button>
-            <div class="ask-conv-title-wrap">
-                <template v-if="isHeaderRenaming">
-                    <div class="ask-rename-form">
-                        <input type="text" class="field ask-rename-input" data-chat-rename-input
-                               v-model="chatRenameValue" maxlength="120"
-                               :aria-label="t('chatHistory.actions.renameTitle')"
-                               :aria-invalid="renameError ? 'true' : 'false'"
-                               @keydown.enter.prevent="commitChatRename"
-                               @keydown.esc.prevent="cancelChatRename">
-                        <button type="button" class="btn btn--icon btn--sm" @click="commitChatRename"
-                                :title="t('chatHistory.save')" :aria-label="t('chatHistory.save')">
-                            <i class="fas fa-check" aria-hidden="true"></i>
-                        </button>
-                        <button type="button" class="btn btn--icon btn--sm" @click="cancelChatRename"
-                                :title="t('chatHistory.cancel')" :aria-label="t('chatHistory.cancel')">
-                            <i class="fas fa-times" aria-hidden="true"></i>
-                        </button>
-                        <span v-if="renameError" class="ask-rename-error" role="alert" v-text="renameError"></span>
-                    </div>
-                </template>
-                <template v-else>
-                    <span class="ask-conv-title"
-                          :class="{ 'ask-conv-title--empty': currentChatId === null }"
-                          :title="currentChatTitle"
-                          @dblclick="startHeaderRename"
-                          v-text="currentChatTitle"></span>
-                </template>
-            </div>
-            <button v-if="currentChatId !== null" type="button" @click="toggleCurrentPin"
-                    class="btn btn--icon btn--sm flex-shrink-0" data-ask-pin-toggle
-                    :style="currentChatPinned ? 'color: var(--text-accent);' : ''"
-                    :title="currentChatPinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
-                    :aria-label="currentChatPinned ? t('chatHistory.actions.unpin') : t('chatHistory.actions.pin')"
-                    :aria-pressed="currentChatPinned ? 'true' : 'false'">
-                <i class="fas fa-thumbtack" aria-hidden="true"></i>
-            </button>
-            <button v-if="canDownloadInquire" type="button" @click="downloadInquireConversation"
-                    class="btn btn--icon btn--sm flex-shrink-0"
-                    :title="t('inquire.downloadConversation')"
-                    :aria-label="t('inquire.downloadConversation')">
-                <i class="fas fa-download" aria-hidden="true"></i>
-            </button>
-            <button type="button" class="btn btn--icon btn--sm flex-shrink-0"
-                    data-ask-header-overflow @click.stop="openHeaderMenu"
-                    :aria-expanded="headerMenuOpen ? 'true' : 'false'"
-                    :aria-label="t('chatHistory.moreActions')"
-                    :title="t('chatHistory.moreActions')">
-                <i class="fas fa-ellipsis-h" aria-hidden="true"></i>
-            </button>
-        </div>
-        <div class="ask-conv-header__row ask-conv-header__row--scope">
-            <span class="assistant-scope flex-shrink-0" :title="inquireScopeLabel">
-                <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
-            </span>
-            <span class="flex-1"></span>
-            <button type="button" @click="newChat" data-ask-new-chat
-                    class="btn btn--ghost btn--sm ask-new-chat"
-                    :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
-                <i class="fas fa-plus" aria-hidden="true"></i>
-                <span v-text="t('chatHistory.newChat')"></span>
-            </button>
-        </div>
-        <div v-if="headerMenuOpen" class="ask-menu ask-header-menu" data-ask-header-menu role="menu">
-            <button type="button" class="ask-menu__item" role="menuitem"
-                    :disabled="currentChatId === null" @click="startHeaderRename">
-                <i class="fas fa-pen" aria-hidden="true"></i>
-                <span v-text="t('chatHistory.actions.renameChat')"></span>
-            </button>
-            <button type="button" class="ask-menu__item is-danger" role="menuitem"
-                    :disabled="currentChatId === null" @click="deleteCurrentChat">
-                <i class="fas fa-trash" aria-hidden="true"></i>
-                <span v-text="t('chatHistory.actions.deleteChat')"></span>
-            </button>
-        </div>
-    </div>
-    <div v-if="chatHistoryEnabled" class="ask-compact-header inquire-conversation-header" data-ask-compact-header>
-        <div class="ask-compact-row">
-            <span class="ask-compact-title"
-                  :class="{ 'ask-conv-title--empty': currentChatId === null }"
-                  :title="currentChatTitle"
-                  v-text="currentChatTitle"></span>
-            <button type="button" @click="toggleRail" data-ask-chats-trigger
-                    class="btn btn--ghost btn--sm flex-shrink-0"
-                    :aria-expanded="railOpen ? 'true' : 'false'"
-                    aria-controls="ask-history-rail"
-                    :title="t('chatHistory.historyTooltip')"
-                    :aria-label="t('chatHistory.openChats')">
-                <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
-                <span v-text="t('chatHistory.title')"></span>
-            </button>
-            <button type="button" @click="newChat" data-ask-new-chat
-                    class="btn btn--icon btn--sm flex-shrink-0"
-                    :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
-                <i class="fas fa-plus" aria-hidden="true"></i>
-            </button>
-        </div>
-        <div class="ask-compact-scope">
-            <span class="assistant-scope" :title="inquireScopeLabel">
-                <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
-            </span>
-        </div>
-    </div>
-    <!-- Header with chat history off: the original Clear flow. -->
-    <div v-if="!chatHistoryEnabled && canDownloadInquire"
-         class="inquire-conversation-header flex items-center gap-2 px-3 sm:px-4 py-1.5 border-b flex-shrink-0"
-         style="border-bottom-color: var(--border-primary); background: var(--bg-secondary);">
-        <div class="flex items-center gap-2 min-w-0 flex-1">
-            {% with avatar_size = 'sm' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
-            <span class="flex-shrink-0" style="font-size: var(--fs-meta); font-weight: 600; color: var(--text-primary);">${ t('inquire.conversation') }</span>
-            <!-- Scope chip, as in the recording chat: "All
-                 recordings", or the active filters. -->
-            <span class="assistant-scope" :title="inquireScopeLabel">
-                <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
-            </span>
-        </div>
-        <div class="flex items-center flex-shrink-0" style="gap: 2px;">
-            <button @click="downloadInquireConversation"
-                    class="btn btn--icon btn--sm"
-                    :title="t('inquire.downloadConversation')"
-                    :aria-label="t('inquire.downloadConversation')">
-                <i class="fas fa-download"></i>
-            </button>
-            <button @click="clearInquireConversation"
-                    class="btn btn--icon btn--sm"
-                    style="color: var(--text-muted);"
-                    :title="t('inquire.clearConversation')"
-                    :aria-label="t('inquire.clearConversation')">
-                <i class="fas fa-eraser"></i>
-            </button>
-        </div>
-    </div>
-    {%- endmacro %}
-    {#- Banner above the composer: offline, send errors, stale and limits. -#}
-    {% macro ask_banner() -%}
-    <div v-if="bannerCode" class="ask-chat-banner" role="alert" data-ask-banner>
-        <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
-        <span class="ask-chat-banner__text" v-text="bannerMessage"></span>
-        <span class="ask-chat-banner__actions">
-            <button v-if="bannerRetryAvailable" type="button" class="btn btn--ghost btn--sm"
-                    @click="retryBanner" v-text="t('chatHistory.retry')"></button>
-            <button v-if="bannerNewChatAvailable" type="button" class="btn btn--ghost btn--sm"
-                    @click="newChat" v-text="t('chatHistory.newChat')"></button>
-            <button type="button" class="btn btn--icon btn--sm" @click="dismissBanner"
-                    :title="t('chatHistory.close')" :aria-label="t('chatHistory.close')">
-                <i class="fas fa-times" aria-hidden="true"></i>
-            </button>
-        </span>
-    </div>
-    {%- endmacro %}
-    {#- Under the Ask page's composer: saved/draft status and retention, the
-        context meter (shown from 50%) and the filters-active note. -#}
+    {% from 'components/assistant/saved-chat.html' import saved_chat_status with context %}
+    {#- Under the Ask page's composer: the context meter (shown from 50%) and
+        the filters-active note; before them the state of a saved chat. -#}
     {% macro ask_footer() -%}
-    <div v-if="contextUsage >= 50 || hasActiveFilters || footerStatusText || footerRetentionText"
-         class="t-meta mt-2 flex items-center justify-between gap-2 flex-wrap">
-        <span v-if="footerStatusText || footerRetentionText"
-              class="ask-footer-status flex flex-col items-start gap-0.5"
-              data-ask-footer-status>
-            <span v-if="footerStatusText" v-text="footerStatusText"></span>
-            <span v-if="footerRetentionText" v-text="footerRetentionText"></span>
-        </span>
-        <span class="flex items-center gap-3 ml-auto">
+    <div v-if="contextUsage >= 50 || hasActiveFilters || (savedChatsOn && chatStatusLines.length)" class="t-meta mt-2 flex items-center justify-end flex-wrap gap-x-3">
+        <span v-if="savedChatsOn" class="mr-auto">{{ saved_chat_status() }}</span>
+        <span class="flex items-center gap-3">
             <span v-if="contextUsage >= 50" class="flex items-center gap-1.5"
                   :title="t('inquire.contextMeter', { percent: formatPercent(contextUsage) })">
                 <span class="inline-block w-16 h-1 rounded-full overflow-hidden" style="background: var(--bg-tertiary);">
@@ -621,7 +262,7 @@
                 <!-- Mobile Sidebar Toggle — uses the design system
                      icon-button primitive so it matches the rest of
                      the app's icon button rhythm. -->
-                <button @click="toggleFiltersSidebar"
+                <button @click="isMobileSidebarOpen = !isMobileSidebarOpen"
                         class="btn btn--icon lg:hidden flex-shrink-0"
                         :aria-label="t('sidebar.filters')">
                     <i class="fas fa-bars"></i>
@@ -655,95 +296,107 @@
             
             {% with ui_slot = 'inquire-filters' %}{% include 'themes/slot.html' %}{% endwith %}
             
-            <!-- Right Panel: Chat. With saved chats on, the 260 px history
-                 rail sits between the filter column and the chat column; under
-                 1280 px it overlays the chat panel with a backdrop. -->
+            <!-- Right Panel: Chat -->
             <div class="flex-1 flex flex-col overflow-hidden"
                  :class="isMobileSidebarOpen ? 'hidden lg:flex' : 'flex'">
-                <div class="ask-chat-body">
-                    <template v-if="chatHistoryEnabled">
-                        <div v-if="railOpen && isNarrow"
-                             class="ask-rail-backdrop"
-                             @click="closeRail"></div>
-                        <aside v-if="railOpen" id="ask-history-rail"
-                               class="ask-history-rail"
-                               :class="{ 'is-overlay': isNarrow }"
-                               :role="isNarrow ? 'dialog' : 'complementary'"
-                               :aria-modal="isNarrow ? 'true' : null"
-                               :aria-label="t('chatHistory.title')"
-                               @keydown="onRailKeydown">
-                            <div class="ask-rail-header">
-                                <span class="ask-rail-title" v-text="t('chatHistory.title')"></span>
-                                <button type="button" class="btn btn--icon btn--sm"
-                                        @click="closeRail"
-                                        :title="t('chatHistory.closeChats')"
-                                        :aria-label="t('chatHistory.closeChats')">
-                                    <i class="fas fa-times hidden md:inline" aria-hidden="true"></i>
-                                    <span class="md:hidden" v-text="t('chatHistory.done')"></span>
-                                </button>
-                            </div>
-                            {{ chat_list(false, 'chatHistory.empty', 'selectSavedChat', 'selectSavedChat') }}
-                            <div class="ask-rail-footer">
-                                <button type="button" class="btn btn--primary btn--sm w-full"
-                                        data-ask-rail-new-chat
-                                        @click="newChatFromRail">
-                                    <i class="fas fa-plus" aria-hidden="true"></i>
-                                    <span v-text="t('chatHistory.newChat')"></span>
-                                </button>
-                            </div>
-                        </aside>
-                    </template>
-                    <div class="ask-chat-column">
-                        <!-- Chat Messages Area -->
-                        <!-- The shared AssistantChat (components/assistant/chat.html),
-                             also used by the recording panel. -->
-                        {% call assistant_chat(timeline_class='flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar',
-                                               composer_class='flex-shrink-0 border-t px-3 sm:px-6 py-3 sm:py-4 inquire-composer',
-                                               answer_class='prose prose-sm max-w-none bidi-auto', bubble_class='max-w-3xl chat-message',
-                                               rows=true, placeholder='inquire.placeholder', download='downloadInquireResponse',
-                                               memory=true, header=ask_header, banner=ask_banner, footer=ask_footer) %}
-                            <!-- Open failure: centered message, Retry, disabled composer -->
-                            <div v-if="openChatError" class="ask-open-error" role="alert" data-ask-open-error>
-                                <i class="fas fa-triangle-exclamation text-2xl" aria-hidden="true"></i>
-                                <span v-text="openChatError"></span>
-                                <button type="button" class="btn btn--primary btn--sm"
-                                        data-ask-open-retry
-                                        @click="retryOpenChat"
-                                        v-text="t('chatHistory.retry')"></button>
-                            </div>
-                            <!-- Welcome / Empty state -->
-                            <div v-else class="flex flex-col items-center text-center py-12 px-4">
-                                <div class="mx-auto mb-4">
-                                    {% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
-                                </div>
-                                <h2 class="text-2xl font-semibold mb-2" style="color: var(--text-primary);"
-                                    v-text="t('inquire.askQuestions', { name: assistantName })"></h2>
-                                <span class="assistant-scope mb-3" :title="inquireScopeLabel">
-                                    <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
-                                </span>
-                                <p class="t-body max-w-lg mb-6" style="color: var(--text-muted);" v-text="t('inquire.selectFilters')"></p>
-                                <div class="surface-raised text-left max-w-md w-full" style="padding: var(--sp-4);">
-                                    <div class="t-label mb-2">
-                                        <i class="fas fa-lightbulb mr-1" style="color: var(--text-accent);"></i>
-                                        <span v-text="t('inquire.exampleQuestions')"></span>
-                                    </div>
-                                    <ul class="t-body space-y-1.5" style="color: var(--text-secondary);">
-                                        <li v-for="n in 4" :key="n" class="flex items-start gap-2">
-                                            <i class="fas fa-angle-right mt-1 text-xs" style="color: var(--text-muted);"></i>
-                                            <span v-text="t('inquire.exampleQuestion' + n)"></span>
-                                        </li>
-                                    </ul>
-                                </div>
-                            </div>
-                        {% endcall %}
+                <!-- Conversation header: label and a short filter summary
+                     on the left, Download and Clear conversation on the
+                     right, in the order of the recording chat header. -->
+                <div v-if="canDownloadInquire || savedChatsOn"
+                     class="inquire-conversation-header flex items-center gap-2 px-3 sm:px-4 py-1.5 border-b flex-shrink-0"
+                     style="border-bottom-color: var(--border-primary); background: var(--bg-secondary);">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        {% with avatar_size = 'sm' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
+                        <span class="flex-shrink-0" style="font-size: var(--fs-meta); font-weight: 600; color: var(--text-primary);">${ t('inquire.conversation') }</span>
+                        <!-- Scope chip, as in the recording chat: "All
+                             recordings", or the active filters. -->
+                        <span class="assistant-scope" :title="inquireScopeLabel">
+                            <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
+                        </span>
                     </div>
+                    <div class="flex items-center flex-shrink-0" style="gap: 2px;">
+                        <template v-if="savedChatsOn">
+                            <button type="button" class="btn btn--icon btn--sm" :class="{ 'is-active': railOpen }"
+                                    data-chat-history-toggle aria-controls="chat-history-rail"
+                                    :aria-expanded="railOpen ? 'true' : 'false'"
+                                    :title="t('chatHistory.title')" :aria-label="t('chatHistory.title')" @click="toggleRail()">
+                                <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="btn btn--icon btn--sm" data-chat-new @click="newChat()"
+                                    :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
+                                <i class="fas fa-plus" aria-hidden="true"></i>
+                            </button>
+                        </template>
+                        <button v-if="canDownloadInquire" @click="downloadInquireConversation"
+                                class="btn btn--icon btn--sm"
+                                :title="t('inquire.downloadConversation')"
+                                :aria-label="t('inquire.downloadConversation')">
+                            <i class="fas fa-download"></i>
+                        </button>
+                        <button v-if="!savedChatsOn" @click="clearInquireConversation"
+                                class="btn btn--icon btn--sm"
+                                style="color: var(--text-muted);"
+                                :title="t('inquire.clearConversation')"
+                                :aria-label="t('inquire.clearConversation')">
+                            <i class="fas fa-eraser"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="ask-body">
+                <!-- The list of saved chats: beside the chat, or over it on a narrow page -->
+                <template v-if="savedChatsOn && railOpen">
+                    <div v-if="railOverlay" class="ask-body__scrim" @click="closeRail()"></div>
+                    <aside id="chat-history-rail" class="saved-chats-drawer" :class="{ 'is-overlay': railOverlay }" data-chat-drawer
+                           :role="railOverlay ? 'dialog' : 'complementary'" :aria-modal="railOverlay ? 'true' : null"
+                           :aria-label="t('chatHistory.title')" @keydown="onRailKeydown">
+                        <div class="saved-chats-drawer__head">
+                            <h3 v-text="t('chatHistory.title')"></h3>
+                            <button type="button" class="btn btn--icon btn--sm" data-chat-drawer-close @click="closeRail()"
+                                    :title="t('chatHistory.closeChats')" :aria-label="t('chatHistory.closeChats')">
+                                <i class="fas fa-times" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                        {{ chat_list('chatHistory.empty') }}
+                    </aside>
+                </template>
+                <div class="ask-body__chat">
+                <!-- Chat Messages Area -->
+                <!-- The shared AssistantChat (components/assistant/chat.html),
+                     also used by the recording panel. -->
+                {% call assistant_chat(timeline_class='flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar',
+                                       composer_class='flex-shrink-0 border-t px-4 py-3 sm:px-6 sm:py-4 inquire-composer',
+                                       answer_class='prose prose-sm max-w-none bidi-auto', bubble_class='max-w-3xl chat-message',
+                                       rows=true, placeholder='inquire.placeholder', download='downloadInquireResponse',
+                                       memory=true, footer=ask_footer, saved='savedChatsOn') %}
+                    <!-- Welcome / Empty state -->
+                    <div class="flex flex-col items-center text-center py-12 px-4">
+                        <div class="mx-auto mb-4">
+                            {% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}
+                        </div>
+                        <h2 class="text-2xl font-semibold mb-2" style="color: var(--text-primary);"
+                            v-text="t('inquire.askQuestions', { name: assistantName })"></h2>
+                        <span class="assistant-scope mb-3" :title="inquireScopeLabel">
+                            <i :class="['fas', inquireFilterSummary ? 'fa-filter' : 'fa-layer-group']" aria-hidden="true"></i><span v-text="inquireScopeLabel"></span>
+                        </span>
+                        <p class="t-body max-w-lg mb-6" style="color: var(--text-muted);" v-text="t('inquire.selectFilters')"></p>
+                        <div class="surface-raised text-left max-w-md w-full" style="padding: var(--sp-4);">
+                            <div class="t-label mb-2">
+                                <i class="fas fa-lightbulb mr-1" style="color: var(--text-accent);"></i>
+                                <span v-text="t('inquire.exampleQuestions')"></span>
+                            </div>
+                            <ul class="t-body space-y-1.5" style="color: var(--text-secondary);">
+                                <li v-for="n in 4" :key="n" class="flex items-start gap-2">
+                                    <i class="fas fa-angle-right mt-1 text-xs" style="color: var(--text-muted);"></i>
+                                    <span v-text="t('inquire.exampleQuestion' + n)"></span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                {% endcall %}
+                </div>
                 </div>
             </div>
         </div>
-
-        <!-- Screen-reader announcements for saved-chat actions. -->
-        <div class="sr-only" role="status" aria-live="polite" aria-atomic="true"
-             data-ask-live-region v-text="liveMessage"></div>
 
         <!-- Toast Container — shared partial so the inquire view
              gets the same below-header positioning as the main app

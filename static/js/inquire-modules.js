@@ -12,5 +12,9 @@ export { folderMarkColor } from './modules/utils/colors.js';
 // The shared Ambrose chat and its library filters (Ambrose 2b)
 export { useAssistantChat } from './modules/assistant/chat.js';
 export { useSearchIn } from './modules/assistant/search-in.js';
+// The saved chats and their list
+export { useSavedChats } from './modules/composables/saved-chats.js';
+export { trapTabKey } from './modules/utils/focus-trap.js';
+export { installCloseOutside } from './modules/utils/close-outside.js';
 // Keyboard shortcuts: the keys of every page, and / for the question field
 export { installPageShortcuts } from './modules/utils/shortcut-help.js';

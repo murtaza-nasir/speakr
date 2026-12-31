@@ -32,6 +32,8 @@ export function noticeSentence(notice, t, { escapeDetail, saved = false } = {}) 
         sentence = translate(saved ? 'chatExport.noticeTruncated' : 'chat.responseTruncated');
     } else if (notice.code === 'stopped') {
         sentence = translate('chatExport.noticeStopped');
+    } else if (notice.code === 'interrupted') {
+        sentence = translate('chatExport.noticeInterrupted');
     } else if (notice.code === 'connection') {
         const detail = collapseWhitespace(notice.detail) || translate('chat.responseFailed');
         sentence = translate('chat.connectionEnded', { error: escapeDetail ? escapeDetail(detail) : detail });

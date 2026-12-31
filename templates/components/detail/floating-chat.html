@@ -13,7 +13,7 @@
 {% from 'components/assistant/chat.html' import assistant_chat with context %}
 {% from 'components/detail/recording-chat-footer.html' import recording_chat_footer with context %}
 {% from 'components/assistant/chat-list.html' import chat_list with context %}
-{% from 'components/detail/recording-chat-ui.html' import recording_chat_header, recording_chat_banner, recording_chat_open_error with context %}
+{% from 'components/detail/chat-import.html' import chat_import_actions with context %}
 <Teleport to="body">
     <div v-if="currentView === 'detail' && selectedRecording" class="floating-chat-root">
         <!-- FAB (collapsed). Position is derived from the same
@@ -55,27 +55,19 @@
                     <span v-if="chatMessages && chatMessages.length > 0" class="tab__count">${chatMessages.length}</span>
                 </div>
                 <div class="floating-chat-header-actions" @mousedown.stop @touchstart.stop>
-                    <button v-if="persistentMode"
-                            type="button"
-                            class="btn btn--icon btn--sm"
-                            :class="{ 'is-active': chatListOpen }"
-                            data-chat-history-toggle
-                            aria-controls="chat-history-drawer"
-                            :aria-expanded="chatListOpen ? 'true' : 'false'"
-                            :title="t('chatHistory.historyTooltip')"
-                            :aria-label="t('chatHistory.title')"
-                            @click.stop="toggleChatsDrawer()">
-                        <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
-                    </button>
-                    <button v-if="persistentMode"
-                            type="button"
-                            class="btn btn--icon btn--sm"
-                            data-chat-new
-                            :title="t('chatHistory.newChat')"
-                            :aria-label="t('chatHistory.newChat')"
-                            @click="newChat()">
-                        <i class="fas fa-plus" aria-hidden="true"></i>
-                    </button>
+                    <template v-if="persistentMode">
+                        <button type="button" class="btn btn--icon btn--sm" :class="{ 'is-active': chatListOpen }"
+                                data-chat-history-toggle aria-controls="chat-history-drawer"
+                                :aria-expanded="chatListOpen ? 'true' : 'false'"
+                                :title="t('chatHistory.title')" :aria-label="t('chatHistory.title')"
+                                @click="toggleChatsDrawer()">
+                            <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" class="btn btn--icon btn--sm" data-chat-new @click="newChat()"
+                                :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                        </button>
+                    </template>
                     <button v-if="canExportChat(chatMessages) && !selectedRecording.incognito"
                             @click="openChatAsNote"
                             class="btn btn--icon btn--sm"
@@ -86,14 +78,16 @@
                     <button v-if="chatMessages.length > 0 && !selectedRecording.incognito"
                             @click="downloadChat"
                             class="btn btn--icon btn--sm"
-                            :title="t('buttons.downloadChat')">
+                            :title="t('buttons.downloadChat')"
+                            :aria-label="t('buttons.downloadChat')">
                         <i class="fas fa-download"></i>
                     </button>
-                    <button v-if="!persistentMode && chatMessages.length > 0"
+                    <button v-if="chatMessages.length > 0 && !persistentMode"
                             @click="clearChat"
                             class="btn btn--icon btn--sm"
                             style="color: var(--text-muted);"
-                            :title="t('tooltips.clearChat')">
+                            :title="t('tooltips.clearChat')"
+                            :aria-label="t('tooltips.clearChat')">
                         <i class="fas fa-eraser"></i>
                     </button>
                     <span class="floating-chat-dock-divider"></span>
@@ -166,39 +160,25 @@
                 </div>
             </div>
 
-            <!-- Saved chats drawer inside the panel (left/right/rail), or
-                 replacing the timeline on narrow panels (composables/
-                 recording-chats.js chatDrawerPlacement). -->
+            <!-- The list of saved chats beside the chat, or in its place in a
+                 narrow panel, and the timeline and composer of the shared
+                 AssistantChat (components/assistant/chat.html) -->
             <div class="floating-chat-body" :class="persistentMode && chatListOpen ? 'is-drawer-' + chatDrawerPlacement : ''">
-                <aside v-if="persistentMode && chatListOpen" class="recording-chat-drawer"
-                       id="chat-history-drawer"
+                <aside v-if="persistentMode && chatListOpen" id="chat-history-drawer" class="saved-chats-drawer" data-chat-drawer
                        :role="chatDrawerPlacement === 'replace' ? 'dialog' : 'complementary'"
                        :aria-modal="chatDrawerPlacement === 'replace' ? 'true' : null"
-                       :aria-label="t('chatHistory.title')" data-chat-drawer
-                       @keydown="onChatDrawerKeydown"
-                       @mousedown.stop @touchstart.stop>
-                    <div class="recording-chat-drawer__head">
-                        <h3 class="recording-chat-drawer__title" v-text="t('chatHistory.title')"></h3>
-                        <button type="button" class="btn btn--icon btn--sm" data-chat-drawer-close
-                                @click="closeChatsDrawer()"
+                       :aria-label="t('chatHistory.title')" @keydown="onChatDrawerKeydown">
+                    <div class="saved-chats-drawer__head">
+                        <h3 v-text="t('chatHistory.title')"></h3>
+                        <button type="button" class="btn btn--icon btn--sm" data-chat-drawer-close @click="closeChatsDrawer()"
                                 :title="t('chatHistory.closeChats')" :aria-label="t('chatHistory.closeChats')">
                             <i class="fas fa-times" aria-hidden="true"></i>
                         </button>
                     </div>
-                    {{ chat_list(false, 'chatHistory.emptyRecording', 'selectChatFromList', 'selectChatFromSheet', import_action=true) }}
+                    {% call chat_list('chatHistory.emptyRecording') %}{{ chat_import_actions() }}{% endcall %}
                 </aside>
                 <div v-show="!(persistentMode && chatListOpen && chatDrawerPlacement === 'replace')" class="floating-chat-main">
-                    <!-- Timeline and composer: the shared AssistantChat
-                         (components/assistant/chat.html). The title row and
-                         stale banner sit above the timeline; send errors sit
-                         above the composer; open errors replace the timeline. -->
-                    {{ assistant_chat(header=recording_chat_header,
-                                      banner=recording_chat_banner,
-                                      open_error=recording_chat_open_error,
-                                      footer=recording_chat_footer,
-                                      download_if='!selectedRecording.incognito',
-                                       note='openAnswerAsNote',
-                                       note_if='noteExport.canExportAnswer(assistant.messages, index) && !selectedRecording.incognito') }}
+                    {{ assistant_chat(footer=recording_chat_footer, download_if='!selectedRecording.incognito', note='openAnswerAsNote', note_if='noteExport.canExportAnswer(assistant.messages, index) && !selectedRecording.incognito', saved='persistentMode') }}
                 </div>
             </div>
 

@@ -540,9 +540,7 @@ export function useReprocess(state, utils) {
                                 selectedRecording.value = fullData;
                                 await nextTick();
                             }
-                            // The regenerated transcript makes the recording's
-                            // saved chats stale.
-                            if (utils.onChatContextChanged) utils.onChatContextChanged('transcription');
+                            if (utils.onTranscriptChanged) utils.onTranscriptChanged();
                         }
 
                         if (statusData.status === 'COMPLETED') {
@@ -572,7 +570,7 @@ export function useReprocess(state, utils) {
                                 selectedRecording.value = failedData;
                                 await nextTick();
                             }
-                            if (utils.onChatContextChanged) utils.onChatContextChanged('transcription');
+                            if (utils.onTranscriptChanged) utils.onTranscriptChanged();
 
                             // The backend stores the failure reason as a marker in
                             // the summary (e.g. "[Summary generation failed: Monthly

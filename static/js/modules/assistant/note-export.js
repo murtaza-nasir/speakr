@@ -172,6 +172,7 @@ function firstLibrarySeeks(occurrences) {
 function formatSourceLine(source, seeks, t) {
     if (!source) return '';
     if (source.kind === 'library') {
+        if (source.available === false) return `- [${source.n}] ${escapeOneLine(t('chatHistory.unavailableSource'))}`;
         const title = escapeInline(collapseWhitespace(sourceTitle(source)));
         const id = encodeURIComponent(String(source.recording_id == null ? '' : source.recording_id));
         const seconds = seeks.get(source.n);
@@ -243,7 +244,7 @@ export function buildChatNote(opts = {}) {
             excludedCount += 1;
             continue;
         }
-        const numbered = numberAnswer(prepared.content, message.segmentSources, prior);
+        const numbered = numberAnswer(prepared.content, message.segmentSources, prior, message.librarySources);
         if (!selected) prior = advancePrior(prior, numbered.sources);
         const questionIndex = paired.get(index);
         exchanges.push(buildExchange(

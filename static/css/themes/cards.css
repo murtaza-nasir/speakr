@@ -903,9 +903,9 @@ html[data-ui-theme="cards"] .inq-chip:not(:has(> span:not(.inq-chip__label))) { 
 }
 html[data-ui-theme="cards"] .inq-side + div .inquire-conversation-header { background: var(--c-surface); border-bottom: 1px solid var(--c-divider); min-height: 52px; }
 html[data-ui-theme="cards"] .inq-side + div .overflow-y-auto.p-6 { background: var(--c-surface-2); }
-html[data-ui-theme="cards"] .inq-side + div > .border-t:last-child { background: var(--c-surface); border-top: 1px solid var(--c-divider); }
-html[data-ui-theme="cards"] .inq-side + div > .border-t:last-child .field { border-radius: var(--c-r-lg); background: var(--c-surface-2); padding: 12px 16px; }
-html[data-ui-theme="cards"] .inq-side + div > .border-t:last-child .btn--primary.btn--icon { border-radius: 50%; }
+html[data-ui-theme="cards"] .inq-side + div .inquire-composer.border-t { background: var(--c-surface); border-top: 1px solid var(--c-divider); }
+html[data-ui-theme="cards"] .inq-side + div .inquire-composer.border-t .field { border-radius: var(--c-r-lg); background: var(--c-surface-2); padding: 12px 16px; }
+html[data-ui-theme="cards"] .inq-side + div .inquire-composer.border-t .btn--primary.btn--icon { border-radius: 50%; }
 html[data-ui-theme="cards"] #inquire-app .surface-raised.max-w-md { border-radius: var(--c-r-md); }
 html[data-ui-theme="cards"] .inq-side + div .chat-message { max-width: min(46rem, 88%); }
 html[data-ui-theme="cards"] .chat-message .prose a[href^="/recordings/"]:not(.citation-refs *) {

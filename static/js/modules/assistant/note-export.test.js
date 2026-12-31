@@ -499,6 +499,24 @@ describe('sources formatting', () => {
         expect(noTime.block).not.toContain('?t=');
     });
 
+    it('lists the sources of a reopened saved chat with quotes, and one that is gone without a link', () => {
+        const { block } = buildChatNote(options({
+            messages: [{
+                role: 'assistant',
+                content: 'He said so [S2 "We launch on March 3."], as in [Old title](/recordings/73) and [Gone](/recordings/80).',
+                segmentSources: [segSource('[S2 "We launch on March 3."]', { n: 4, kind: 'segment', stored: true })],
+                librarySources: [
+                    { n: 5, kind: 'library', recording_id: 73, title: 'Budget review', available: true, stored: true },
+                    { n: 6, kind: 'library', recording_id: 80, title: null, available: false, stored: true },
+                ],
+            }],
+        }));
+        expect(block).toMatch(/- \[4\].*We launch on March 3\./);
+        expect(block).toContain('- [5] [Budget review](/recordings/73)');
+        expect(block).toContain('- [6] chatHistory.unavailableSource');
+        expect(block).not.toContain('/recordings/80');
+    });
+
     it('falls back to #id and escapes library titles', () => {
         const fallback = buildChatNote(options({
             messages: [{ role: 'assistant', content: 'At [ @ 0:30](/recordings/73).' }],

@@ -6041,12 +6041,12 @@ select:disabled {
     background-color: transparent;
     cursor: default;
 }
-.chat-sources__title--unavailable {
+.chat-sources__title--unavailable,
+.chat-sources__title--unavailable:hover {
     color: var(--text-muted);
     font-style: italic;
     text-decoration: none;
 }
-.chat-sources__title--unavailable:hover { text-decoration: none; }
 .assistant-timeline { position: relative; }
 .assistant-steps {
     margin-bottom: var(--sp-2);

@@ -28,8 +28,6 @@ import { useSpeakerModal } from './modules/composables/speaker-modal.js';
 import { useChat } from './modules/composables/chat.js';
 import { useNoteExport, canExportChat } from './modules/composables/note-export.js';
 import { createChatThreads, clearThreadsOnSignOut, threadKey } from './modules/composables/chat-threads.js';
-import { createChatStore } from './modules/composables/chat-store.js';
-import { createChatTransport } from './modules/composables/recording-chats.js';
 import { useTags } from './modules/composables/tags.js';
 import { useRecordingOptions } from './modules/composables/recording-options.js';
 import { usePWA } from './modules/composables/pwa.js';
@@ -633,9 +631,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                     && typeof navigator.mediaDevices.removeEventListener === 'function') {
                     navigator.mediaDevices.removeEventListener('devicechange', handleAudioDeviceChange);
                 }
-                if (typeof chatComposable !== 'undefined' && chatComposable && typeof chatComposable.dispose === 'function') {
-                    chatComposable.dispose();
-                }
             });
 
             const showRecoveryModal = ref(false);
@@ -1129,39 +1124,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 userId: getPageConfig().currentUserId || '',
             });
             chatThreads.restore();
-            let chatSignOutHandler = null;
-            clearThreadsOnSignOut(() => {
-                chatThreads.clearAll();
-                if (typeof chatSignOutHandler === 'function') chatSignOutHandler();
-            });
+            clearThreadsOnSignOut(() => chatThreads.clearAll());
             window.addEventListener('pagehide', () => chatThreads.save());
-
-            // Saved Ambrose chats (phase 5): the server bootstrap config,
-            // the account-scoped store and the transport that detects a 403
-            // turning chat history off for this tab.
-            const chatHistory = getPageConfig().chatHistory || {
-                enabled: false, adminEnabled: false, userEnabled: false, days: 0,
-            };
-            const chatConfig = {
-                chatHistory,
-                currentUserId: getPageConfig().currentUserId || '',
-            };
-            const chatRuntimeDisabled = ref(false);
-            const chatTransport = createChatTransport();
-            const chatStore = createChatStore({
-                reactive, computed, api: chatTransport, config: chatConfig, t: safeT, toast: showToast,
-            });
-            const chatView = shallowRef(null);
-            const chatSheetOps = { open: null, close: null };
-
+            // With saved chats (composables/recording-chats.js) the thread on
+            // screen can be another one; useChat sets the function for it.
+            const chatHistory = getPageConfig().chatHistory;
+            const chatThreadShown = shallowRef(() => chatThreads.current());
+            const chatSheet = { open: null, close: null };
             const threadField = (name) => computed({
-                get: () => (chatView.value && chatView.value[name]
-                    ? chatView.value[name].value
-                    : chatThreads.current()[name]),
-                set: (value) => {
-                    if (chatView.value && chatView.value[name]) chatView.value[name].value = value;
-                    else chatThreads.current()[name] = value;
-                },
+                get: () => chatThreadShown.value()[name],
+                set: (value) => { chatThreadShown.value()[name] = value; },
             });
             const chatMessages = threadField('messages');
             const chatInput = threadField('input');
@@ -2213,7 +2185,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 // Chat
                 showChat, isChatMaximized, chatMessages, chatInput, isChatLoading, chatMessagesRef, chatInputRef, chatThreads,
-                chatStore, chatRuntimeDisabled, chatHistory, chatConfig, chatTransport, chatView, chatSheetOps,
+                chatHistory, chatThreadShown, chatSheet,
                 chatPanelState, chatPanelX, chatPanelY, chatPanelW, chatPanelH,
                 chatDragActive, chatResizeActive, floatingChatPanelStyle, floatingChatFabStyle,
                 chatLastDock, chatDockMenuOpen,
@@ -2880,9 +2852,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // full storage are sent again (#744).
             utils.onRecordingsDeleted = (ids) => {
                 chatThreads.drop(ids);
-                if (chatComposable && typeof chatComposable.onRecordingsDeleted === 'function') {
-                    chatComposable.onRecordingsDeleted(ids);
-                }
+                chatComposable.dropSavedChats(ids);
                 uploadComposable.retryQuotaBlockedUploads();
             };
 
@@ -3146,10 +3116,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             // The recording chat (shared AssistantChat): it reads the
             // transcript's error state to disable its composer.
             const chatComposable = useChat(state, { ...utils, processedTranscription });
-            chatSignOutHandler = () => chatComposable.onSignOut();
-            utils.onChatContextChanged = (reason) => chatComposable.onChatContextChanged(reason);
-            utils.hasUnsavedChatDraft = (id) => chatComposable.hasUnsavedChatDraft(id);
-            utils.discardChatDraft = () => chatComposable.discardChatDraft();
+            // A new transcript: a saved chat says which answers are older
+            utils.onTranscriptChanged = () => chatComposable.lookForChatChanges();
             const pwaComposable = usePWA(state, utils);
             const notificationsComposable = useNotifications(state, utils);
             const recordingOptions = useRecordingOptions({ selectedRecording, availableFolders });
@@ -3330,6 +3298,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 isNotesEditorOpen,
                 saveNotesAndContinue,
                 focusEditor: focusNotesEditor,
+                loadWholeChat: () => chatComposable.loadWholeChat(),
             });
 
             // =========================================================================
@@ -3394,12 +3363,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 locale: () => window.i18n?.getIntlLocale?.(),
             });
             const { phoneListOpen } = phoneLayoutComposable;
-            const openChatsSheet = (name = 'chats') => phoneLayoutComposable.openPhoneSheet(name || 'chats');
-            const closeChatsSheet = () => phoneLayoutComposable.closePhoneSheet();
-            state.chatSheetOps.open = openChatsSheet;
-            state.chatSheetOps.close = closeChatsSheet;
-            utils.openChatsSheet = openChatsSheet;
-            utils.closeChatsSheet = closeChatsSheet;
+            chatSheet.open = phoneLayoutComposable.openPhoneSheet;
+            chatSheet.close = phoneLayoutComposable.closePhoneSheet;
 
             // The rules the themes and the phone layout ask by name
             // (utils/recording-rules.js, utils/list-filters.js).
@@ -4897,9 +4862,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             // arriving elsewhere keeps writing to its own thread.
             watch(() => threadKey(selectedRecording.value), () => {
                 chatThreads.select(selectedRecording.value);
-                if (chatComposable && typeof chatComposable.onRecordingChanged === 'function') {
-                    chatComposable.onRecordingChanged();
-                }
+                chatComposable.onRecordingChanged();
                 nextTick(() => chatComposable.assistant.jumpToLatest());
             }, { immediate: true, flush: 'sync' });
 
@@ -5791,8 +5754,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 formatDateTime: formatEventDateTime, // Alias for recovery modal
                 setGlobalError,
                 showToast,
-                openChatsSheet,
-                closeChatsSheet,
                 loadTokenBudget,
                 getContrastTextColor,
                 formatRecordingMode,

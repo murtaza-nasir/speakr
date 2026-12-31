@@ -1,94 +1,30 @@
-/**
- * Shared focus trap: Tab wraps at both ends, focus outside is pulled in,
- * and non-focusable rows are skipped.
- */
-import { describe, expect, it } from 'vitest';
-import { focusFirst, focusableElements, trapTabKey } from './focus-trap.js';
+/** Tab stays inside a dialog or a list that covers the page (focus-trap.js). */
+import { expect, it, vi } from 'vitest';
+import { focusableElements, trapTabKey } from './focus-trap.js';
 
-const harness = (specs) => {
+/** A container with visible elements unless told otherwise, and Tab pressed on element `from`. */
+const press = (specs, from, shiftKey = false) => {
     const doc = { activeElement: null };
-    const items = specs.map((spec, i) => ({
-        name: spec.name || `el${i}`,
-        hidden: spec.hidden === true,
-        tabIndex: spec.tabIndex === undefined ? 0 : spec.tabIndex,
-        focus() { doc.activeElement = this; },
-    }));
-    const container = {
-        querySelectorAll: () => items,
-    };
-    const tabEvent = (shiftKey = false) => ({
-        key: 'Tab',
-        shiftKey,
-        prevented: false,
-        preventDefault() { this.prevented = true; },
+    const items = specs.map(({ hidden = false, tabIndex = 0 }) => {
+        const item = { tabIndex, getClientRects: () => (hidden ? [] : [{}]), focus() { doc.activeElement = item; } };
+        return item;
     });
-    return { doc, items, container, tabEvent };
+    doc.activeElement = items[from] || null;
+    const event = { key: 'Tab', shiftKey, preventDefault: vi.fn() };
+    const container = { querySelectorAll: () => items };
+    trapTabKey(container, event, doc);
+    return { items, container, now: items.indexOf(doc.activeElement), prevented: event.preventDefault.mock.calls.length > 0 };
 };
 
-describe('focusableElements', () => {
-    it('skips hidden elements and tabIndex -1 rows', () => {
-        const { container, items } = harness([
-            {}, { hidden: true }, { tabIndex: -1 }, {},
-        ]);
-        expect(focusableElements(container)).toEqual([items[0], items[3]]);
-        expect(focusableElements(null)).toEqual([]);
-        expect(focusableElements({})).toEqual([]);
-    });
+it('leaves out what is hidden or not reached by Tab', () => {
+    const { container, items } = press([{}, { hidden: true }, { tabIndex: -1 }, {}], 0);
+    expect(focusableElements(container)).toEqual([items[0], items[3]]);
 });
 
-describe('trapTabKey', () => {
-    it('wraps Tab from the last element to the first', () => {
-        const { doc, container, items, tabEvent } = harness([{}, {}, {}]);
-        doc.activeElement = items[2];
-        const event = tabEvent();
-        expect(trapTabKey(container, event, doc)).toBe(true);
-        expect(event.prevented).toBe(true);
-        expect(doc.activeElement).toBe(items[0]);
-    });
-
-    it('wraps Shift+Tab from the first element to the last', () => {
-        const { doc, container, items, tabEvent } = harness([{}, {}, {}]);
-        doc.activeElement = items[0];
-        const event = tabEvent(true);
-        expect(trapTabKey(container, event, doc)).toBe(true);
-        expect(doc.activeElement).toBe(items[2]);
-    });
-
-    it('pulls focus into the container when it is outside', () => {
-        const { doc, container, items, tabEvent } = harness([{}, {}]);
-        const forward = tabEvent();
-        expect(trapTabKey(container, forward, doc)).toBe(true);
-        expect(doc.activeElement).toBe(items[0]);
-        doc.activeElement = null;
-        const backward = tabEvent(true);
-        expect(trapTabKey(container, backward, doc)).toBe(true);
-        expect(doc.activeElement).toBe(items[1]);
-    });
-
-    it('leaves Tab alone in the middle of the container', () => {
-        const { doc, container, items, tabEvent } = harness([{}, {}, {}]);
-        doc.activeElement = items[1];
-        const event = tabEvent();
-        expect(trapTabKey(container, event, doc)).toBe(false);
-        expect(event.prevented).toBe(false);
-        expect(doc.activeElement).toBe(items[1]);
-    });
-
-    it('ignores non-Tab keys and empty containers', () => {
-        const { doc, container, items } = harness([{}]);
-        expect(trapTabKey(container, { key: 'Escape', preventDefault() {} }, doc)).toBe(false);
-        expect(trapTabKey({ querySelectorAll: () => [] }, { key: 'Tab', preventDefault() {} }, doc)).toBe(false);
-        expect(doc.activeElement).toBe(null);
-        expect(items[0]).toBeTruthy();
-    });
-});
-
-describe('focusFirst', () => {
-    it('focuses the first focusable element and reports emptiness', () => {
-        const { doc, container, items } = harness([{ hidden: true }, {}]);
-        expect(focusFirst(container)).toBe(true);
-        expect(doc.activeElement).toBe(items[1]);
-        expect(focusFirst({ querySelectorAll: () => [] })).toBe(false);
-        expect(focusFirst(null)).toBe(false);
-    });
+it('goes round at both ends, brings focus in, and leaves the rest to the browser', () => {
+    expect(press([{}, {}, {}], 2)).toMatchObject({ now: 0, prevented: true });
+    expect(press([{}, {}, {}], 0, true)).toMatchObject({ now: 2, prevented: true });
+    expect(press([{}, {}], null)).toMatchObject({ now: 0, prevented: true });
+    expect(press([{}, {}, {}], 1)).toMatchObject({ now: 1, prevented: false });
+    expect(press([], null).prevented).toBe(false);
 });

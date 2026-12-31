@@ -248,6 +248,26 @@ describe('open guards and the Notes editor gate', () => {
         expect(h.fetchDetail).toHaveBeenCalledTimes(1);
     });
 
+    it('loads the earlier messages of a saved chat first, for the whole chat only', async () => {
+        const messages = messagesFixture();
+        const loadWholeChat = vi.fn(async () => {
+            messages.unshift({ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' });
+            return true;
+        });
+        const h = harness({ messages, deps: { loadWholeChat } });
+        expect(await h.ctrl.openChatAsNote()).toBe(true);
+        await h.ctrl.save();
+        expect(JSON.stringify(h.calls.saveNote[0])).toContain('Earlier answer');
+
+        const answer = harness({ deps: { loadWholeChat } });
+        expect(await answer.ctrl.openAnswerAsNote(1)).toBe(true);
+        expect(loadWholeChat).toHaveBeenCalledTimes(1);
+
+        const failed = harness({ deps: { loadWholeChat: async () => false } });
+        expect(await failed.ctrl.openChatAsNote()).toBe(false);
+        expect(failed.ctrl.open).toBe(false);
+    });
+
     it('asks to save the open Notes editor and stops on Keep editing with focus in the editor', async () => {
         const h = harness({
             editorOpen: true,

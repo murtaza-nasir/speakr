@@ -1,0 +1,15 @@
+{#- In the list of a recording's saved chats: open the chat of this recording
+    that is only in this tab, and import all such chats. Temporary, see
+    composables/chat-import.js. -#}
+{% macro chat_import_actions() -%}
+<div v-if="hasTabChat || importCount" class="saved-chat-list__import">
+    <button v-if="hasTabChat" type="button" class="btn btn--ghost btn--sm" data-chat-open-tab @click="openTabChat()">
+        <i class="fas fa-comment" aria-hidden="true"></i><span v-text="t('chatHistory.import.openKept')"></span>
+    </button>
+    <button v-if="importCount" type="button" class="btn btn--ghost btn--sm" data-chat-import-action :disabled="importBusy" @click="runChatImport()">
+        <span v-if="importBusy" class="spinner spinner--sm" aria-hidden="true"></span>
+        <i v-else class="fas fa-file-import" aria-hidden="true"></i>
+        <span v-text="importBusy ? t('chatHistory.import.saving') : t('chatHistory.import.action', { count: importCount })"></span>
+    </button>
+</div>
+{%- endmacro %}

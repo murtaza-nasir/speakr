@@ -47,6 +47,10 @@
     // the offline recorder records nothing, so after a sign-out nobody can
     // record offline for the account that signed out.
     const OFFLINE_RECORDER_KEY = 'speakr.offlineRecorder';
+    // Saved Ambrose chats: the chat last open per recording, and that the
+    // import of chats was declined (modules/composables/saved-chats.js and
+    // chat-import.js). Drafts of questions are in sessionStorage.
+    const CHAT_PREFIXES = ['speakr.lastChat.', 'speakr.chatImportDismissed.'];
 
     const script = root.document && root.document.currentScript;
     let version = '';
@@ -185,10 +189,15 @@
     /** Remove what the signed-out account left in this browser. */
     async function clearAfterSignOut() {
         try { root.sessionStorage.clear(); } catch (e) { /* unavailable */ }
-        // Of localStorage only the entry that names files of the account;
+        // Of localStorage only the entries about files and chats of the account;
         // preferences of the interface stay.
         try { root.localStorage.removeItem(SLICED_UPLOADS_KEY); } catch (e) { /* unavailable */ }
         try { root.localStorage.removeItem(OFFLINE_RECORDER_KEY); } catch (e) { /* unavailable */ }
+        try {
+            const keys = Array.from({ length: root.localStorage.length }, (_, i) => root.localStorage.key(i));
+            keys.filter((key) => CHAT_PREFIXES.some((prefix) => key.startsWith(prefix)))
+                .forEach((key) => root.localStorage.removeItem(key));
+        } catch (e) { /* unavailable */ }
         const results = await Promise.allSettled([clearDatabases(), tellWorker()]);
         // After the worker, so that nothing it was storing is left behind.
         await clearCaches().catch(() => {});

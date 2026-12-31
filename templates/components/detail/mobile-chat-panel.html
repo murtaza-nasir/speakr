@@ -2,34 +2,32 @@
      (components/assistant/chat.html). The composer is in the page only on
      this tab; it is one line high and grows with its text
      (composables/phone-layout.js). The chat has its own scrolling timeline,
-     so this pane fills the screen under the details block. With saved chats
-     (persistentMode) the action bar gains Chats and New chat, the title row
-     and stale notice come from components/detail/recording-chat-ui.html,
-     and the Chats sheet is components/phone/recording-sheets.html. -->
+     so this pane fills the screen under the details block. -->
 {% from 'components/assistant/chat.html' import assistant_chat with context %}
 {% from 'components/detail/recording-chat-footer.html' import recording_chat_footer with context %}
-{% from 'components/detail/recording-chat-ui.html' import recording_chat_mobile_header, recording_chat_banner, recording_chat_open_error with context %}
 {% from 'components/phone/_empty.html' import phone_empty %}
 {% set assistant_mark %}{% with avatar_size = 'lg' %}{% include 'includes/assistant_avatar.html' %}{% endwith %}{% endset %}
 <div v-if="mobileTab === 'chat'" class="ph-pane ph-pane--fill ph-chat" data-phone-pane="chat">
     <div v-if="(chatMessages && chatMessages.length > 0) || persistentMode" class="ph-acts ph-chat__acts" data-phone-acts="chat">
         <span class="assistant-scope"><i class="fas fa-file-audio" aria-hidden="true"></i><span v-text="t('assistant.scopeRecording')"></span></span>
         <span class="flex-1"></span>
-        <button v-if="persistentMode" type="button" class="ph-tbtn" data-phone-chats @click="openChatsFromMobile()"
-                :title="t('chatHistory.openChats')" :aria-label="t('chatHistory.openChats')">
-            <i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span v-text="t('chatHistory.title')"></span>
-        </button>
-        <button v-if="persistentMode" type="button" class="ph-tbtn" data-phone-new-chat @click="newChat()"
-                :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
-            <i class="fas fa-plus" aria-hidden="true"></i>
-        </button>
+        <template v-if="persistentMode">
+            <button type="button" class="ph-tbtn ph-tbtn--icon" data-phone-chats @click="openChatsSheet()"
+                    :title="t('chatHistory.openChats')" :aria-label="t('chatHistory.openChats')">
+                <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="ph-tbtn ph-tbtn--icon" data-phone-new-chat @click="newChat()"
+                    :title="t('chatHistory.newChat')" :aria-label="t('chatHistory.newChat')">
+                <i class="fas fa-plus" aria-hidden="true"></i>
+            </button>
+        </template>
         <button v-if="canExportChat(chatMessages) && !selectedRecording.incognito" type="button" class="ph-tbtn ph-tbtn--icon" data-phone-note="chat" @click="openChatAsNote" :title="t('chatExport.saveChatAsNote')" :aria-label="t('chatExport.saveChatAsNote')">
             <i class="fas fa-sticky-note" aria-hidden="true"></i>
         </button>
         <button v-if="chatMessages && chatMessages.length > 0 && !selectedRecording.incognito" type="button" class="ph-tbtn ph-tbtn--icon" data-phone-download="chat" @click="downloadChat" :title="t('buttons.downloadChat')" :aria-label="t('buttons.downloadChat')">
             <i class="fas fa-download" aria-hidden="true"></i>
         </button>
-        <button v-if="!persistentMode && chatMessages && chatMessages.length > 0" type="button" class="ph-tbtn" data-phone-clear-chat @click="clearChat" :title="t('tooltips.clearChat')">
+        <button v-if="!persistentMode" type="button" class="ph-tbtn" data-phone-clear-chat @click="clearChat" :title="t('tooltips.clearChat')">
             <i class="fas fa-eraser" aria-hidden="true"></i><span v-text="t('tooltips.clearChat')"></span>
         </button>
     </div>
@@ -40,9 +38,7 @@
                            download_if='!selectedRecording.incognito',
                            note='openAnswerAsNote',
                            note_if='noteExport.canExportAnswer(assistant.messages, index) && !selectedRecording.incognito',
-                           header=recording_chat_mobile_header,
-                           banner=recording_chat_banner,
-                           open_error=recording_chat_open_error,
+                           saved='persistentMode', phone=true,
                            footer=recording_chat_footer) %}
         {{ phone_empty('chat', "t('assistant.ask', { name: assistantName })", "t('assistant.recordingHint')", mark=assistant_mark) }}
     {% endcall %}

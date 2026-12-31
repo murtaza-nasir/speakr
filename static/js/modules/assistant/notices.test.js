@@ -24,6 +24,7 @@ describe('structured notice sentences', () => {
         expect(noticeSentence({ code: 'truncated' }, t))
             .toBe('The answer stopped at the output token limit.');
         expect(noticeSentence({ code: 'stopped' }, t)).toBe('The answer was stopped.');
+        expect(noticeSentence({ code: 'interrupted' }, t)).toBe('chatExport.noticeInterrupted');
         const escaped = noticeSentence(
             { code: 'connection', detail: 'socket\r\nclosed <tag> & more' },
             t,

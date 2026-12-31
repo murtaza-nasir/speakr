@@ -66,7 +66,7 @@ export function useRecordingRefresh(state, utils) {
             });
             if (full && full.text_versions && selectedRecording.value?.id === full.id
                 && TEXTS.some((field) => full.text_versions[field] !== before[field])) {
-                if (utils.onChatContextChanged) utils.onChatContextChanged('recording');
+                if (utils.onTranscriptChanged) utils.onTranscriptChanged();
                 showToast(t('textChanged.updated'), 'fa-sync-alt', 4000, 'info');
             }
         } catch (error) {

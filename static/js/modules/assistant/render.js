@@ -9,9 +9,10 @@
  * Every text the model wrote is set with textContent only.
  */
 
-import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceAvailable, sourceTitle } from './citations.js';
+import { PLACEHOLDER_RE, formatClock, numberAnswer, sourceTitle } from './citations.js';
 import { answerContent, answerNotice } from './notices.js';
 import { SOURCES_HEADING_RE } from './sources-tail.js';
+import { isOlderThan } from './turns.js';
 
 const TS_RE = /\[(\d{1,2}):(\d{2})(?::(\d{2}))?\]/g;
 // Notes about earlier answers that a model may echo back
@@ -61,7 +62,7 @@ function recordingHref(recordingId, seconds) {
 function marker(occurrence, opts) {
     const { t } = opts;
     if (occurrence.kind === 'library') {
-        if (!sourceAvailable(occurrence)) {
+        if (occurrence.available === false) {
             const el = document.createElement('span');
             el.className = 'chat-cite chat-cite--unavailable';
             el.title = t('chatHistory.unavailableSource');
@@ -94,7 +95,7 @@ function marker(occurrence, opts) {
 // "Sources (n)", which opens on click.
 const SOURCES_OPEN_MAX = 3;
 
-function sourcesList(sources, opts) {
+function sourcesList(sources, historical, opts) {
     const { t } = opts;
     const folded = sources.length > SOURCES_OPEN_MAX;
     const wrap = document.createElement(folded ? 'details' : 'div');
@@ -103,13 +104,11 @@ function sourcesList(sources, opts) {
     const label = document.createElement(folded ? 'summary' : 'div');
     label.className = 'chat-sources__label citation-refs__label';
     label.textContent = folded ? t('chat.sourcesCount', { count: sources.length }) : t('chat.sources');
-    if (opts.historical) {
+    if (historical) {
         const tag = document.createElement('span');
         tag.className = 'chat-sources__historical';
-        tag.textContent = typeof t === 'function' ? t('chatHistory.stale.historical') : 'Historical';
-        if (tag.textContent === 'chatHistory.stale.historical') tag.textContent = 'Historical';
-        label.appendChild(document.createTextNode(' '));
-        label.appendChild(tag);
+        tag.textContent = t('chatHistory.stale.historical');
+        label.append(' ', tag);
     }
     wrap.appendChild(label);
     const ol = document.createElement('ol');
@@ -117,7 +116,7 @@ function sourcesList(sources, opts) {
         const li = document.createElement('li');
         li.value = source.n;
         if (source.kind === 'library') {
-            if (!sourceAvailable(source)) {
+            if (source.available === false) {
                 const unavailable = document.createElement('span');
                 unavailable.className = 'chat-sources__title chat-sources__title--unavailable';
                 unavailable.textContent = t('chatHistory.unavailableSource');
@@ -201,12 +200,13 @@ function timestampChips(root, t) {
 /**
  * The HTML for an answer, numbered after `prior` (citations.priorNumbers).
  * Sets message.sources to the numbering shown. opts: {t, timestamps,
- * openRecordingId, historical}.
+ * openRecordingId, staleAt}; staleAt is the time of the last change of the
+ * transcript: the Sources of an answer before it are marked.
  */
 export function renderAnswer(message, prior, opts) {
     const content = answerContent(message);
     const notice = answerNotice(message, opts.t);
-    const { text, occurrences, sources } = numberAnswer(content, message.segmentSources, prior, message.persistedSources);
+    const { text, occurrences, sources } = numberAnswer(content, message.segmentSources, prior, message.librarySources);
     message.sources = sources;
     const html = window.renderMarkdownSafe(text);
     try {
@@ -230,7 +230,7 @@ export function renderAnswer(message, prior, opts) {
             el.textContent = notice;
             tpl.content.appendChild(el);
         }
-        if (sources.length) tpl.content.appendChild(sourcesList(sources, opts));
+        if (sources.length) tpl.content.appendChild(sourcesList(sources, isOlderThan(message, opts.staleAt), opts));
         return tpl.innerHTML;
     } catch (_) {
         if (notice) {

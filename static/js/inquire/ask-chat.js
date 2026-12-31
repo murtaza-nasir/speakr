@@ -1,161 +1,149 @@
 /**
- * Ask Ambrose saved chats: pure helpers for loading a saved Ask chat,
- * restoring its memory divider and context meter, and choosing the
- * polling window. Generic chat list, grouping, title and debounce helpers
- * live in modules/utils/chat-history-ui.js.
+ * Saved Ambrose chats on the Ask page: the shared controller
+ * (modules/composables/saved-chats.js) with what this page adds. A chat
+ * keeps the filters it was asked with, so other filters start another chat;
+ * older turns are folded into a memory; and the list is a rail beside the
+ * chat, or over it on a narrow page.
  */
 
-import { turnsFromServer } from '../modules/assistant/chat.js';
-import { priorNumbers, sourceAvailable, sourceTitle } from '../modules/assistant/citations.js';
-import { renderAnswer } from '../modules/assistant/render.js';
+import { useSavedChats, trapTabKey } from '../inquire-modules.js';
 
-/**
- * Convert saved-chat messages to the shared AssistantChat turn shape and
- * render their answer HTML locally. `render(turn, turns, index)` may be
- * supplied; outside a browser no HTML is rendered so the conversion stays
- * usable in node tests.
- */
-export function savedTurnsFromServer(rawMessages, options = {}) {
-    const turns = turnsFromServer(rawMessages);
-    const render = options && typeof options.render === 'function' ? options.render : null;
-    const translate = options && typeof options.t === 'function' ? options.t : (key) => key;
-    if (options && options.render === false) return turns;
-    for (let index = 0; index < turns.length; index += 1) {
-        const turn = turns[index];
-        if (!turn || turn.role !== 'assistant') continue;
-        try {
-            if (render) {
-                render(turn, turns, index);
-            } else if (typeof document !== 'undefined') {
-                turn.html = renderAnswer(turn, priorNumbers(turns, index), {
-                    t: translate, timestamps: false, openRecordingId: null,
-                });
-            }
-        } catch (_) { /* rendering unavailable (node tests) */ }
+const RAIL_KEY = 'speakr.chatHistoryRailOpen';
+const RAIL_BESIDE = '(min-width: 1280px)';
+
+/** Where verbatim history starts in the loaded messages: 0 when that is further up, -1 without a memory. */
+export function memoryDividerIndex(chat, messages) {
+    if (!chat.memory || chat.memory_start_seq == null) return -1;
+    return messages.findIndex((message) => message.id != null && message.seq >= chat.memory_start_seq);
+}
+
+/** The agent's context events, kept in the chat as the server keeps them. True when the event was one. */
+export function applyContextEvent({ chat, messages }, data) {
+    if (data.context_usage !== undefined) {
+        chat.context_usage = data.context_usage;
+    } else if (data.context_compacted) {
+        // Verbatim history now starts keep_last messages before the question
+        const question = messages.findLastIndex((message) => message.role === 'user');
+        const first = messages[Math.max(0, question - (data.context_compacted.keep_last || 0))];
+        chat.memory = data.context_compacted.memory || '';
+        chat.memory_start_seq = Math.max(chat.memory_start_seq || 0, first ? first.seq : 0);
+    } else if (data.conversation_memory) {
+        chat.memory = data.conversation_memory;
+    } else {
+        return false;
     }
-    return turns;
+    return true;
+}
+
+/** The recordings an answer cites, for the Word file; undefined for a question. */
+export function downloadSources(message, unavailable) {
+    if (message.role !== 'assistant' || !Array.isArray(message.sources)) return undefined;
+    return message.sources.filter((source) => source.kind === 'library').map((source) => ({
+        n: source.n,
+        title: source.available === false ? unavailable : source.title || ('#' + source.recording_id),
+        url: '/recordings/' + source.recording_id,
+    }));
 }
 
 /**
- * The divider and memory state of a loaded saved chat.
- *
- * `memory_start_seq` is the first verbatim message seq the server still sends
- * to the model. When the newest loaded page starts after it, the summarized
- * block sits above the loaded range and gets a pinned divider at the top.
+ * opts: {config, searchIn, render(), onShown(), focusInput(),
+ * onTurnedOff({messages, input}), closeFilters(), t, tc, toast, locale()}
  */
-export function memoryStateFromChat(chat, messages, previous = null) {
-    const keepOpen = !!(previous && previous.showMemory);
-    const empty = { memory: '', fromIndex: 0, dividerIndex: -1, showMemory: keepOpen, pinned: false };
-    if (!chat || typeof chat !== 'object') return empty;
-    const memory = typeof chat.memory === 'string' ? chat.memory : '';
-    const rawStart = chat.memory_start_seq;
-    if (rawStart === null || rawStart === undefined || rawStart === '' ||
-            !Number.isFinite(Number(rawStart))) {
-        return { memory, fromIndex: 0, dividerIndex: -1, showMemory: keepOpen, pinned: false };
-    }
-    const startSeq = Number(rawStart);
-    const list = Array.isArray(messages) ? messages : [];
-    if (list.length === 0) {
-        return { memory, fromIndex: 0, dividerIndex: -1, showMemory: keepOpen, pinned: false };
-    }
-    let firstIndex = -1;
-    for (let index = 0; index < list.length; index += 1) {
-        const message = list[index];
-        if (!message || message.seq === null || message.seq === undefined || message.seq === '') continue;
-        const seq = Number(message.seq);
-        if (!Number.isFinite(seq)) continue;
-        if (seq >= startSeq) {
-            firstIndex = index;
-            break;
-        }
-    }
-    if (firstIndex < 0) {
-        // Every loaded message is before the verbatim range (an older page).
-        return { memory, fromIndex: list.length, dividerIndex: -1, showMemory: keepOpen, pinned: false };
-    }
-    if (firstIndex === 0) {
-        const firstSeq = Number(list[0] && list[0].seq);
-        if (Number.isFinite(firstSeq) && firstSeq > startSeq) {
-            return { memory, fromIndex: 0, dividerIndex: -1, showMemory: keepOpen, pinned: true };
-        }
-        return { memory, fromIndex: 0, dividerIndex: 0, showMemory: keepOpen, pinned: false };
-    }
-    return { memory, fromIndex: firstIndex, dividerIndex: firstIndex, showMemory: keepOpen, pinned: false };
-}
+export function useAskChats(opts) {
+    const { ref, reactive, computed, watch, nextTick } = window.Vue;
+    const { searchIn, t } = opts;
 
-/** Apply a live `context_compacted` event the same way the legacy Ask page does. */
-export function memoryStateAfterCompaction(previous, messagesLength, sentFromIndex, data) {
-    const previousState = previous && typeof previous === 'object' ? previous : {};
-    const kept = Math.max(0, Number(data && data.keep_last) || 0);
-    const length = Number(messagesLength) || 0;
-    const sentFrom = Math.max(0, Number(sentFromIndex) || 0);
-    const newFrom = Math.max(sentFrom, length - 1 - kept);
-    return Object.assign({}, previousState, {
-        memory: data && typeof data.memory === 'string' ? data.memory : (previousState.memory || ''),
-        fromIndex: newFrom,
-        dividerIndex: newFrom,
-        pinned: false,
+    const filterKey = () => JSON.stringify(searchIn.fields());
+    let shownKey = filterKey();
+    const saved = useSavedChats({
+        ...opts,
+        scope: () => 'ask',
+        filters: () => searchIn.fields(),
+        onShown: (thread) => {
+            if (thread.chatId && thread.chat.filters) searchIn.setFilters(thread.chat.filters);
+            shownKey = filterKey();
+            opts.onShown();
+        },
     });
-}
+    const { active, enabled } = saved;
 
-/**
- * The library sources of one answer for the Word download, as {n, title, url}
- * in shown order. Unavailable or untitled library sources are omitted: there
- * is no live recording to link to and never an internal recording id.
- */
-export function libraryDownloadSources(message) {
-    if (!message || message.role !== 'assistant') return undefined;
-    const rendered = Array.isArray(message.sources) && message.sources.length
-        ? message.sources
-        : (Array.isArray(message.persistedSources) ? message.persistedSources : []);
-    const library = rendered.filter((s) => s && s.kind === 'library'
-        && s.recording_id !== null && s.recording_id !== undefined
-        && sourceAvailable(s) && sourceTitle(s));
-    if (!library.length) return undefined;
-    return library.map((s) => ({ n: s.n, title: sourceTitle(s), url: '/recordings/' + s.recording_id }));
-}
+    /** Start a chat; the text that was typed goes with the user. */
+    const startWith = (text) => {
+        saved.newChat();
+        if (text) active.value.input = text;
+    };
+    watch(filterKey, (key) => {
+        if (!enabled.value || key === shownKey) return;
+        shownKey = key;
+        const thread = active.value;
+        const { input } = thread;
+        if (thread.messages.length || thread.opening || thread.openError) {
+            thread.input = '';
+            startWith(input);
+            opts.toast(t('chatHistory.filtersChangedNewChat'), 'fa-info-circle', 4000, 'info');
+        } else {
+            thread.chatId = null;   // made with the filters before, and never used
+        }
+    });
 
-/**
- * Convert one saved Ask chat page to turns and restore its memory/context state.
- * `options.turns` may carry turns the chat store already converted and
- * rendered, so opening a saved chat converts and renders only once.
- */
-export function hydrateAskChat(chat, rawMessages, options = {}) {
-    const turns = options && Array.isArray(options.turns)
-        ? options.turns
-        : savedTurnsFromServer(rawMessages, options);
-    const memoryState = memoryStateFromChat(chat, turns, options.previousMemory || null);
-    const rawUsage = Number(chat && chat.context_usage);
-    const contextUsage = Number.isFinite(rawUsage) ? Math.max(0, Math.min(100, rawUsage)) : 0;
-    return { messages: turns, memoryState, contextUsage };
-}
+    // ------------------------------------------------------------ the rail
+    const wide = window.matchMedia(RAIL_BESIDE);
+    const railOverlay = ref(!wide.matches);
+    const railOpen = ref(wide.matches && localStorage.getItem(RAIL_KEY) !== '0');
+    wide.addEventListener('change', () => {
+        railOverlay.value = !wide.matches;
+        railOpen.value = wide.matches && localStorage.getItem(RAIL_KEY) !== '0';
+    });
+    const focus = (selector) => nextTick(() => document.querySelector(selector)?.focus());
+    const setRail = (open) => {
+        railOpen.value = open;
+        if (!railOverlay.value) localStorage.setItem(RAIL_KEY, open ? '1' : '0');
+    };
+    const closeRail = () => {
+        setRail(false);
+        focus('[data-chat-history-toggle]');
+    };
+    const toggleRail = () => {
+        if (railOpen.value) {
+            closeRail();
+            return;
+        }
+        opts.closeFilters();
+        setRail(true);
+        saved.lookForChanges();
+        focus('#chat-history-rail [data-chat-search]');
+    };
+    const onRailKeydown = (event) => {
+        if (!railOverlay.value) return;
+        if (event.key === 'Escape') closeRail();
+        else trapTabKey(event.currentTarget, event);
+    };
+    /** Close a list that covers the chat. */
+    const uncover = () => { if (railOverlay.value) railOpen.value = false; };
 
-/** True while the loaded chat has an active or streaming assistant row. */
-export function hasActiveStream(chat, messages) {
-    if (chat && chat.has_active_stream) return true;
-    return (Array.isArray(messages) ? messages : []).some((message) =>
-        message && message.role === 'assistant' && message.streaming);
-}
-
-/**
- * The `after_seq` for polling the open chat: include the streaming assistant
- * row itself so its changed partial content is fetched again, else everything
- * after the newest loaded seq.
- */
-export function pollAfterSeq(messages) {
-    const list = Array.isArray(messages) ? messages : [];
-    for (let index = list.length - 1; index >= 0; index -= 1) {
-        const message = list[index];
-        if (!message || message.role !== 'assistant' || !message.streaming) continue;
-        if (message.seq === null || message.seq === undefined || message.seq === '') continue;
-        const seq = Number(message.seq);
-        if (Number.isFinite(seq)) return Math.max(0, seq - 1);
-    }
-    let newest = 0;
-    for (const message of list) {
-        if (!message || message.seq === null || message.seq === undefined || message.seq === '') continue;
-        const seq = Number(message.seq);
-        if (Number.isFinite(seq)) newest = Math.max(newest, seq);
-    }
-    return newest;
+    return {
+        saved, uncover,
+        /** The saved chat on screen, or null with saved chats turned off. */
+        thread: () => (enabled.value ? active.value : null),
+        onEvent: (data, thread) => applyContextEvent(thread, data),
+        memoryState: reactive({
+            memory: computed(() => active.value.chat.memory || ''),
+            dividerIndex: computed(() => memoryDividerIndex(active.value.chat, active.value.messages)),
+            showMemory: false,
+        }),
+        contextUsage: computed(() => active.value.chat.context_usage || 0),
+        bindings: {
+            ...saved.bindings,
+            railOpen, railOverlay, toggleRail, closeRail, onRailKeydown,
+            selectChat: (chat) => {
+                uncover();
+                return saved.open(chat.id);
+            },
+            newChat: () => {
+                uncover();
+                saved.newChat();
+                opts.focusInput();
+            },
+        },
+    };
 }

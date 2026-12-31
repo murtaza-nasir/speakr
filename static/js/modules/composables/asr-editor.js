@@ -408,10 +408,9 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
             if (asrEditorSaving) asrEditorSaving.value = false;
         }
 
-        // Saved chats about this recording are stale after a transcript edit.
-        // The saveTranscriptionContent fallback reports its own save.
-        if (directTranscriptSave && session.field === 'transcription' && utils.onChatContextChanged) {
-            utils.onChatContextChanged('edit');
+        // saveTranscriptionContent reports its own save.
+        if (directTranscriptSave && session.field === 'transcription' && utils.onTranscriptChanged) {
+            utils.onTranscriptChanged();
         }
 
         // A failed save returned above: nothing was queued. Here the transcript
@@ -514,7 +513,7 @@ export function useAsrEditor(state, utils, { saveTranscriptionContent }) {
         waitForTrim(fetch, recordingId).then(async (result) => {
             if (result.state === 'completed') {
                 await refreshRecording(recordingId);
-                if (utils.onChatContextChanged) utils.onChatContextChanged('trim');
+                if (utils.onTranscriptChanged) utils.onTranscriptChanged();
                 showToast(t('asrEditor.trim.done'), 'fa-check-circle');
                 if (result.summary_queued) summaryFollowUp.started(recordingId);
             } else if (result.state === 'failed') {

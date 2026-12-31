@@ -165,7 +165,8 @@ function isOffline() {
  * utils: app utilities (t, tc, showToast, nextTick)
  * deps: injected t/tc/showToast/confirmDialog/fetchDetail/saveNote/now/getLocale/
  *       assistantName/renderMarkdown/getPageConfig/updateRecording/openTarget/canOpenTarget/
- *       onTargetUnavailable/isNotesEditorOpen/saveNotesAndContinue/focusEditor
+ *       onTargetUnavailable/isNotesEditorOpen/saveNotesAndContinue/focusEditor/
+ *       loadWholeChat (messages of a saved chat that are not loaded yet)
  */
 export function useNoteExport(state = {}, utils = {}, deps = {}) {
     const reactive = (typeof window !== 'undefined' && window.Vue && typeof window.Vue.reactive === 'function')
@@ -595,6 +596,7 @@ export function useNoteExport(state = {}, utils = {}, deps = {}) {
             if (!recording || recording.incognito === true || recording.id === 'incognito' || recording.id == null) {
                 return false;
             }
+            if (!fromAnswer && deps.loadWholeChat && !await deps.loadWholeChat()) return false;
             const messages = chatMessages.value;
             if (!canExportChat(messages)) return false;
             if (fromAnswer) {
