@@ -5020,6 +5020,9 @@
         "1": "Frühere Versionen eines Transkripts, einer Zusammenfassung oder von Notizen können verglichen und wiederhergestellt werden. Wählen Sie dazu „Versionsverlauf“ im Menü einer Aufnahme.",
         "2": "Wurde ein Text während der Bearbeitung in einem anderen Tab oder von einer anderen Person geändert, werden Sie gefragt, bevor der neuere Text ersetzt wird.",
         "3": "Sie können Ambrose fragen, wie oft ein Wort oder ein Ausdruck gesagt wurde und von wem."
+      },
+      "0_12_21": {
+        "1": "Sie können eine Antwort oder einen ganzen Chat mit Ambrose in den Notizen einer Aufnahme speichern. Wählen Sie dazu das Notizsymbol im Chat."
       }
     }
   },

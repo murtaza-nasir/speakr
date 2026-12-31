@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.20: version history for transcripts, summaries and notes"
-    Earlier versions of a text can be compared and restored. The version history is off by default and can be turned on by an administrator.
+!!! success "Latest Release: v0.12.21: Ambrose chats can be saved as notes"
+    An answer or a whole chat with Ambrose can be saved to the notes of a recording.
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.20) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.21) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,10 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.21"
+    - An answer or a whole chat with Ambrose can now be saved to the notes of a recording. The text can be added at the end or at the start of the notes, or in place of the current notes.
+    - Questions about a recording that are sent through the API are now counted toward the monthly token budget of the user.
+
 !!! info "Version 0.12.20"
     - Version history: earlier versions of transcripts, summaries and notes can be kept, compared and restored by the owner of a recording. An administrator can turn on the version history with `ENABLE_VERSION_HISTORY=true`.
     - If a transcript, a summary or notes were changed elsewhere during an edit, a confirmation is now required before the newer text is replaced.
@@ -145,12 +149,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - With `LIVE_TEXT_AS_TRANSCRIPT=true`, the live text is used as the transcript, without a second transcription of the recording. When speaker labels are on, version 0.7.1 or later of the WhisperX ASR service is required.
     - The live text of a running recording can be read through the API.
     - Approval by an administrator can be required for new accounts (`REGISTRATION_REQUIRES_APPROVAL=true`).
-
-!!! info "Version 0.12.17"
-    - Security: session cookies are now sent only over HTTPS when `APP_BASE_URL` is an https address. If users also sign in over plain HTTP, set `SESSION_COOKIE_SECURE=false` before the update.
-    - Security: Speakr can no longer be started with a placeholder from the example files as `SECRET_KEY`. For a key shorter than 32 bytes, a warning is logged at startup.
-    - Security: for LDAP users without a Speakr account, the limit for wrong passwords is now shared by all worker processes.
-    - Fixed: processing could be blocked by a damaged audio file without a duration.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

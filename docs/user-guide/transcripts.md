@@ -335,17 +335,17 @@ A conversation has four export options:
 
 **Copy a response**: The copy button on a response copies that response to your clipboard as markdown, with a notice when the answer is incomplete.
 
-**Download the chat**: The download button in the panel header saves the whole conversation as a Microsoft Word (.docx) file named after the recording, such as `chat-Weekly-Sync.docx`. Model reasoning is included when the responses have it.
+**Download the chat**: The download button in the panel header saves the whole conversation as a Microsoft Word (.docx) file named after the recording, such as `chat-Weekly-Sync.docx`. Model reasoning is included if available.
 
 **Download one response**: Each response has a download button beside its copy button. With it, that response and the question before it are saved as a Word file, such as `chat-Weekly-Sync-response.docx`. Model reasoning is included when the response has it, as in the chat download.
 
-**Save as note**: The note button in the panel header adds the whole chat to the notes of the recording, and the note button under a response adds that response and its question. See [Saving a chat as a note](ambrose.md#saving-a-chat-as-a-note).
+**Save as note**: Select the note button in the panel header to add the whole chat to the notes of the recording, or the note button under a response to add that response and its question. See [Saving a chat as a note](ambrose.md#saving-a-chat-as-a-note).
 
 These exports are useful when you have used Ambrose to extract specific insights or conduct a detailed analysis of the recording, allowing you to preserve and share your findings without having to recreate the conversation.
 
 ## Adding and Managing Notes
 
-The Notes tab is your personal workspace for adding context and thoughts about the recording. You can also save chats and answers from Ambrose there. Users you share a recording with inside Speakr do not see your notes. A public link shows the notes of your own recording if **Share notes** is on for that link. This is different from summaries, which are shared with all users who have access to the recording.
+The Notes tab is your personal workspace for adding context and thoughts about the recording. You can also save chats and answers from Ambrose there. Your notes are not visible to users you share a recording with inside Speakr. The notes of your own recording are also shown on a public link if **Share notes** is on for that link. Summaries, in contrast, are visible to all users who have access to the recording.
 
 **Important: Notes are Personal, Summaries are Shared**
 

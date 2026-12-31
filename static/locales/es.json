@@ -5020,6 +5020,9 @@
         "1": "Puedes comparar y restaurar versiones anteriores de una transcripción, un resumen o unas notas. Elige «Historial de versiones» en el menú de una grabación.",
         "2": "Si un texto se modificó en otra pestaña o por otra persona mientras lo editabas, se te pregunta antes de reemplazar el texto más reciente.",
         "3": "Puedes preguntar a Ambrose cuántas veces se dijo una palabra o una frase, y quién la dijo."
+      },
+      "0_12_21": {
+        "1": "Puedes guardar una respuesta o un chat completo con Ambrose en las notas de una grabación. Elige el icono de nota en el chat."
       }
     }
   },

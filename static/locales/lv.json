@@ -5020,6 +5020,9 @@
         "1": "Varat salīdzināt un atjaunot transkripta, kopsavilkuma vai piezīmju iepriekšējās versijas. Ieraksta izvēlnē izvēlieties “Versiju vēsture”.",
         "2": "Ja rediģēšanas laikā teksts ir mainīts citā cilnē vai to ir mainījusi cita persona, pirms jaunākā teksta aizstāšanas tiek prasīts apstiprinājums.",
         "3": "Varat jautāt Ambrose, cik reižu un kurš ir teicis kādu vārdu vai frāzi."
+      },
+      "0_12_21": {
+        "1": "Varat saglabāt atbildi vai visu tērzēšanu ar Ambrose ieraksta piezīmēs. Tērzēšanā izvēlieties piezīmes ikonu."
       }
     }
   },

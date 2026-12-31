@@ -5020,6 +5020,9 @@
         "1": "You can compare and restore earlier versions of a transcript, a summary or notes. Choose Version history in the menu of a recording.",
         "2": "If a text was changed in another tab or by another person while you were editing, you are asked before the newer text is replaced.",
         "3": "You can ask Ambrose how often a word or phrase was said, and by whom."
+      },
+      "0_12_21": {
+        "1": "You can save an answer or a whole chat with Ambrose to the notes of a recording. Choose the note icon in the chat."
       }
     }
   },
