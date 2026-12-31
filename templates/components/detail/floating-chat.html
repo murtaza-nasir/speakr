@@ -6,6 +6,8 @@
        - 'dock-right' : overlays the right rail
        - 'dock-full'  : overlays both content columns (never under the
                        sidebar or bottom audio player)
+     The phone layout has its own chat (mobile-chat-panel.html); two of them
+     in the page would share one set of element refs.
 
      Header carries the dock targets (◧ left, ▢ full, ◨ right) plus a
      close button. A SE-corner resize handle is shown in floating mode.
@@ -15,7 +17,7 @@
 {% from 'components/assistant/chat-list.html' import chat_list with context %}
 {% from 'components/detail/chat-import.html' import chat_import_actions with context %}
 <Teleport to="body">
-    <div v-if="currentView === 'detail' && selectedRecording" class="floating-chat-root">
+    <div v-if="currentView === 'detail' && selectedRecording && !isMobile" class="floating-chat-root">
         <!-- FAB (collapsed). Position is derived from the same
              #mainContentColumns rect that the floating/docked panel
              uses, so the FAB sits just inside the bottom-right of the
