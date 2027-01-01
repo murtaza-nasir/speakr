@@ -495,9 +495,11 @@ def test_tokens_stay_refused_without_ldap_until_the_next_sign_in(directory, monk
 def test_the_user_list_of_administrators_names_turned_off_accounts(directory):
     uid, _plain = _turned_off(directory)
     admin = _session_client(_local(is_admin=True))
-    rows = admin.get("/admin/users", query_string={"per_page": 100}).get_json()["users"]
-    assert {r["id"]: r["directory_disabled"] for r in rows}[uid] is True
-    assert sum(r["directory_disabled"] for r in rows) == 1
+    on = _local()
+    for account, off in ((uid, True), (on, False)):
+        # By name: the database of a full run has more accounts than one page
+        rows = admin.get("/admin/users", query_string={"search": get_user(account).username}).get_json()["users"]
+        assert [(r["id"], r["directory_disabled"]) for r in rows] == [(account, off)]
 
 
 def test_a_turned_off_account_cannot_sign_in_through_sso(directory):
