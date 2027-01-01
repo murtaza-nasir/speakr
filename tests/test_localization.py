@@ -526,7 +526,10 @@ def test_every_locale_has_every_file_size_unit():
 # in 'detail'. These codes are listed here so the check still rejects every
 # human-readable literal.
 API_LITERAL = re.compile(r"""['"](?:error|message)['"]\s*:\s*[fFrR]?['"]""")
-API_LITERAL_CODES = {'asr_provider_http_error', 'asr_provider_unreachable'}
+# invalid_request and server_error: the OAuth error codes that OIDC Back-Channel
+# Logout 1.0 (section 2.8) prescribes for the answer to the identity provider
+# at /auth/sso/backchannel-logout; no person reads them.
+API_LITERAL_CODES = {'asr_provider_http_error', 'asr_provider_unreachable', 'invalid_request', 'server_error'}
 API_LITERAL_CODE = re.compile(r"""['"]error['"]\s*:\s*['"]([a-z0-9_]+)['"]""")
 
 

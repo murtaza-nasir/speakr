@@ -130,9 +130,9 @@ A group in `SSO_ADMIN_GROUPS` is not allowed to sign in by that alone. With `SSO
 ### How the claim is read
 
 - The claim is looked up by its exact name first, so a namespaced claim such as `https://example.com/groups` is found. A name that is not a claim is then read as a path with dots: `realm_access.roles` is the `roles` entry of the `realm_access` claim.
-- The claim is taken from the ID token. When a group rule is set and the ID token lacks the claim, the UserInfo endpoint is requested for it.
+- The claim is taken from the ID token. When a group rule is set and the ID token lacks the claim, the UserInfo endpoint is requested for it. The answer counts only when its `sub` is the `sub` of the ID token. When the request fails or the `sub` differs, the sign-in is refused: the groups are not read as empty. The refusal is recorded with the reason `sso_groups_unavailable`.
 - The claim is a list of strings. A claim that is one string is read as one group and is never split at spaces or commas.
-- Values are compared exactly, after spaces at both ends are removed. Upper and lower case count: `Staff` does not match `staff`, and an object ID is written as the provider sends it.
+- Values are compared after spaces at both ends are removed, and letter case is ignored: `Staff` matches `staff`, and an object ID matches in upper or lower case. The group lists of LDAP are compared in the same way.
 - The groups of a setting are separated by commas, so a group whose name has a comma cannot be listed.
 - A missing claim is read as no group at all. With `SSO_ALLOWED_GROUPS`, the sign-in is refused, and with `SSO_ADMIN_GROUPS`, the user is not an administrator. In both cases, a line that names the missing claim is written to the Speakr log at WARNING level.
 
@@ -161,16 +161,21 @@ An account that exists already is not deleted or changed when its user leaves th
 
 With `SSO_ADMIN_GROUPS` set, the admin right is set at each SSO sign-in, in the browser and in the native mobile app through the server: a member of a listed group becomes an administrator, and every other user loses the admin right. A new account of a member is an administrator from its first sign-in.
 
-- The admin right is never taken from the last administrator. A warning is written to the log, and the account stays an administrator.
+- The admin right is never taken from the last administrator, nor from the account of `ADMIN_USERNAME` (the administrator that Speakr creates at the first start; when `ADMIN_EMAIL` is set, its address must match too). A warning is written to the log, and the account stays an administrator.
 - A sign-in with a password changes nothing. An administrator who signs in with a password only, such as the account from `ADMIN_USERNAME`, is not affected and remains as emergency access.
 - Linking an account under **Account > Sign-in & security** changes nothing. The rule applies at the next SSO sign-in of the linked account.
-- An SSO access token and the token exchange never change the admin right.
+- An SSO access token and the token exchange never change the admin right of an existing account. An account that the token exchange creates (see [Accounts that do not exist yet](#accounts-that-do-not-exist-yet)) gets the admin right from the groups of the access token.
 - A change made in **User Management** to an account that signs in with SSO lasts until the next SSO sign-in of that account.
 - Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `sso_groups`.
 
 ### When membership is checked
 
 Membership is checked at the sign-in, and for an SSO access token at each request. A browser session that is running and the API tokens of an account, including tokens from the token exchange and the token of the native mobile app, are not checked again. After a user is removed from a group at the provider, the session and the tokens keep working until the session ends or the tokens expire or are revoked. The same holds for the admin right, which changes at the next SSO sign-in.
+
+Two mechanisms end access sooner:
+
+- A logout at the provider ends the Speakr browser sessions of that sign-in, through [back-channel logout](#back-channel-logout).
+- When the provider takes its users from an LDAP directory or Active Directory, and Speakr has LDAP sign-in on with the same directory, the [directory check](ldap-setup.md#directory-check) turns off the accounts of the directory whose entry is gone or outside `LDAP_ALLOWED_GROUPS`, and it ends their sessions and deletes their API tokens. The check finds accounts that are linked to a directory entry, that is, accounts that signed in with LDAP at least once.
 
 ### Microsoft Entra ID
 
@@ -263,7 +268,7 @@ Apps that sign users in through the same OIDC provider as Speakr can call the Sp
 - A tool server connection that sends each user's own access token on every call, such as Open WebUI with the **System OAuth** connection type.
 - An app that works in the background, such as a mail client that syncs on a schedule. A short-lived access token is not enough there, so the app exchanges the access token once for a normal Speakr API token at `POST /api/v1/tokens/exchange` and stores that token.
 
-The feature is off by default. Seven settings control it. Each can be set in **System Settings** or in `.env` (see [Settings That Fall Back to .env](system-settings.md#settings-that-fall-back-to-env)), and a value saved in System Settings takes effect without a restart.
+The feature is off by default. Eight settings control it. Each can be set in **System Settings** or in `.env` (see [Settings That Fall Back to .env](system-settings.md#settings-that-fall-back-to-env)), and a value saved in System Settings takes effect without a restart.
 
 | Setting | Variable in `.env` | Default | Meaning |
 |---|---|---|---|
@@ -273,6 +278,7 @@ The feature is off by default. Seven settings control it. Each can be set in **S
 | `sso_api_scopes` | `SSO_API_SCOPES` | `read` | Comma-separated [scopes](../user-guide/api-tokens.md#scopes) that a request with an SSO access token has. A token created through the exchange may have these scopes and no others. `full` is not accepted here, and unknown names are ignored. |
 | `sso_api_client_names` | `SSO_API_CLIENT_NAMES` | empty | Display names for client IDs, as `client_id=Name` pairs separated by commas or new lines, for example `abc123=Open WebUI`. The name is shown in **Account settings > API tokens** for a token created through the exchange. Malformed pairs are ignored, and a name is cut to 60 characters. |
 | `sso_api_client_scopes` | `SSO_API_CLIENT_SCOPES` | empty | Scope limits per client ID, as `client_id=scope1 scope2` pairs separated by commas or new lines. The scopes of a pair are separated by spaces, `+` or `\|`. See [Scopes per app](#scopes-per-app). |
+| `sso_api_exchange_provisioning` | `SSO_API_EXCHANGE_PROVISIONING` | `false` | Creates the Speakr account of a person at the token exchange, when the person has none yet. See [Accounts that do not exist yet](#accounts-that-do-not-exist-yet). |
 | `sso_api_subject_claim` | `SSO_API_SUBJECT_CLAIM` | `sub` | The claim of an access token by which the user is found: `sub` or `oid`. With `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Set `oid` for Microsoft Entra ID, as described in [Entra ID with Open WebUI](#entra-id-with-open-webui). Any other value is read as `sub`. |
 
 `sso_api_scopes` applies to every allowed client that `sso_api_client_scopes` does not list. Give it the largest set that any of those apps needs.
@@ -327,17 +333,35 @@ A request with an SSO access token is treated like a request with an API token t
 
 ### Accounts that do not exist yet
 
-A Speakr account is created only when a person signs in to Speakr with SSO, under the rules of `SSO_AUTO_REGISTER`. A valid access token for a person who has no Speakr account is refused. On the exchange, the refusal has its own code. On every other route, the answer is the same `401` as for an invalid token, and the reason is written to the log at INFO level.
+By default, a Speakr account is created only when a person signs in to Speakr with SSO, under the rules of `SSO_AUTO_REGISTER`. A valid access token for a person who has no Speakr account is refused. On the exchange, the refusal has its own code. On every other route, the answer is the same `401` as for an invalid token, and the reason is written to the log at INFO level.
+
+With `sso_api_exchange_provisioning` on, the token exchange creates the account instead, as a first SSO sign-in to Speakr would. In a suite of apps on one provider, a person who signs in to the mail app is then connected to Speakr without a separate Speakr sign-in. The account is created only at `POST /api/v1/tokens/exchange`, for a client in `sso_api_exchange_clients`, and only when every condition below holds:
+
+- SSO is on, `SSO_AUTO_REGISTER` is on, and the access token passes every check of [How an access token is checked](#how-an-access-token-is-checked).
+- With `SSO_ALLOWED_GROUPS` set, the groups claim of the access token holds one of the groups. The groups are read from the access token only.
+- The token has an `email` claim, and with `SSO_REQUIRE_VERIFIED_EMAIL=true` (the default) an `email_verified` claim that is true. When the token lacks the email, the name, the username or the verification, Speakr requests them from the UserInfo endpoint of the provider with the same access token. The answer counts only when its `sub` is the subject of the token, and it fills gaps only: a claim of the token is never replaced.
+- The domain of the email address is allowed by `SSO_ALLOWED_DOMAINS`.
+- No Speakr account has this email address. An existing account is never linked at the exchange, whatever the account is linked to.
+
+The new account stores the subject of the token, and the tenant ID and object ID of Microsoft Entra ID when the token has `tid` and `oid`. The default quota and the defaults for new users apply, and the admin right is taken from `SSO_ADMIN_GROUPS`. The creation is recorded in the [audit log](audit-log.md) as `auth.sso.provisioned` with the client ID. With `REGISTRATION_REQUIRES_APPROVAL=true`, the account is created pending, no API token is given, and the exchange is refused until an administrator approves the account.
+
+The refusals of the exchange:
 
 | Status | `code` | Meaning |
 |---|---|---|
-| `403` | `sso_registration_closed` | No account has this subject. The person signs in to Speakr once with SSO. |
-| `403` | `sso_exchange_not_allowed` | No account has this subject, and the client of the token may not exchange. |
-| `409` | `sso_link_required` | The token carries a verified `email` claim, and an account with this email exists that is not linked to this subject. The person signs in to Speakr once with SSO, which links the account through the usual rules. |
+| `403` | `sso_registration_closed` | No account has this subject, and accounts are not created at the exchange (`sso_api_exchange_provisioning` or `SSO_AUTO_REGISTER` is off). The person signs in to Speakr once with SSO. |
+| `403` | `sso_exchange_not_allowed` | The client of the token may not exchange. |
+| `409` | `sso_link_required` | An account with the email address of the token (or of the UserInfo answer) exists and is not linked to this subject. The person signs in to Speakr once with SSO, which links the account through the usual rules. |
+| `403` | `sso_group_not_allowed` | Account creation only: the token holds none of `SSO_ALLOWED_GROUPS`. |
+| `403` | `sso_email_missing` | Account creation only: neither the token nor the UserInfo answer has an email address. |
+| `403` | `sso_email_not_verified` | Account creation only: the email address is not verified. |
+| `403` | `sso_domain_not_allowed` | Account creation only: the domain of the email address is not in `SSO_ALLOWED_DOMAINS`. |
+| `403` | `sso_approval_pending` | The account waits for the approval of an administrator. |
+| `502` | `sso_userinfo_failed` | Account creation only: the UserInfo endpoint did not answer, or its `sub` is not the subject of the token, and the email address or its verification is missing from the token. |
 
-The `email` claim of the token only selects between `sso_link_required` and `sso_registration_closed`. It never links an account and never grants access. A token without a verified `email` claim gets `sso_registration_closed`.
+Each refusal of an account creation is recorded as `auth.login.failed` with `method` set to `sso_token` and the code as the reason. With provisioning off, the `email` claim of the token only selects between `sso_link_required` and `sso_registration_closed`; it never links an account and never grants access.
 
-An app with no token yet reads at `GET /api/v1/sso/status`, which needs no authentication, whether the exchange is available (see [SSO Status](../user-guide/api-reference.md#sso-status)).
+An app with no token yet reads at `GET /api/v1/sso/status`, which needs no authentication, whether the exchange is available and whether accounts are created at the exchange (see [SSO Status](../user-guide/api-reference.md#sso-status)).
 
 ### Enabling it for Open WebUI
 
@@ -385,9 +409,49 @@ The access token of Open WebUI is now issued for the Speakr API, so it cannot be
 1. In the provider, look up the client ID of the app.
 2. In Speakr, add that client ID to `sso_api_allowed_clients`, separated by a comma from any other client ID, and to `sso_api_exchange_clients`. Make sure that `sso_api_scopes` holds every scope the app asks for, for example `read,write,upload`. Set `sso_api_tokens_enabled` to true.
 3. The app sends the user's access token once to `POST /api/v1/tokens/exchange` (see [Token Exchange](../user-guide/api-reference.md#token-exchange)) and stores the API token it receives.
-4. Each user signs in to Speakr with SSO once, so that the account is created or linked.
+4. Each user signs in to Speakr with SSO once, so that the account is created or linked. With `sso_api_exchange_provisioning` on, the account of a person without one is created at the exchange instead.
 
 A token created this way appears in the user's **Account settings > API tokens** with the note **Created through SSO by** and the name of the app from `sso_api_client_names`, or its client ID when no name is set. It counts toward the per-account token limit, and the user can revoke it there like any other token. Turning the feature off stops access with SSO access tokens and further exchanges. Tokens created earlier through the exchange keep working until they expire or are revoked.
+
+### Speakr and Mailr on one provider
+
+Mailr connects the Speakr account of a person when the person signs in to Mailr with SSO. For that, both apps sign in through the same provider, with the same issuer, and each has its own client at the provider.
+
+In the provider:
+
+- The access tokens of the Mailr client hold the groups claim when Speakr uses `SSO_ALLOWED_GROUPS` (for Keycloak, a group membership mapper with **Add to access token** on).
+- The access tokens of the Mailr client are accepted at the UserInfo endpoint of the provider, when Speakr creates accounts at the exchange. Mailr asks for the `openid` scope, which most providers need for that.
+- The back-channel logout URL of the Speakr client is `https://<speakr>/auth/sso/backchannel-logout` (see [Back-channel logout](#back-channel-logout)).
+
+In Speakr (**System Settings**, or `.env`):
+
+```
+SSO_API_TOKENS_ENABLED=true
+SSO_API_ALLOWED_CLIENTS=<mailr-client-id>
+SSO_API_EXCHANGE_CLIENTS=<mailr-client-id>
+SSO_API_CLIENT_NAMES=<mailr-client-id>=Mailr
+SSO_API_SCOPES=read,write,upload
+SSO_API_EXCHANGE_PROVISIONING=true
+```
+
+In Mailr, under **Admin > Integrations > Speakr**, enter the address of Speakr, turn on **Connect Speakr when people sign in**, and select **Check**. The check reads `GET /api/v1/sso/status` and reports whether the exchange is on, whether accounts are created at the exchange and whether the Mailr client is allowed.
+
+The group lists of both apps are compared without letter case, and both apply the same rules to a claim that is missing or that is one string. When both apps also read the same LDAP directory or Active Directory, both turn off accounts whose entry is gone or outside the allowed groups (see [Directory check](ldap-setup.md#directory-check)).
+
+## Back-channel logout
+
+Speakr accepts [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) at `POST /auth/sso/backchannel-logout`. The route is on whenever SSO is on. Enter `https://<speakr>/auth/sso/backchannel-logout` as the back-channel logout URL of the Speakr client at the provider (in Keycloak: **Clients > speakr > Settings > Logout settings**, with **Backchannel logout session required** on).
+
+When a person signs out at the provider, or an administrator ends the sessions of a person there, the provider sends a signed logout token:
+
+- With a `sid` claim, the Speakr browser sessions that were started with that SSO session end, also when **Remember me** was ticked.
+- With a `sub` claim and no `sid`, every browser session of that account ends.
+
+API tokens, including tokens from the token exchange, stay valid; revoke them in **Account settings > API tokens** or **Admin > Users**.
+
+The token is accepted only when it is signed with an asymmetric algorithm by a key of the provider, its issuer is the issuer of the provider, its audience includes `SSO_CLIENT_ID`, `iat` is at most ten minutes old, an `exp` claim has not passed, the `events` claim holds `http://schemas.openid.net/event/backchannel-logout`, and it has no `nonce`. The answer is `200` for an accepted token, also when no session matches, and `400` otherwise. Each logout that ends sessions is recorded in the [audit log](audit-log.md) as `auth.sso.backchannel_logout`.
+
+Browser sessions that were started before the upgrade to this version are not tied to an SSO session, so a logout token with a `sid` does not end them. A logout token with a `sub`, or the next sign-in, covers those sessions.
 
 ## Native Mobile Apps
 

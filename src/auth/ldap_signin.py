@@ -214,13 +214,16 @@ def log_startup(log) -> None:
         log.error("LDAP sign-in is off although LDAP_ENABLED=true: %s", "; ".join(problems))
         return
     host, port, _ssl = _endpoint(cfg)
+    from src.auth.ldap_sync import sync_minutes
+    minutes = sync_minutes()
     log.info("LDAP sign-in is on: server %s:%s (%s), user base %s, id attribute %s, "
              "auto-registration %s, linking by email %s, nested groups %s, "
-             "%d allowed and %d administrator groups",
+             "%d allowed and %d administrator groups, directory check %s",
              host, port, transport(cfg), cfg["user_base"], cfg["id_attribute"],
              "on" if cfg["auto_register"] else "off", "on" if cfg["link_by_email"] else "off",
              "on" if cfg["nested_groups"] else "off",
-             len(cfg["allowed_groups"]), len(cfg["admin_groups"]))
+             len(cfg["allowed_groups"]), len(cfg["admin_groups"]),
+             f"every {minutes} minutes" if minutes else "off")
     for warning in config_warnings(cfg):
         log.warning("LDAP: %s", warning)
     from src.auth.sso import get_sso_config, is_sso_enabled
@@ -409,16 +412,53 @@ class Directory:
             self.connection = None
         return False
 
+    def _attributes(self) -> list:
+        attributes = []
+        for key in ("id_attribute", "email_attribute", "name_attribute", "username_attribute",
+                    "group_attribute"):
+            if self.cfg[key].lower() not in (a.lower() for a in attributes):
+                attributes.append(self.cfg[key])
+        return attributes
+
+    def find_id(self, ldap_id: str) -> Optional[DirectoryEntry]:
+        """The entry with this stable ID under LDAP_USER_BASE, for the
+        directory check (src/auth/ldap_sync.py); None when it is gone.
+
+        objectGUID is searched by its bytes. An answer that is not a result
+        or noSuchObject raises LdapUnavailable, so that a failing search is
+        never read as an entry that is gone."""
+        from ldap3 import SUBTREE
+        from ldap3.utils.conv import escape_filter_chars
+
+        cfg = self.cfg
+        attribute = cfg["id_attribute"]
+        if attribute.lower() == "objectguid":
+            try:
+                value = "".join(f"\\{b:02x}" for b in uuid.UUID(ldap_id).bytes_le)
+            except ValueError:
+                return None
+        else:
+            value = escape_filter_chars(ldap_id)
+        try:
+            self.connection.search(cfg["user_base"], f"({attribute}={value})", search_scope=SUBTREE,
+                                   attributes=self._attributes(), size_limit=2,
+                                   time_limit=int(cfg["timeout"]))
+        except Exception as e:
+            raise LdapUnavailable(f"the entry search failed: {type(e).__name__}") from None
+        code = (self.connection.result or {}).get("result")
+        # 4 is sizeLimitExceeded, 32 noSuchObject.
+        if code not in (0, 4, 32):
+            raise LdapUnavailable(f"the entry search under LDAP_USER_BASE failed: {_result_text(self.connection)}")
+        found = [entry for entry in (_entry(cfg, item) for item in _entries(self.connection))
+                 if entry.ldap_id == ldap_id]
+        return found[0] if len(found) == 1 else None
+
     def find_user(self, login: str) -> Optional[DirectoryEntry]:
         """The entry of a login; None when no entry matches."""
         from ldap3 import SUBTREE
 
         cfg = self.cfg
-        attributes = []
-        for key in ("id_attribute", "email_attribute", "name_attribute", "username_attribute",
-                    "group_attribute"):
-            if cfg[key].lower() not in (a.lower() for a in attributes):
-                attributes.append(cfg[key])
+        attributes = self._attributes()
         try:
             self.connection.search(cfg["user_base"], user_filter(cfg, login), search_scope=SUBTREE,
                                    attributes=attributes, size_limit=2, time_limit=int(cfg["timeout"]))
@@ -841,9 +881,19 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
         logger.warning("LDAP sign-in refused for %s: account %s is pending administrator approval",
                        entry.dn, user.id)
         return user, REFUSAL_PENDING
+    if user is not None and how != "linked" and user.directory_disabled:
+        # Turned off for another entry; this entry does not turn it on.
+        logger.warning("LDAP sign-in refused for %s: user %s has the email of the entry and was "
+                       "turned off by the directory check", entry.dn, user.id)
+        return user, REFUSAL_ACCOUNT
 
     try:
         if how == "linked":
+            if user.directory_disabled_at is not None:
+                # Turned off by the directory check, and let in by the
+                # directory again: on again (src/auth/ldap_sync.py).
+                from src.auth.ldap_sync import enable_again
+                enable_again(user)
             _update_profile(user, entry)
         elif how == "email":
             reason = _link_refusal(cfg, user)

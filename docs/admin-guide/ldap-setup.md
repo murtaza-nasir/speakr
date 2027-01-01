@@ -48,6 +48,7 @@ Set the variables in `.env` (see section 21 of the reference, `config/env.exampl
 | `LDAP_AUTO_REGISTER` | `true` | Creates a Speakr account at the first sign-in of a user. |
 | `LDAP_LINK_BY_EMAIL` | `true` | Links an existing Speakr account with the same email address at the first sign-in. |
 | `LDAP_TIMEOUT` | `10` | Seconds to wait for a connection and for each answer (1 to 120). |
+| `LDAP_SYNC_MINUTES` | `60` | Minutes between two [directory checks](#directory-check) of the accounts of the directory. `0` turns the check off. |
 
 LDAP sign-in is on when `LDAP_ENABLED=true` and `LDAP_URL`, `LDAP_BIND_DN`, `LDAP_BIND_PASSWORD` and `LDAP_USER_BASE` are set. An anonymous search is not supported.
 
@@ -118,6 +119,7 @@ A sign-in is refused, with the cause in the log, in these cases:
 - The account with that email address is linked to SSO. An LDAP sign-in would be a second way in that bypasses the identity provider. Unlink SSO on the Account page of that account first if LDAP is the intended sign-in.
 - The account with that email address is linked to another directory entry.
 - `LDAP_AUTO_REGISTER=false` and no account exists. The password is then not sent to the directory at all.
+- The account was turned off by the [directory check](#directory-check) and is found by email address. An account that the check turned off is turned on again only through its own directory entry.
 - The account is pending administrator approval while `REGISTRATION_REQUIRES_APPROVAL=true`. The account is not linked or changed, and the admin right from `LDAP_ADMIN_GROUPS` is not updated. After an administrator approves the account in **Admin > Users**, the next LDAP sign-in is accepted. See [Approving New Accounts](user-management.md#approving-new-accounts).
 
 With `LDAP_LINK_BY_EMAIL` the email attribute of the directory is trusted. Use it only when users cannot change their own `mail` attribute; in a directory where they can, a user could enter the address of another person and receive that account. Active Directory does not let users change `mail` by default.
@@ -144,10 +146,27 @@ The [sign-in lock](system-settings.md) of Speakr applies to LDAP sign-ins and is
 LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recording Team
 ```
 
-- Letter case is ignored. A CN matches a group of that name in any container, so use the full DN when the same group name exists in more than one place.
+- Letter case is ignored, as in the group lists of SSO. A CN matches a group of that name in any container, so use the full DN when the same group name exists in more than one place.
 - With `LDAP_ALLOWED_GROUPS` set, a user in none of the groups is refused, also when the Speakr account already exists. A user whose entry has an empty group list is refused as well.
-- With `LDAP_ADMIN_GROUPS` set, the admin right is given or taken away at each LDAP sign-in. The right is never taken from the last administrator. Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `ldap_groups`. A sign-in with a local password changes nothing.
+- With `LDAP_ADMIN_GROUPS` set, the admin right is given or taken away at each LDAP sign-in and at each directory check. The right is never taken from the last administrator, nor from the account of `ADMIN_USERNAME` (the administrator that Speakr creates at the first start). Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `ldap_groups`. A sign-in with a local password changes nothing.
 - `LDAP_NESTED_GROUPS=true` (Active Directory) adds the groups that contain the groups of the user, found with one search under `LDAP_GROUP_BASE`.
+
+## Directory check
+
+Every `LDAP_SYNC_MINUTES` (default 60), Speakr looks up the entry of each account that is linked to the directory, with the service account. One Speakr process does the check, also with several workers. For each account:
+
+- Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`.
+- An account whose entry is gone, or whose user is in none of `LDAP_ALLOWED_GROUPS`, is turned off. Its browser sessions end, its API tokens and push subscriptions are deleted, and no sign-in, session or token is accepted for it. The recordings, settings and shares of the account stay.
+- An account that the check turned off is turned on again when its entry is back in the allowed groups, at the next check or at the next LDAP sign-in. The API tokens and push subscriptions are not restored.
+
+The check changes nothing for these accounts and cases:
+
+- accounts that are not linked to the directory (local accounts, SSO accounts without a directory entry);
+- the last administrator who can use Speakr, and the account of `ADMIN_USERNAME`;
+- a directory that cannot be reached or that refuses the service account: nothing is changed, and the next check tries again;
+- a search that finds none of the entries while there are two or more linked accounts, for example after a change of `LDAP_USER_BASE` or `LDAP_ID_ATTRIBUTE`: nothing is changed, and an error is logged.
+
+The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). `LDAP_SYNC_MINUTES=0` turns the check off; the rules of a sign-in still apply at each LDAP sign-in.
 
 ## Moving an existing installation to LDAP
 
@@ -180,7 +199,7 @@ With a login, the output shows the number of entries the filter found, the DN, t
 
 ## Audit log
 
-An LDAP sign-in is recorded as `auth.login.succeeded` or `auth.login.failed` with `method` set to `ldap`. The link of an existing account is recorded as `auth.ldap.linked`, and each API token that was deleted at the link as `token.revoked`. See [Audit Log](audit-log.md).
+An LDAP sign-in is recorded as `auth.login.succeeded` or `auth.login.failed` with `method` set to `ldap`. The link of an existing account is recorded as `auth.ldap.linked`, and each API token that was deleted at the link as `token.revoked`. The directory check records `auth.ldap.disabled` (with `reason` set to `gone` or `not_allowed`) for an account it turns off, a `token.revoked` for each API token of that account, `auth.ldap.enabled` for an account that is turned on again, and `admin.user.role_changed` with `source` set to `ldap_groups`. See [Audit Log](audit-log.md).
 
 ## Troubleshooting
 

@@ -2,8 +2,10 @@
 endpoint, and the display names of SSO clients.
 
 Uses the fake provider of tests/test_sso_access_tokens.py (generated keys,
-patched discovery and JWKS fetch). An account is created only by signing in
-to Speakr with SSO. A valid token for an unknown subject is refused: the
+patched discovery and JWKS fetch). With SSO_API_EXCHANGE_PROVISIONING off
+(the default, and here), an account is created only by signing in to
+Speakr with SSO; tests/test_sso_exchange_provisioning.py covers the setting
+on. A valid token for an unknown subject is refused: the
 exchange answers with sso_registration_closed, or with sso_link_required
 when the email claim of the token belongs to an account; any other route
 gives the 401 of an invalid token.
@@ -32,7 +34,7 @@ from src.utils.token_auth import hash_token  # noqa: E402
 app.config["WTF_CSRF_ENABLED"] = False
 
 SETTING_KEYS = ("sso_api_tokens_enabled", "sso_api_allowed_clients", "sso_api_scopes",
-                "sso_api_exchange_clients", "sso_api_client_names")
+                "sso_api_exchange_clients", "sso_api_client_names", "sso_api_exchange_provisioning")
 
 
 @pytest.fixture
@@ -45,7 +47,7 @@ def world(monkeypatch):
         "SSO_API_TOKENS_ENABLED": "true", "SSO_API_ALLOWED_CLIENTS": f"{CLIENT}, {MAILR}",
         "SSO_API_SCOPES": "read", "SSO_API_EXCHANGE_CLIENTS": MAILR,
         "SSO_AUTO_REGISTER": "true", "SSO_REQUIRE_VERIFIED_EMAIL": "true",
-        "SSO_DEFAULT_NAME_CLAIM": "name", "SSO_API_CLIENT_NAMES": "",
+        "SSO_DEFAULT_NAME_CLAIM": "name", "SSO_API_CLIENT_NAMES": "", "SSO_API_EXCHANGE_PROVISIONING": "false",
     }.items():
         monkeypatch.setenv(key, value)
     monkeypatch.delenv("SSO_ALLOWED_DOMAINS", raising=False)
@@ -53,7 +55,7 @@ def world(monkeypatch):
         saved = {r.key: (r.value, r.setting_type) for r in
                  SystemSetting.query.filter(SystemSetting.key.in_(SETTING_KEYS)).all()}
         for key in SETTING_KEYS:
-            kind = "boolean" if key.endswith("enabled") else "string"
+            kind = "boolean" if key.endswith(("enabled", "provisioning")) else "string"
             SystemSetting.set_setting(key, None, None, kind)
     app.test_client_class = _Client
     tag = secrets.token_hex(4)
@@ -238,11 +240,11 @@ def test_validate_without_a_request_gives_none(world):
 
 # --- Capabilities and /sso/status ------------------------------------------------------
 
-def test_capabilities_has_no_provisioning_flag(world):
+def test_capabilities_report_provisioning_off_by_default(world):
     sub = _linked(world, "caps")
     body = world["client"].get("/api/v1/capabilities", headers=_bearer(_mailr(world, sub))).get_json()
     assert body["features"]["sso_token_exchange"] is True
-    assert "sso_exchange_provisioning" not in body["features"]
+    assert body["features"]["sso_exchange_provisioning"] is False
 
 
 def _status(world, query="", **kwargs):
@@ -252,7 +254,8 @@ def _status(world, query="", **kwargs):
 def test_status_without_auth(world):
     resp = _status(world)
     assert resp.status_code == 200
-    assert resp.get_json() == {"sso_token_exchange": True, "exchange_client_allowed": None}
+    assert resp.get_json() == {"sso_token_exchange": True, "sso_exchange_provisioning": False,
+                               "exchange_client_allowed": None}
     text = resp.get_data(as_text=True)
     for secret in (MAILR, CLIENT, ISSUER, "speakr_version", "version"):
         assert secret not in text
@@ -264,7 +267,7 @@ def test_status_without_auth(world):
 def test_status_with_client_id(world, client_id, allowed):
     body = _status(world, f"?client_id={client_id}").get_json()
     assert body["exchange_client_allowed"] is allowed
-    assert set(body) == {"sso_token_exchange", "exchange_client_allowed"}
+    assert set(body) == {"sso_token_exchange", "sso_exchange_provisioning", "exchange_client_allowed"}
 
 
 def test_status_exchange_listed_but_not_allowed_is_false(world):
@@ -298,7 +301,7 @@ def test_status_is_in_the_openapi_document_without_security(world):
     op = spec["paths"]["/sso/status"]["get"]
     assert op["security"] == [] and op["operationId"] == "get_sso_status"
     props = op["responses"]["200"]["content"]["application/json"]["schema"]["properties"]
-    assert set(props) == {"sso_token_exchange", "exchange_client_allowed"}
+    assert set(props) == {"sso_token_exchange", "sso_exchange_provisioning", "exchange_client_allowed"}
 
 
 def test_status_has_a_per_ip_rate_limit():

@@ -30,12 +30,37 @@ def approval_pending(user) -> bool:
 
 
 def other_admins(user) -> int:
-    """How many administrators besides ``user`` can use their account."""
+    """How many administrators besides ``user`` can use their account.
+
+    An account that the directory check turned off (src/auth/ldap_sync.py)
+    is not counted while LDAP_ENABLED is true."""
     from src.models import User
     query = User.query.filter(User.is_admin.is_(True), User.id != user.id)
     if approval_required():
         query = query.filter(User.approved.is_(True))
+    from src.auth.ldap_signin import is_ldap_flag_on
+    if is_ldap_flag_on():
+        query = query.filter(User.directory_disabled_at.is_(None))
     return query.count()
+
+
+def is_bootstrap_admin(user) -> bool:
+    """Whether ``user`` is the administrator created from ADMIN_USERNAME and
+    ADMIN_EMAIL at startup (scripts/docker_create_admin.py).
+
+    The username must be ADMIN_USERNAME and, when ADMIN_EMAIL is set, the
+    email address must be ADMIN_EMAIL, so that an account of the provider or
+    the directory that took the same username is not mistaken for it. The
+    admin right of this account is never taken by a group rule, and the
+    directory check never turns it off: it is the way in when the provider
+    or the directory is wrong."""
+    import os
+    from src.models import User
+    username = (os.environ.get('ADMIN_USERNAME') or '').strip()
+    if not username or user is None or user.username != username:
+        return False
+    email = User.normalize_email((os.environ.get('ADMIN_EMAIL') or '').strip())
+    return not email or User.normalize_email(user.email) == email
 
 
 def before_setting_change(key, value):

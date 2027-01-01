@@ -208,6 +208,8 @@ SIGNED_OUT = {"auth.logout", "auth.reset_password", "auth.verify_email"}
 # Routes that no body makes succeed here, with the reason
 NOT_EXERCISED = {
     "admin.admin_trigger_auto_process": "needs the running file monitor; asked for refusals only",
+    "auth.sso_backchannel_logout": "needs a logout token signed by the SSO provider "
+                                   "(tests/test_sso_backchannel_logout.py)",
     "auth.transcript_templates_guide": "serves a file that the test image does not have; public and read-only",
     "meeting_calendar.microsoft_calendar_callback": "needs the state of a Microsoft sign-in that this session began "
                                                     "(tests/test_meeting_calendar.py)",
@@ -1006,7 +1008,10 @@ def test_without_a_valid_sign_in_only_the_public_routes_answer(world, name):
     ids = owner_ids(world, caller, knows=False)
     answered, effects = set(), set()
     for operation in OPERATIONS:
-        if operation.endpoint in {"auth.register", "auth.sso_callback", "static", "meeting_bots.meeting_bot_webhook"}:
+        # The logout token of the SSO provider stands for the caller of the back-channel logout
+        # (tests/test_sso_backchannel_logout.py).
+        if operation.endpoint in {"auth.register", "auth.sso_callback", "static", "meeting_bots.meeting_bot_webhook",
+                                  "auth.sso_backchannel_logout"}:
             continue
         answer = ask(world, caller, operation, ids, greedy=not operation.reads)
         effects |= answer.keys()
@@ -1050,8 +1055,9 @@ def test_the_administration_is_every_route_that_only_an_administrator_may_use(wo
     assert administrator <= {o.name for o in OPERATIONS if in_administration(o)}, administrator
 
 
-# Checked in another way: the signature of the sender, and the site the browser names
-NO_CSRF_TOKEN = {"meeting_bots.meeting_bot_webhook", "recordings.share_target"}
+# Checked in another way: the signature of the sender (the meeting bot service, the
+# SSO provider), and the site the browser names
+NO_CSRF_TOKEN = {"auth.sso_backchannel_logout", "meeting_bots.meeting_bot_webhook", "recordings.share_target"}
 
 
 def test_a_session_changes_nothing_without_a_csrf_token(world):

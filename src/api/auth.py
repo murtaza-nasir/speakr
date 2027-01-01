@@ -39,6 +39,7 @@ from src.auth.sso import (
     record_object_id,
     resolve_userinfo,
     update_user_profile_from_claims,
+    GroupClaimUnavailable,
 )
 from src.auth.sso_native_codes import (
     is_native_server_sso_allowed,
@@ -614,6 +615,11 @@ def sso_callback():
     try:
         token = oauth.sso.authorize_access_token()
         userinfo = resolve_userinfo(oauth, token)
+    except GroupClaimUnavailable as e:
+        current_app.logger.warning(f"SSO sign-in refused: a group rule is set and the groups are unknown: {e}")
+        _audit_login_failed(None, 'sso_groups_unavailable', method='sso')
+        flash(translate('server.flash.ssoLoginFailed'), 'danger')
+        return redirect(url_for('auth.account' if link_user_id else 'auth.login'))
     except Exception as e:
         current_app.logger.warning(f"SSO callback error: {e}")
         _audit_login_failed(None, 'sso_error', method='sso')
@@ -719,12 +725,50 @@ def sso_callback():
     # remember/next_url were already taken out of the session above.
     session.clear()
     login_user(user, remember=remember)
+    # The SSO session of the provider, so that its back-channel logout ends
+    # this browser session too (src/auth/sso_logout.py). Only the ID token
+    # names it.
+    from src.auth.sso_logout import bind_session
+    bind_session(user, (token.get('userinfo') or {}).get('sid'))
     audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,
                  details={'method': 'sso', 'remember': remember})
 
     if next_url and is_safe_url(next_url):
         return redirect(next_url)
     return redirect(url_for('recordings.index'))
+
+
+@auth_bp.route('/auth/sso/backchannel-logout', methods=['POST'])
+@rate_limit("60 per minute")
+def sso_backchannel_logout():
+    """OpenID Connect Back-Channel Logout 1.0 (src/auth/sso_logout.py).
+
+    The identity provider POSTs ``logout_token`` as a form field when a person
+    signs out there. No session and no CSRF token: the signed logout token is
+    the only credential. 200 with an empty body when the token is valid, also
+    when no session had to end; 400 with ``invalid_request`` otherwise. The
+    answer is never cached."""
+    from src.auth import sso_logout
+    value = request.form.get('logout_token', '')
+    try:
+        claims = sso_logout.verify_logout_token(value)
+    except sso_logout.LogoutRejected as e:
+        current_app.logger.info(f"Back-channel logout refused: {e}")
+        response = jsonify({'error': 'invalid_request'})
+        response.status_code = 400
+    else:
+        try:
+            sso_logout.logout(claims)
+        except Exception as e:
+            db.session.rollback()
+            current_app.logger.error(f"Back-channel logout failed: {type(e).__name__}")
+            response = jsonify({'error': 'server_error'})
+            response.status_code = 500
+        else:
+            response = make_response('', 200)
+    response.headers['Cache-Control'] = 'no-store'
+    response.headers['Pragma'] = 'no-cache'
+    return response
 
 
 @auth_bp.route('/auth/sso/link', methods=['POST'])

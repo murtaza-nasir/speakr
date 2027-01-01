@@ -44,6 +44,31 @@ exchange route (see refusal_response); every other route gives the usual
 claim and a Speakr account has that email, else sso_registration_closed.
 In both cases the person signs in to Speakr with SSO once. A client that
 may not exchange gets sso_exchange_not_allowed, as for a known user.
+
+Account creation at the exchange (SSO_API_EXCHANGE_PROVISIONING, off by
+default; provisioning_available). With it on, SSO_AUTO_REGISTER on, and
+the exchange asked by a client in SSO_API_EXCHANGE_CLIENTS, a token whose
+``sub`` matches nobody creates the account, as a first SSO sign-in to
+Speakr would, when every rule of that sign-in is met (see _provision):
+
+- SSO_ALLOWED_GROUPS: the group claim of the token (sso_group_not_allowed).
+- An email address: the ``email`` claim of the token, else of the provider's
+  UserInfo endpoint called with the same token, whose ``sub`` must match
+  (sso_email_missing; sso_userinfo_failed when the endpoint fails).
+- SSO_ALLOWED_DOMAINS (sso_domain_not_allowed) and
+  SSO_REQUIRE_VERIFIED_EMAIL (sso_email_not_verified). A claim of the
+  token is never replaced by one of the endpoint, so ``email_verified``
+  false stays false.
+- No account has the address (sso_link_required). An existing account is
+  never linked here; the person signs in to Speakr once, where the rules
+  of linking apply.
+- REGISTRATION_REQUIRES_APPROVAL: the account is created pending and the
+  exchange is refused (sso_approval_pending) until an administrator
+  approves it.
+
+The account gets the subject, the Entra tenant and object ID when present,
+the admin right under SSO_ADMIN_GROUPS, the default quota and the defaults
+of a new user, and auth.sso.provisioned is recorded with the client.
 """
 
 import logging
@@ -64,6 +89,7 @@ _self, __getattr__ = module_attributes(
     'SSO_API_CLIENT_NAMES',
     'SSO_API_CLIENT_SCOPES',
     'SSO_API_SUBJECT_CLAIM',
+    'SSO_API_EXCHANGE_PROVISIONING',
 )
 
 # Asymmetric algorithms only: a symmetric (HS*) algorithm would let anyone who
@@ -113,6 +139,12 @@ REFUSAL_STATUS = {
     "sso_registration_closed": 403,
     "sso_exchange_not_allowed": 403,
     "sso_link_required": 409,
+    # Account creation at the exchange (_provision)
+    "sso_domain_not_allowed": 403,
+    "sso_email_not_verified": 403,
+    "sso_email_missing": 403,
+    "sso_approval_pending": 403,
+    "sso_userinfo_failed": 502,
 }
 
 
@@ -274,6 +306,15 @@ def is_enabled():
 def exchange_available():
     """True when an exchange can succeed for some client."""
     return bool(is_enabled() and exchange_clients())
+
+
+def provisioning_available():
+    """True when an exchange for a person with no account creates the account:
+    SSO_API_EXCHANGE_PROVISIONING and SSO_AUTO_REGISTER on, and the exchange
+    available."""
+    from src.auth.sso import get_sso_config
+    return bool(_self.SSO_API_EXCHANGE_PROVISIONING and get_sso_config()["auto_register"]
+                and exchange_available())
 
 
 def client_names():
@@ -498,6 +539,151 @@ def _verify(value):
     return claims, client_id, set(matched) | ({azp} if azp in clients else set())
 
 
+def _http_get_userinfo(url, access_token):
+    """GET the UserInfo document with the access token, with bounded timeouts
+    and no redirects. Returns (status code, parsed JSON or None)."""
+    import requests
+    resp = requests.get(url, timeout=HTTP_TIMEOUT, allow_redirects=False,
+                        headers={"Accept": "application/json",
+                                 "Authorization": f"Bearer {access_token}"})
+    if resp.status_code != 200:
+        return resp.status_code, None
+    try:
+        return resp.status_code, resp.json()
+    except ValueError:
+        return resp.status_code, None
+
+
+def _userinfo(value, subject):
+    """The claims of the provider's UserInfo endpoint for this access token;
+    their ``sub`` must be the token's."""
+    endpoint = _discovery().get("userinfo_endpoint")
+    if not isinstance(endpoint, str) or not endpoint.startswith(("https://", "http://")):
+        raise SSOAccountRefused("sso_userinfo_failed", "the discovery document has no userinfo_endpoint")
+    try:
+        status, info = _http_get_userinfo(endpoint, value)
+    except Exception as exc:
+        raise SSOAccountRefused("sso_userinfo_failed",
+                                f"the UserInfo endpoint could not be reached: {type(exc).__name__}")
+    if status != 200 or not isinstance(info, dict):
+        raise SSOAccountRefused("sso_userinfo_failed", f"the UserInfo endpoint answered {status}")
+    if info.get("sub") != subject:
+        raise SSOAccountRefused("sso_userinfo_failed", "the sub of the UserInfo endpoint does not match the token")
+    return info
+
+
+def _audit_refusal(code, subject, user_id=None):
+    """auth.login.failed for a refused account creation. The exchanges of one
+    app come from one address, so the subject and the code are part of the
+    de-duplication key: a retry is written once a minute, the refusals of
+    other people are all written."""
+    import hashlib
+    try:
+        from src.services import audit
+        extra = hashlib.sha256(f"{code}|{subject}".encode("utf-8")).hexdigest()[:16]
+        audit.record('auth.login.failed', outcome='failed', actor_kind='anonymous', target_user_id=user_id,
+                     details={'reason': code, 'method': 'sso_token'}, dedup=audit.DEDUP_LOGIN_FAILED,
+                     dedup_extra=extra)
+    except Exception:
+        logger.info("Audit event for a refused SSO access token was not recorded", exc_info=True)
+
+
+def _provision(value, claims, client_id):
+    """Create the account of a valid token whose subject has none, at the
+    exchange of a client in SSO_API_EXCHANGE_CLIENTS. Returns the account,
+    or raises SSOAccountRefused with the code of the rule that refused it.
+    Each refusal is recorded as auth.login.failed with its code."""
+    try:
+        return _create_from_token(value, claims, client_id)
+    except SSOAccountRefused as exc:
+        _audit_refusal(exc.code, claims.get("sub"), getattr(exc, "user_id", None))
+        raise
+
+
+def _create_from_token(value, claims, client_id):
+    from sqlalchemy.exc import IntegrityError
+
+    from src.auth import sso_groups
+    from src.auth.sso import (_claim_is_truthy, get_sso_config, is_domain_allowed, new_external_user,
+                              record_object_id)
+    from src.database import db
+    from src.models import User
+    from src.services import audit
+    from src.services.account_approval import approval_pending
+
+    cfg = get_sso_config()
+    subject = claims["sub"]
+    if not sso_groups.is_allowed(claims, f"SSO account creation for client {client_id!r}", logging.INFO):
+        raise SSOAccountRefused("sso_group_not_allowed", "the token is in none of SSO_ALLOWED_GROUPS")
+
+    # The claims of the token come first; the endpoint only fills gaps.
+    merged = dict(claims)
+    username_claim = cfg["username_claim"] or "preferred_username"
+    name_claim = cfg["name_claim"] or "name"
+    wanted = ["email", username_claim, name_claim]
+    if cfg["require_verified_email"]:
+        wanted.append("email_verified")
+    # The claims that decide whether the account may be created; without
+    # them a failing endpoint refuses. Username and name only have defaults.
+    deciding = ["email"] + (["email_verified"] if cfg["require_verified_email"] else [])
+    if not all(merged.get(c) not in (None, "") for c in wanted):
+        try:
+            info = _userinfo(value, subject)
+        except SSOAccountRefused:
+            if not all(merged.get(c) not in (None, "") for c in deciding):
+                raise
+            info = {}
+            logger.info("SSO account creation: the UserInfo endpoint failed; the claims of the token are used")
+        for key, item in info.items():
+            if item is not None and merged.get(key) in (None, ""):
+                merged[key] = item
+
+    email = merged.get("email")
+    email = User.normalize_email(email) if isinstance(email, str) and email.strip() else None
+    if not email:
+        raise SSOAccountRefused("sso_email_missing", "neither the token nor the UserInfo endpoint has an email")
+    if not is_domain_allowed(email):
+        raise SSOAccountRefused("sso_domain_not_allowed", "the email domain is not in SSO_ALLOWED_DOMAINS")
+    if cfg["require_verified_email"] and not _claim_is_truthy(merged.get("email_verified")):
+        raise SSOAccountRefused("sso_email_not_verified", "the email is not verified (SSO_REQUIRE_VERIFIED_EMAIL)")
+    existing = User.find_by_email(email)
+    if existing is not None:
+        refusal = SSOAccountRefused("sso_link_required",
+                                    f"user {existing.id} has this email and is not linked to this subject")
+        refusal.user_id = existing.id
+        raise refusal
+
+    preferred = merged.get(username_claim) or email.split("@")[0]
+    name = merged.get(name_claim)
+    user = new_external_user(preferred_username=preferred if isinstance(preferred, str) else None,
+                             email=email, name=name[:100] if isinstance(name, str) else None,
+                             sso_provider=cfg["provider_name"], sso_subject=subject)
+    db.session.add(user)
+    try:
+        record_object_id(user, claims)
+        db.session.flush()
+    except IntegrityError:
+        # A second first request for the same subject, or an address taken
+        # in the meantime: the account that won is used, else the link rule.
+        db.session.rollback()
+        winner = User.query.filter_by(sso_subject=subject).first()
+        if winner is not None:
+            return winner
+        raise SSOAccountRefused("sso_link_required", "an account with this email was created at the same time")
+    pending = approval_pending(user)
+    audit.record_in_tx('auth.sso.provisioned', actor_kind='system', target_user_id=user.id,
+                       details={'sso_client_id': client_id, 'pending': pending})
+    db.session.commit()
+    logger.info("Account %s created at the SSO token exchange of client %s", user.id, client_id)
+    if pending:
+        refusal = SSOAccountRefused("sso_approval_pending", f"user {user.id} waits for administrator approval")
+        refusal.user_id = user.id
+        raise refusal
+    # SSO_ADMIN_GROUPS, with the rules of a sign-in, from the claims of the token.
+    sso_groups.sync_admin(user, claims)
+    return user
+
+
 def _no_account_refusal(claims, client_id, matched_clients):
     """The refusal for a valid token whose subject has no account.
 
@@ -598,11 +784,18 @@ def validate(value):
             if key is not None:
                 user = User.query.filter_by(sso_object_id=key).first()
         if user is None:
-            raise _no_account_refusal(claims, client_id, matched_clients)
+            if (_is_exchange_request() and client_id in exchange_clients()
+                    and provisioning_available()):
+                user = _provision(value, claims, client_id)
+            else:
+                raise _no_account_refusal(claims, client_id, matched_clients)
         if not getattr(user, "is_active", True):
             raise SSOTokenError(f"user {user.id} is not active")
         from src.services.account_approval import approval_pending
         if approval_pending(user):
+            if _is_exchange_request() and client_id in exchange_clients():
+                # The same answer as at the exchange that created the account.
+                raise SSOAccountRefused("sso_approval_pending", f"user {user.id} is not approved")
             raise SSOTokenError(f"user {user.id} is not approved")
         _check_groups(claims, client_id, matched_clients, user)
         return SSOAccessToken(user, client_id, scopes, claims, matched_clients)
@@ -613,6 +806,11 @@ def validate(value):
         _record_refusal(exc.code)
     except Exception as exc:  # never let a provider problem become a 500
         logger.info("SSO access token refused: unexpected %s", type(exc).__name__)
+        try:
+            from src.database import db
+            db.session.rollback()
+        except Exception:
+            pass
     return None
 
 

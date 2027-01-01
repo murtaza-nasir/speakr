@@ -524,6 +524,7 @@ The settings below can be set on this page or in `.env`. Until an admin saves a 
 | `sso_api_client_names` | `SSO_API_CLIENT_NAMES` |
 | `sso_api_client_scopes` | `SSO_API_CLIENT_SCOPES` |
 | `sso_api_exchange_clients` | `SSO_API_EXCHANGE_CLIENTS` |
+| `sso_api_exchange_provisioning` | `SSO_API_EXCHANGE_PROVISIONING` |
 | `sso_api_scopes` | `SSO_API_SCOPES` |
 | `sso_api_subject_claim` | `SSO_API_SUBJECT_CLAIM` |
 | `sso_api_tokens_enabled` | `SSO_API_TOKENS_ENABLED` |

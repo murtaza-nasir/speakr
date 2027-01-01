@@ -148,9 +148,10 @@ def test_allowed_groups(monkeypatch, caplog):
     with caplog.at_level(logging.DEBUG, logger="src.auth.sso_groups"):
         assert not sso_groups.is_allowed({"sub": "subject-9", "groups": ["other", "guests"]})
     assert "subject-9" in caplog.text and "none of the 2 values" in caplog.text
-    # The comparison is exact: case counts, and a string is one group.
-    assert not sso_groups.is_allowed({"sub": "s", "groups": ["Staff"]})
-    assert not sso_groups.is_allowed({"sub": "s", "groups": ["0B3F2C1E-7A55-4D0E-9C0A-2F1F6C1D9E11"]})
+    # Letter case does not count, as for the LDAP groups; a string is one group.
+    assert sso_groups.is_allowed({"sub": "s", "groups": ["Staff"]})
+    assert sso_groups.is_allowed({"sub": "s", "groups": ["0B3F2C1E-7A55-4D0E-9C0A-2F1F6C1D9E11"]})
+    assert not sso_groups.is_allowed({"sub": "s", "groups": ["staf"]})
     assert not sso_groups.is_allowed({"sub": "s", "groups": "staff,other"})
     assert not sso_groups.is_allowed({"sub": "s", "groups": []})
     assert sso_groups.claim_is_missing({"sub": "s"})
@@ -307,6 +308,127 @@ def test_last_administrator_keeps_the_admin_right(made, monkeypatch, caplog):
         assert "last administrator" in caplog.text
         with app.app_context():
             assert rows_after(start, event="admin.user.role_changed") == []
+
+
+def test_configured_case_does_not_have_to_match_the_claim(monkeypatch):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "Speakr-Users, /Staff/Admins")
+    assert sso_groups.is_allowed({"sub": "s", "groups": ["speakr-users"]})
+    assert sso_groups.is_allowed({"sub": "s", "groups": ["/staff/admins"]})
+    assert not sso_groups.is_allowed({"sub": "s", "groups": ["/staff"]})
+
+
+def test_admin_groups_ignore_case(made, monkeypatch):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "Speakr-Admins")
+    uid = _user(made)
+    _user(made, admin=True)
+    assert _sync(uid, {"sub": "s", "groups": ["SPEAKR-admins"]}) == (True, True)
+    assert _sync(uid, {"sub": "s", "groups": ["speakr-users"]}) == (True, False)
+
+
+@contextmanager
+def _bootstrap_admin(monkeypatch, uid):
+    """ADMIN_USERNAME and ADMIN_EMAIL of the account `uid`."""
+    with app.app_context():
+        user = db.session.get(User, uid)
+        monkeypatch.setenv("ADMIN_USERNAME", user.username)
+        monkeypatch.setenv("ADMIN_EMAIL", user.email.upper())
+    yield
+
+
+def test_bootstrap_administrator_keeps_the_admin_right(made, monkeypatch, caplog):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    uid = _user(made, admin=True)
+    _user(made, admin=True)  # not the last administrator
+    with _bootstrap_admin(monkeypatch, uid):
+        with app.app_context():
+            start = max_id()
+        with caplog.at_level(logging.WARNING, logger="src.auth.sso_groups"):
+            assert _sync(uid, {"sub": "s", "groups": ["staff"]}) == (False, True)
+        assert "ADMIN_USERNAME" in caplog.text
+        with app.app_context():
+            assert rows_after(start, event="admin.user.role_changed") == []
+
+
+def test_bootstrap_rule_needs_the_username_and_the_email(made, monkeypatch):
+    from src.services.account_approval import is_bootstrap_admin
+    uid = _user(made, admin=True)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        monkeypatch.delenv("ADMIN_USERNAME", raising=False)
+        assert not is_bootstrap_admin(user)
+        monkeypatch.setenv("ADMIN_USERNAME", user.username)
+        monkeypatch.delenv("ADMIN_EMAIL", raising=False)
+        assert is_bootstrap_admin(user)
+        monkeypatch.setenv("ADMIN_EMAIL", "someone-else@local.test")
+        assert not is_bootstrap_admin(user)
+        monkeypatch.setenv("ADMIN_USERNAME", user.username.upper())
+        monkeypatch.setenv("ADMIN_EMAIL", user.email)
+        assert not is_bootstrap_admin(user)
+
+
+# --- The UserInfo endpoint for the group claim ----------------------------------
+
+def _oauth_userinfo(answer):
+    oauth = MagicMock()
+    if isinstance(answer, Exception):
+        oauth.sso.userinfo.side_effect = answer
+    else:
+        oauth.sso.userinfo.return_value = answer
+    return oauth
+
+
+def _id_token(**extra):
+    return {"userinfo": {"sub": "sub-1", "email": "a@local.test", "preferred_username": "a",
+                         "name": "A", **extra}}
+
+
+def test_userinfo_fills_the_missing_group_claim(monkeypatch):
+    monkeypatch.setenv("SSO_ALLOWED_GROUPS", "staff")
+    with app.test_request_context():
+        claims = sso.resolve_userinfo(_oauth_userinfo({"sub": "sub-1", "groups": ["staff"]}), _id_token())
+    assert claims["groups"] == ["staff"]
+
+
+@pytest.mark.parametrize("answer", [RuntimeError("down"), {"sub": "another", "groups": ["staff"]},
+                                    {"groups": ["staff"]}])
+def test_userinfo_failure_refuses_instead_of_clearing_the_groups(monkeypatch, answer):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    with app.test_request_context():
+        with pytest.raises(sso.GroupClaimUnavailable):
+            sso.resolve_userinfo(_oauth_userinfo(answer), _id_token())
+
+
+def test_userinfo_failure_without_group_rules_keeps_the_id_token(monkeypatch):
+    with app.test_request_context():
+        claims = sso.resolve_userinfo(_oauth_userinfo(RuntimeError("down")), _id_token(email=""))
+    assert claims["sub"] == "sub-1"
+
+
+def test_group_claim_in_the_id_token_needs_no_userinfo(monkeypatch):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    oauth = _oauth_userinfo(RuntimeError("never asked"))
+    with app.test_request_context():
+        claims = sso.resolve_userinfo(oauth, _id_token(groups=["staff"]))
+    assert claims["groups"] == ["staff"] and not oauth.sso.userinfo.called
+
+
+def test_callback_refuses_and_records_unknown_groups(made, monkeypatch):
+    monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
+    claims = _claims()
+    uid = _user(made, admin=True, subject=claims["sub"], password=None)
+    _user(made, admin=True)
+    with app.app_context():
+        start = max_id()
+    client = _session_client()
+    with _provider_answers(claims):
+        with patch("src.api.auth.resolve_userinfo", side_effect=sso.GroupClaimUnavailable("down")):
+            resp = client.get("/auth/sso/callback", environ_base=_address())
+    assert resp.status_code == 302 and "/login" in resp.headers["Location"]
+    assert _signed_in_as(client) is None
+    assert _get(uid).is_admin
+    with app.app_context():
+        rows = rows_after(start, event="auth.login.failed")
+        assert [r.details for r in rows] == [{"reason": "sso_groups_unavailable", "method": "sso"}]
 
 
 @pytest.mark.parametrize("admin", [True, False])

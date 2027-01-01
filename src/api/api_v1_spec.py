@@ -282,10 +282,12 @@ OPENAPI_SPEC = {
                 "tags": ["Tokens"],
                 "summary": "Whether SSO token exchange is available",
                 "description": "No authentication. An app that signs users in through the same OIDC provider "
-                               "reads here whether it can exchange a user's access token. "
-                               "exchange_client_allowed is null unless client_id is given; it is true only "
-                               "when that client ID is in both sso_api_allowed_clients and "
-                               "sso_api_exchange_clients. Rate-limited per IP address.",
+                               "reads here whether it can exchange a user's access token, and whether the "
+                               "exchange creates the account of a person who has none "
+                               "(sso_exchange_provisioning). exchange_client_allowed is null unless client_id "
+                               "is given; it is true only when that client ID is in both "
+                               "sso_api_allowed_clients and sso_api_exchange_clients. Rate-limited per IP "
+                               "address.",
                 "security": [],
                 "parameters": [
                     {"name": "client_id", "in": "query", "required": False, "schema": {"type": "string"}}
@@ -295,6 +297,7 @@ OPENAPI_SPEC = {
                                           "type": "object",
                                           "properties": {
                                               "sso_token_exchange": {"type": "boolean"},
+                                              "sso_exchange_provisioning": {"type": "boolean"},
                                               "exchange_client_allowed": {"type": "boolean", "nullable": True},
                                           }}}}},
                               "429": {"description": "Too many requests from this address"}}

@@ -212,8 +212,8 @@ def test_oid_matched_token_with_a_group_object_id(entra):
     entra["settings"].setenv("SSO_ALLOWED_GROUPS", GROUP_ID)
     assert _me(entra, _api_token(entra, groups=["11111111-2222-3333-4444-555555555555", GROUP_ID])).status_code == 200
     assert _me(entra, _api_token(entra, groups=["11111111-2222-3333-4444-555555555555"])).status_code == 401
-    # Object IDs are compared with case.
-    assert _me(entra, _api_token(entra, groups=[GROUP_ID.upper()])).status_code == 401
+    # Object IDs are compared without case, as every group name is.
+    assert _me(entra, _api_token(entra, groups=[GROUP_ID.upper()])).status_code == 200
 
 
 def test_oid_matched_token_with_app_roles(entra):

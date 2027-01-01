@@ -2217,6 +2217,7 @@ window.AsrModels = AsrModels;
                         'sso_api_tokens_enabled': 'adminDashboard.settings.ssoApiTokensEnabledDesc',
                         'sso_api_allowed_clients': 'adminDashboard.settings.ssoApiAllowedClientsDesc',
                         'sso_api_exchange_clients': 'adminDashboard.settings.ssoApiExchangeClientsDesc',
+                        'sso_api_exchange_provisioning': 'adminDashboard.settings.ssoApiExchangeProvisioningDesc',
                         'sso_api_scopes': 'adminDashboard.settings.ssoApiScopesDesc',
                         'sso_api_client_names': 'adminDashboard.settings.ssoApiClientNamesDesc',
                         'sso_api_client_scopes': 'adminDashboard.settings.ssoApiClientScopesDesc',
