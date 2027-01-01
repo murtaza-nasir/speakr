@@ -207,6 +207,7 @@ class ChatTurnRecorder:
         self._keyword_search = False
         self._observed_sources = []
         self._recording_ids = set()
+        self._recording_snapshots = {}
         self._context_usage = None
         self._memory = None
         self._memory_dirty = False
@@ -226,9 +227,27 @@ class ChatTurnRecorder:
         self._last_flush = time.monotonic()
         heartbeat.add(app, assistant_message_id, turn_token)
 
-    def note_recordings(self, recording_ids):
+    def note_recordings(self, recording_ids, session=None, reported=True):
         """The recordings a tool or a search has just given to the model."""
-        self._recording_ids.update(recording_ids)
+        ids = chat_access.positive_ids(recording_ids)
+        self._recording_ids.update(ids)
+        new = ids - set(self._recording_snapshots)
+        if not new:
+            return
+        missing = chat_access.MISSING_RECORDING if reported else None
+        if session is not None:
+            found = chat_access.recording_snapshots(session, new)
+            for recording_id in new:
+                self._recording_snapshots[recording_id] = found.get(recording_id, missing)
+            return
+        try:
+            with _ShortSession(self.app) as short:
+                found = chat_access.recording_snapshots(short, new)
+        except Exception as error:
+            self._log('recording snapshot', error)
+            return
+        for recording_id in new:
+            self._recording_snapshots[recording_id] = found.get(recording_id, missing)
 
     # ---------------------------------------------------------------- storage
 
@@ -260,7 +279,15 @@ class ChatTurnRecorder:
                 chat.memory = self._memory
             if self._memory_start_dirty:
                 chat.memory_start_seq = self._memory_start_seq
-        chat_access.record_use(session, row, chat, self._recording_ids)
+        chat_access.record_use(session, row, chat, self._recording_ids,
+                               snapshots=self._recording_snapshots)
+
+    def _lost(self, session, row, chat):
+        choice = chat_access.policy()
+        if choice == chat_access.KEEP:
+            return False, choice
+        return chat_access.lost_for_turn(
+            session, chat, row, self._recording_ids, self._recording_snapshots, choice=choice), choice
 
     # ---------------------------------------------------------------- observe
 
@@ -368,6 +395,12 @@ class ChatTurnRecorder:
                 row, chat = self._rows(session)
                 if row is None:
                     return True
+                lost, choice = self._lost(session, row, chat)
+                if lost:
+                    chat_access.lost_turn(session, self.chat_id, self.assistant_message_id, choice=choice)
+                    session.commit()
+                    self._gone = True
+                    return True
                 self._stop_seen = bool(row.stop_requested)
                 self._write(session, row, chat, datetime.utcnow())
                 session.commit()
@@ -422,7 +455,14 @@ class ChatTurnRecorder:
             status, error_code = self._outcome(row.stop_requested)
             sources, next_number = chats.number_citation_sources(
                 ''.join(self._content_parts), self._observed_sources, prior_next=self.prior_citation_next)
-            self.note_recordings(s['recording_id'] for s in sources if s['kind'] == 'library')
+            self.note_recordings(
+                (s['recording_id'] for s in sources if s['kind'] == 'library'), session=session, reported=False)
+            lost, choice = self._lost(session, row, chat)
+            if lost:
+                chat_access.lost_turn(session, self.chat_id, self.assistant_message_id, choice=choice)
+                session.commit()
+                self._gone = True
+                return None
             self._write(session, row, chat, now)
             row.sources_json = _json_text(sources)
             row.status = status

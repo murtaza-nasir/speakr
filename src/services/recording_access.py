@@ -569,10 +569,13 @@ def recipient_ids(recording_id, session=None, *, any_setting=False):
             .filter(InternalShare.recording_id == recording_id)]
 
 
-def still_shared_ids(user_id, recording_ids):
-    """The ids among recording_ids still shared with the user (any setting)."""
+def still_shared_ids(user_id, recording_ids, session=None):
+    """The ids among recording_ids still shared with the user (any setting).
+
+    session: a session to read with (a flush hook or a worker)."""
     from src.models import InternalShare
     if not recording_ids:
         return set()
-    return {rid for (rid,) in db.session.query(InternalShare.recording_id).filter(
+    session = session or db.session
+    return {rid for (rid,) in session.query(InternalShare.recording_id).filter(
         InternalShare.shared_with_user_id == user_id, InternalShare.recording_id.in_(list(recording_ids)))}

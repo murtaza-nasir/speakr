@@ -15,6 +15,7 @@ from src.services import ambrose_chat_access as chat_access
 from src.services import ambrose_chat_import as chat_import
 from src.services import ambrose_chat_stream as stream_mod
 from src.services import ambrose_chats as chats
+from src.services.assistant_events import parse_sse
 from tests.test_ambrose_chats_api import (_add_message, _chat_state, _client, _fake_answer_events, _make_chat,
                                           _message_state, _messages_for, _sse, env)  # noqa: F401
 
@@ -373,6 +374,43 @@ def _revoke(env):
         db.session.commit()
 
 
+def _delete_recording(env, recording_id):
+    with app.app_context():
+        chats.delete_for_recording(recording_id)
+        recording = db.session.get(Recording, recording_id)
+        if recording is not None:
+            db.session.delete(recording)
+        db.session.commit()
+
+
+def _reuse_recording_id(env, recording_id, new_created_at):
+    with app.app_context():
+        chats.delete_for_recording(recording_id)
+        InternalShare.query.filter_by(recording_id=recording_id).delete()
+        db.session.delete(db.session.get(Recording, recording_id))
+        db.session.commit()
+        db.session.add(Recording(id=recording_id, user_id=env['other'], title='Reused', status='COMPLETED',
+                                 transcription='[]', created_at=new_created_at))
+        db.session.flush()
+        db.session.add(InternalShare(recording_id=recording_id, owner_id=env['other'],
+                                     shared_with_user_id=env['user'], can_edit=False,
+                                     can_reshare=False, source_type='manual'))
+        db.session.commit()
+
+
+def _uses_for(message_id):
+    with app.app_context():
+        return {(row.recording_id, row.owned) for row in AmbroseChatRecording.query.filter_by(
+            message_id=message_id)}
+
+
+def _consume(response):
+    chunks = []
+    for chunk in response.response:
+        chunks.append(chunk.decode('utf-8') if isinstance(chunk, bytes) else chunk)
+    return parse_sse(''.join(chunks))
+
+
 @pytest.mark.parametrize('choice, left', [
     ('keep', [1, 2, 3, 4, 5, 6, 7, 8]), ('answers', [1, 2, 5, 6, 7, 8]), ('following', [1, 2]), ('chat', None)])
 @pytest.mark.parametrize('when', ['at the end of the share', 'at the cleanup'])
@@ -475,6 +513,311 @@ def test_the_first_question_deleted_gives_a_new_title(env, monkeypatch, policy):
         db.session.commit()
     _revoke(env)
     assert _chat_state(chat_id)['title'] == 'text 3'
+
+
+@pytest.mark.parametrize('choice, left', [
+    ('keep', None), ('answers', [1, 2, 5, 6, 7, 8]), ('following', [1, 2]), ('chat', None)])
+@pytest.mark.parametrize('timing', ['before first flush', 'after a partial flush'])
+def test_lost_access_during_a_stream_follows_the_setting(env, monkeypatch, policy, choice, left, timing):
+    policy['value'] = choice
+    chat_id = _shared_chat(env, monkeypatch)
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+    first = 'a' * 2000 if timing == 'after a partial flush' else 'first '
+    full = first + 'second'
+
+    def factory(request):
+        request.on_recordings({env['shared_rec']})
+
+        def events():
+            yield {'delta': first}
+            _revoke(env)
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0005', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 10
+    user_id, assistant_id = rows[-2], rows[-1]
+    events = _consume(response)
+
+    if choice == 'keep':
+        assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+        assert _message_state(user_id) is not None
+        assistant = _message_state(assistant_id)
+        assert assistant['status'] == 'complete' and assistant['content'] == full
+        assert _uses_for(assistant_id) == {(env['shared_rec'], False)}
+        return
+    assert not any('saved' in event for event in events)
+    assert _message_state(assistant_id) is None
+    if left is None:
+        assert _chat_state(chat_id) is None and _messages_for(chat_id) == []
+    else:
+        assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == left
+    assert _uses_for(assistant_id) == set()
+    assert all(_message_state(message)['content'] != full for message in _messages_for(chat_id))
+
+
+@pytest.mark.parametrize('timing', ['before first flush', 'after a partial flush'])
+def test_a_recording_deleted_during_a_stream_deletes_the_recipient_turn(env, monkeypatch, policy, timing):
+    policy['value'] = 'answers'
+    chat_id = _shared_chat(env, monkeypatch)
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+    first = 'a' * 2000 if timing == 'after a partial flush' else 'first '
+
+    def factory(request):
+        request.on_recordings({env['shared_rec']})
+
+        def events():
+            yield {'delta': first}
+            _delete_recording(env, env['shared_rec'])
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0005', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 10
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    assert not any('saved' in event for event in events)
+    assert _message_state(assistant_id) is None
+    assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == [1, 2, 5, 6, 7, 8]
+    assert _uses_for(assistant_id) == set()
+
+
+def test_an_owner_keeps_an_in_flight_answer_after_deleting_their_recording(env, monkeypatch, policy):
+    policy['value'] = 'answers'
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+
+    def factory(request):
+        request.on_recordings({env['rec']})
+
+        def events():
+            yield {'delta': 'first '}
+            _delete_recording(env, env['rec'])
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 2
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+    assistant = _message_state(assistant_id)
+    assert assistant['status'] == 'complete' and assistant['content'] == 'first second'
+    assert _uses_for(assistant_id) == {(-env['rec'], True)}
+
+
+@pytest.mark.parametrize('choice', ['keep', 'answers', 'following', 'chat'])
+@pytest.mark.parametrize('timing', ['before first flush', 'after a partial flush'])
+def test_an_in_flight_use_without_an_earlier_use_row_follows_the_setting(
+        env, monkeypatch, policy, choice, timing):
+    policy['value'] = choice
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    _add_message(chat_id, 1, 'user', 'earlier question')
+    _add_message(chat_id, 2, 'assistant', 'earlier answer')
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+    first = 'a' * 2000 if timing == 'after a partial flush' else 'first '
+    full = first + 'second'
+
+    def factory(request):
+        request.on_recordings({env['shared_rec']})
+
+        def events():
+            yield {'delta': first}
+            _revoke(env)
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0003', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 4
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    if choice == 'keep':
+        assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+        assistant = _message_state(assistant_id)
+        assert assistant['status'] == 'complete' and assistant['content'] == full
+        assert _uses_for(assistant_id) == {(env['shared_rec'], False)}
+        return
+    assert not any('saved' in event for event in events)
+    if choice == 'chat':
+        assert _chat_state(chat_id) is None and _messages_for(chat_id) == []
+    else:
+        assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == [1, 2]
+    assert _uses_for(assistant_id) == set()
+
+
+@pytest.mark.parametrize('choice, left', [
+    ('keep', [1, 2, 3, 4]), ('answers', [1, 2]), ('following', [1, 2]), ('chat', None)])
+@pytest.mark.parametrize('timing', ['before first flush', 'after a partial flush'])
+def test_a_recording_deleted_during_a_stream_without_an_earlier_use_follows_the_setting(
+        env, monkeypatch, policy, choice, left, timing):
+    policy['value'] = choice
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    _add_message(chat_id, 1, 'user', 'earlier question')
+    _add_message(chat_id, 2, 'assistant', 'earlier answer')
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+    first = 'a' * 2000 if timing == 'after a partial flush' else 'first '
+    full = first + 'second'
+
+    def factory(request):
+        request.on_recordings({env['shared_rec']})
+
+        def events():
+            yield {'delta': first}
+            _delete_recording(env, env['shared_rec'])
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0003', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 4
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    if choice == 'keep':
+        assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+        assistant = _message_state(assistant_id)
+        assert assistant['status'] == 'complete' and assistant['content'] == full
+        assert _uses_for(assistant_id) == {(-env['shared_rec'], False)}
+        return
+    assert not any('saved' in event for event in events)
+    if left is None:
+        assert _chat_state(chat_id) is None and _messages_for(chat_id) == []
+    else:
+        assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == left
+    assert _uses_for(assistant_id) == set()
+
+
+@pytest.mark.parametrize('choice', ['keep', 'answers'])
+def test_a_reported_recording_missing_at_snapshot_follows_the_policy(env, monkeypatch, policy, choice):
+    policy['value'] = choice
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    _add_message(chat_id, 1, 'user', 'earlier question')
+    _add_message(chat_id, 2, 'assistant', 'earlier answer')
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+
+    def factory(request):
+        def events():
+            yield {'delta': 'first '}
+            _delete_recording(env, env['shared_rec'])
+            request.on_recordings({env['shared_rec']})
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0003', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 4
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    if choice == 'keep':
+        assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+        assistant = _message_state(assistant_id)
+        assert assistant['status'] == 'complete' and assistant['content'] == 'first second'
+        assert _uses_for(assistant_id) == {(-env['shared_rec'], False)}
+        return
+    assert not any('saved' in event for event in events)
+    assert _message_state(assistant_id) is None
+    assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == [1, 2]
+    assert _uses_for(assistant_id) == set()
+
+
+@pytest.mark.parametrize('choice', ['keep', 'answers'])
+def test_a_reused_id_of_the_same_owner_does_not_hide_the_loss(env, monkeypatch, policy, choice):
+    policy['value'] = choice
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+    _add_message(chat_id, 1, 'user', 'earlier question')
+    _add_message(chat_id, 2, 'assistant', 'earlier answer')
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+
+    def factory(request):
+        request.on_recordings({env['shared_rec']})
+
+        def events():
+            yield {'delta': 'first '}
+            _reuse_recording_id(env, env['shared_rec'], datetime.utcnow() + timedelta(days=1))
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', factory)
+    response = _ask(env['user'], chat_id, client_message_id='question-0003', buffered=False)
+    rows = _messages_for(chat_id)
+    assert len(rows) == 4
+    assistant_id = rows[-1]
+    events = _consume(response)
+
+    if choice == 'keep':
+        assert events[-1]['saved'] is True and events[-1]['status'] == 'complete'
+        assistant = _message_state(assistant_id)
+        assert assistant['status'] == 'complete' and assistant['content'] == 'first second'
+        assert _uses_for(assistant_id) == {(-env['shared_rec'], False)}
+        return
+    assert not any('saved' in event for event in events)
+    assert _message_state(assistant_id) is None
+    assert [_message_state(message)['seq'] for message in _messages_for(chat_id)] == [1, 2]
+    assert _uses_for(assistant_id) == set()
+
+
+def test_a_retried_answer_keeps_its_stored_use_rule_after_the_recording_is_deleted(env, monkeypatch, policy):
+    policy['value'] = 'keep'
+    monkeypatch.setattr(stream_mod, 'FLUSH_INTERVAL_SECONDS', 3600)
+    chat_id = _make_chat(env['user'], 'ask', filters={})
+
+    def failing(request):
+        request.on_recordings({env['shared_rec']})
+        return iter([{'error': 'upstream failed', 'code': 'chat_error'}])
+
+    monkeypatch.setattr(chats_api, 'answer_events', failing)
+    _ask(env['user'], chat_id, client_message_id='question-retry').get_data()
+    rows = _messages_for(chat_id)
+    assert len(rows) == 2
+    assistant_id = rows[-1]
+    state = _message_state(assistant_id)
+    assert state['status'] == 'failed' and state['content'] == ''
+    assert _uses_for(assistant_id) == {(env['shared_rec'], False)}
+
+    stored = []
+
+    def retry(request):
+        def events():
+            yield {'delta': 'a' * 2000}
+            _delete_recording(env, env['shared_rec'])
+            with app.app_context():
+                stored.extend((row.recording_id, row.owned) for row in
+                              AmbroseChatRecording.query.filter_by(message_id=assistant_id))
+            policy['value'] = 'answers'
+            yield {'delta': 'second'}
+            yield {'end_of_stream': True}
+        return events()
+
+    monkeypatch.setattr(chats_api, 'answer_events', retry)
+    response = _ask(env['user'], chat_id, client_message_id='question-retry', buffered=False)
+    assert _messages_for(chat_id) == rows
+    events = _consume(response)
+
+    assert stored == [(-env['shared_rec'], False)]
+    assert not any('saved' in event for event in events)
+    assert _chat_state(chat_id) is None and _messages_for(chat_id) == []
+    assert _uses_for(assistant_id) == set()
 
 
 def test_the_agent_reports_the_recordings_it_read(env, monkeypatch):

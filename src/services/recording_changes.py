@@ -187,18 +187,22 @@ def _before_flush(session, flush_context, instances):
                 plain.update(f for f in fields if isinstance(f, tuple) and f[0] == 'tags')
                 changes.setdefault(rid, set()).update(plain)
 
-        for obj in session.deleted:
-            if isinstance(obj, Recording):
-                _tombstones_for_deleted_recording(session, obj, now)
-            elif isinstance(obj, InternalShare) and obj.recording_id not in deleted_recordings:
-                _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
-                from src.services.ambrose_chats import delete_for_recording_recipient
-                with session.no_autoflush:
-                    delete_for_recording_recipient(obj.recording_id, obj.shared_with_user_id, session=session)
-                from src.services.tag_apply import drop_recipient_tags
-                drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
-                from src.services.voice_profiles import drop_recipient_samples
-                drop_recipient_samples(session, obj.recording_id, obj.shared_with_user_id)
+        deleted = list(session.deleted)
+        for obj in sorted((obj for obj in deleted if isinstance(obj, Recording)), key=lambda rec: rec.id or 0):
+            _tombstones_for_deleted_recording(session, obj, now)
+        shares = sorted((obj for obj in deleted if isinstance(obj, InternalShare)),
+                        key=lambda share: (share.recording_id or 0, share.shared_with_user_id or 0, share.id or 0))
+        for obj in shares:
+            if obj.recording_id in deleted_recordings:
+                continue
+            _add_tombstone(session, obj.recording_id, obj.shared_with_user_id, now, 'access_revoked')
+            from src.services.ambrose_chats import delete_for_recording_recipient
+            with session.no_autoflush:
+                delete_for_recording_recipient(obj.recording_id, obj.shared_with_user_id, session=session)
+            from src.services.tag_apply import drop_recipient_tags
+            drop_recipient_tags(session, obj.recording_id, obj.shared_with_user_id)
+            from src.services.voice_profiles import drop_recipient_samples
+            drop_recipient_samples(session, obj.recording_id, obj.shared_with_user_id)
 
 
 def _tombstones_for_deleted_recording(session, recording, now):
