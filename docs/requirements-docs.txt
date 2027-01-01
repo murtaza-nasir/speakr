@@ -13,4 +13,4 @@ pygments>=2.21.0
 
 # Additional utilities
 Pillow>=13.0.0  # For image optimization
-cairosvg>=2.7.1  # For SVG support
+cairosvg>=2.9.1  # For SVG support
