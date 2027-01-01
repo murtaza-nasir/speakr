@@ -7,8 +7,8 @@ to the directory (``ldap_id``) with the service account:
 
 - The name and email of the account, and its admin right under
   LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in.
-- An account whose entry is gone, or outside LDAP_ALLOWED_GROUPS, is turned
-  off: ``directory_disabled_at`` is set, its browser sessions end, its push
+- An account whose entry is gone, outside LDAP_ALLOWED_GROUPS, or disabled in
+  Active Directory (userAccountControl) is turned off: ``directory_disabled_at`` is set, its browser sessions end, its push
   subscriptions are removed, and the change is recorded as
   auth.ldap.disabled. Such an account cannot sign in or use a session while
   LDAP_ENABLED is true, and no meeting bot is sent for it. Its API tokens
@@ -88,11 +88,24 @@ def forget_mark(user) -> None:
     db.session.commit()
 
 
+# Why the check turns an account off, as written to the audit log, and in words
+REASONS = {"gone": "gone from the directory", "not_allowed": "outside LDAP_ALLOWED_GROUPS",
+           "disabled": "disabled in the directory"}
+
+
+def _refusal(cfg, entry):
+    """Why an account with this entry (None: gone) is turned off; None when it may sign in."""
+    from src.auth import ldap_signin
+    if entry is None:
+        return "gone"
+    if not ldap_signin.is_allowed(cfg, entry):
+        return "not_allowed"
+    return "disabled" if entry.disabled else None
+
+
 def _doubt(cfg, users, found):
     """(code, explanation) when the answer of the directory looks like a wrong
     setting or unreadable attributes, so that nothing may be changed; else None."""
-    from src.auth import ldap_signin
-
     on = [user for user in users if user.directory_disabled_at is None and not _protected(user)]
     if on and all(found.get(user.id) is None for user in on):
         return "none_found", ("no entry was found under LDAP_USER_BASE (check LDAP_USER_BASE and "
@@ -102,14 +115,14 @@ def _doubt(cfg, users, found):
     if cfg["admin_groups"] and admins and not any(entry.groups for entry in entries):
         return "no_groups", ("no entry has a group (check LDAP_GROUP_ATTRIBUTE and whether the service account "
                              "may read it)")
-    if on and not any(found.get(user.id) is not None and ldap_signin.is_allowed(cfg, found[user.id]) for user in on):
+    if on and all(_refusal(cfg, found.get(user.id)) for user in on):
         return "all_refused", "every account would be turned off (check LDAP_ALLOWED_GROUPS)"
     return None
 
 
 def disable(user, reason) -> bool:
-    """Turn off an account whose entry is gone or outside the allowed groups
-    (no commit). Returns True when it was turned off."""
+    """Turn off an account for one of REASONS (no commit). Returns True when
+    it was turned off."""
     from src.database import db
     from src.models import PushSubscription
     from src.services import audit
@@ -118,8 +131,7 @@ def disable(user, reason) -> bool:
         return False
     if _protected(user):
         logger.warning("LDAP directory check: user %s is %s, but it is the last administrator or the "
-                       "administrator of ADMIN_USERNAME; the account stays on", user.id,
-                       "gone from the directory" if reason == "gone" else "outside LDAP_ALLOWED_GROUPS")
+                       "administrator of ADMIN_USERNAME; the account stays on", user.id, REASONS[reason])
         return False
     user.directory_disabled_at = datetime.utcnow()
     user.end_all_sessions()
@@ -174,9 +186,9 @@ def run(user_ids=None) -> dict:
                 db.session.commit()
                 if ldap_signin.sync_admin(cfg, user, entry):
                     stats["admin_changed"] += 1
-            allowed = entry is not None and ldap_signin.is_allowed(cfg, entry)
-            if not allowed:
-                if disable(user, "gone" if entry is None else "not_allowed"):
+            reason = _refusal(cfg, entry)
+            if reason:
+                if disable(user, reason):
                     stats["disabled"] += 1
             elif enable_again(user):
                 stats["enabled"] += 1

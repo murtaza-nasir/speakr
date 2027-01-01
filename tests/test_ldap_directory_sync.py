@@ -436,6 +436,45 @@ def test_no_webhook_event_is_queued_for_a_turned_off_account(directory):
             db.session.commit()
 
 
+def _set_flags(directory, uid_attr, value):
+    directory.server.dit[_dn(uid_attr)]["userAccountControl"] = [str(value).encode()]
+
+
+def test_an_account_disabled_in_active_directory_is_turned_off_and_on(directory):
+    attr, uid = _member(directory, userAccountControl="512")
+    _keep_attr, keep = _member(directory, userAccountControl="512")
+    plain = _with_access(uid)
+    client = _session_client(uid)
+    with app.app_context():
+        start = max_id()
+    _set_flags(directory, attr, 514)
+    assert _run(uid, keep)["disabled"] == 1
+    assert not _signed_in(client) and _with_token(plain) == 401
+    with app.app_context():
+        assert [r.details for r in rows_after(start, event="auth.ldap.disabled")] == [{"reason": "disabled"}]
+    _set_flags(directory, attr, 512)
+    assert _run(uid, keep)["enabled"] == 1
+    assert _with_token(plain) == 200
+
+
+# A locked account, an expired password, a password that never expires, no value, no number
+@pytest.mark.parametrize("flags", ["528", "8389120", "66048", None, "unknown"])
+def test_other_account_flags_turn_nothing_off(directory, flags):
+    _attr, uid = _member(directory, userAccountControl=flags)
+    _keep_attr, keep = _member(directory)
+    assert _run(uid, keep)["disabled"] == 0
+
+
+def test_nothing_changes_when_every_account_looks_disabled(directory):
+    made = [_member(directory, userAccountControl="514") for _ in range(2)]
+    assert _run(*[uid for _attr, uid in made]) == {"skipped": "all_refused"}
+
+
+def test_the_account_flags_are_asked_for(monkeypatch):
+    cfg = ldap_signin.get_ldap_config()
+    assert ldap_signin.Directory(cfg)._attributes().count("userAccountControl") == 1
+
+
 def test_tokens_stay_refused_without_ldap_until_the_next_sign_in(directory, monkeypatch):
     from src.auth.ldap_sync import forget_mark
     uid, plain = _turned_off(directory)

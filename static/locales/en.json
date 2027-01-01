@@ -659,7 +659,7 @@
     "loginLocked": "Login locked",
     "unlockLogin": "Unlock login",
     "directoryDisabled": "Off (directory)",
-    "directoryDisabledHint": "The directory check turned this account off: its LDAP entry is gone or outside the allowed groups.",
+    "directoryDisabledHint": "The directory check turned this account off: its LDAP entry is gone, disabled or outside the allowed groups.",
     "pendingApproval": "Pending approval",
     "approveUser": "Approve",
     "approvalFilterAll": "All users",
@@ -4205,7 +4205,7 @@
     },
     "sso": {
       "accountOfDirectory": "The password of this account is managed by your organization's directory, so it cannot be linked to SSO.",
-      "accountDisabled": "This account is turned off because its directory entry is gone or outside the allowed groups. Ask your administrator.",
+      "accountDisabled": "This account is turned off because its directory entry is gone, disabled or outside the allowed groups. Ask your administrator.",
       "autoRegistrationDisabled": "SSO auto-registration is disabled",
       "domainNotAllowed": "Email domain is not allowed for SSO sign-up",
       "emailNotVerified": "SSO email address is not verified",

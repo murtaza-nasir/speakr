@@ -47,7 +47,8 @@ class User(db.Model, UserMixin):
     # (src/auth/ldap_signin.py).
     ldap_id = db.Column(db.String(255), unique=True, nullable=True)
     # Time at which the directory check (src/auth/ldap_sync.py) turned the
-    # account off, because its entry is gone or outside LDAP_ALLOWED_GROUPS.
+    # account off, because its entry is gone, disabled in Active Directory or
+    # outside LDAP_ALLOWED_GROUPS.
     # NULL for every other account. Only the directory turns such an account
     # on again, at the next check or LDAP sign-in. While LDAP_ENABLED is false
     # the account can sign in (directory_disabled), which removes the mark;

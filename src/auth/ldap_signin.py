@@ -242,6 +242,8 @@ class DirectoryEntry:
     name: Optional[str] = None
     username: Optional[str] = None
     groups: frozenset = field(default_factory=frozenset)
+    # Active Directory only: the account is disabled there
+    disabled: bool = False
 
 
 def _server(cfg: dict):
@@ -316,6 +318,20 @@ def _first_text(raw_attributes: dict, name: str) -> Optional[str]:
     return (_text(values[0]) or None) if values else None
 
 
+# The flags of an account in Active Directory, and the one for "disabled".
+# A server without the attribute leaves it out of its answer. The flags for a
+# locked account and an expired password are not read: both are temporary.
+ACCOUNT_FLAGS_ATTRIBUTE = "userAccountControl"
+ACCOUNT_DISABLED_FLAG = 0x2
+
+
+def _is_disabled(raw_attributes: dict) -> bool:
+    try:
+        return bool(int(_first_text(raw_attributes, ACCOUNT_FLAGS_ATTRIBUTE) or 0) & ACCOUNT_DISABLED_FLAG)
+    except ValueError:
+        return False
+
+
 def directory_id(attribute: str, values: list) -> Optional[str]:
     """The stable ID of an entry as text.
 
@@ -355,6 +371,7 @@ def _entry(cfg: dict, item: dict) -> DirectoryEntry:
         name=name[:100] if name else None,
         username=_first_text(raw, cfg["username_attribute"]),
         groups=frozenset(_text(v) for v in _values(raw, cfg["group_attribute"]) if _text(v)),
+        disabled=_is_disabled(raw),
     )
 
 
@@ -418,6 +435,8 @@ class Directory:
                     "group_attribute"):
             if self.cfg[key].lower() not in (a.lower() for a in attributes):
                 attributes.append(self.cfg[key])
+        if ACCOUNT_FLAGS_ATTRIBUTE.lower() not in (a.lower() for a in attributes):
+            attributes.append(ACCOUNT_FLAGS_ATTRIBUTE)
         return attributes
 
     def find_id(self, ldap_id: str) -> Optional[DirectoryEntry]:

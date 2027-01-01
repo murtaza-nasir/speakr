@@ -175,7 +175,7 @@ Membership is checked at the sign-in, and for an SSO access token at each reques
 Two mechanisms end access sooner:
 
 - A logout at the provider ends the Speakr browser sessions of that sign-in, through [back-channel logout](#back-channel-logout).
-- When the provider takes its users from an LDAP directory or Active Directory, and Speakr has LDAP sign-in on with the same directory, the [directory check](ldap-setup.md#directory-check) turns off the accounts of the directory whose entry is gone or outside `LDAP_ALLOWED_GROUPS`, and it ends their sessions and deletes their API tokens. The check finds accounts that are linked to a directory entry, that is, accounts that signed in with LDAP at least once.
+- When the provider takes its users from an LDAP directory or Active Directory, and Speakr has LDAP sign-in on with the same directory, the [directory check](ldap-setup.md#directory-check) turns off the accounts of the directory whose entry is gone, disabled in Active Directory or outside `LDAP_ALLOWED_GROUPS`. Their sessions end, and their API tokens are refused. The check finds accounts that are linked to a directory entry, that is, accounts that signed in with LDAP at least once.
 
 ### Microsoft Entra ID
 

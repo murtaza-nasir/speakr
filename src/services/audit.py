@@ -90,7 +90,7 @@ EVENTS = {
     # sign-in; its local password and API tokens were removed.
     'auth.ldap.linked': ('auth', _NONE),
     # The directory check (src/auth/ldap_sync.py) turned an account off
-    # (reason: gone, not_allowed) or on again.
+    # (reason: gone, not_allowed, disabled) or on again.
     'auth.ldap.disabled': ('auth', frozenset({'reason'})),
     'auth.ldap.enabled': ('auth', _NONE),
     # A logout token of the identity provider ended browser sessions
