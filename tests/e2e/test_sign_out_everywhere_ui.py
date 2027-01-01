@@ -2,8 +2,8 @@
 
 - The switch in Account, "Sign-in & security" is saved when it is changed and
   is shown as saved after a reload; a refused save puts it back.
-- With the switch off, signing out leaves another browser signed in; with the
-  switch on, it signs that browser out as well.
+- With the switch on (the default), signing out ends another browser's
+  session; with it off, the other browser stays signed in.
 - The three choices of the system setting sign_out_everywhere are offered to
   the administrator, and with "always" the switch is on, disabled and
   explained.
@@ -69,17 +69,25 @@ def post(page, path, script_body):
     assert status == 200, (path, script_body, status)
 
 
+def reset(page):
+    """Back to a cleared setting (the default_on default) and the switch on."""
+    page.goto(BASE + "/account")
+    post(page, "/admin/settings", {"key": SETTING, "value": ""})
+    post(page, "/account", {SETTING: "true"})
+
+
 @pytest.fixture
 def page(browser):
     page = signed_in(browser)
+    reset(page)
     yield page
     # The instance is shared with the other files: back to the defaults.
     page.context.close()
     page = signed_in(browser)
-    page.goto(BASE + "/account")
-    post(page, "/admin/settings", {"key": SETTING, "value": ""})
-    post(page, "/account", {SETTING: "false"})
-    page.context.close()
+    try:
+        reset(page)
+    finally:
+        page.context.close()
 
 
 def open_account(page):
@@ -113,8 +121,10 @@ def shot(page, name):
 def test_the_switch_decides_whether_another_browser_stays_signed_in(browser, page):
     other = signed_in(browser)
     switch = open_account(page)
-    assert not switch.is_checked()
+    assert switch.is_checked()
     assert page.locator("#signOutEverywhereLabel").inner_text() == en("account.signOutEverywhere")
+    assert flip(page).status == 200
+    assert not open_account(page).is_checked(), "not saved"
     sign_out(page)
     assert other.context.request.get(BASE + "/api/recordings").status == 200
 
@@ -130,13 +140,14 @@ def test_the_switch_decides_whether_another_browser_stays_signed_in(browser, pag
 
 def test_a_save_that_fails_puts_the_switch_back(page):
     switch = open_account(page)
+    assert switch.is_checked()
     page.context.clear_cookies()
     flip(page)
-    assert not switch.is_checked()
+    assert switch.is_checked()
 
 
 def test_the_administrator_has_three_choices_and_can_turn_it_on_for_everyone(page):
-    for mode in ("default_on", "always"):
+    for mode in MODES:
         page.goto(BASE + "/admin")
         page.locator("button", has_text=en("adminDashboard.systemSettings")).first.click()
         card = page.locator("div.shadow-sm", has=page.locator("h4", has_text=SETTING))
@@ -169,8 +180,7 @@ def open_app(page):
 
 
 def test_a_recording_whose_session_ends_arrives_whole_after_a_reload(browser, page):
-    open_account(page)
-    flip(page)
+    assert open_account(page).is_checked()
     other = signed_in(browser)
     other.on("dialog", lambda dialog: dialog.accept())  # leave the page while it records
     before = recording_ids(other)

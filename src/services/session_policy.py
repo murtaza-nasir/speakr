@@ -20,7 +20,7 @@ the session.
 **Reach of a sign-out.** A sign-out ends the session of the current browser.
 Whether it also ends the sessions of the account in every other browser is
 decided by signs_out_everywhere, from the setting sign_out_everywhere
-(SIGN_OUT_EVERYWHERE) and the choice of the user.
+(SIGN_OUT_EVERYWHERE, default_on unless changed) and the choice of the user.
 
 **Cookie warning.** SESSION_COOKIE_SECURE defaults to false so that a plain
 http installation works; the one exception is an unset SESSION_COOKIE_SECURE
@@ -66,8 +66,9 @@ def signs_out_everywhere(user):
     """Whether a sign-out of this user ends the account's sessions in every browser.
 
     'always' applies to every account, whatever the user chose before. With
-    'default_on' and 'default_off' the choice of the user applies, and an
-    account without one (NULL) follows the setting, also after it changes.
+    'default_on' (the default) and 'default_off' the choice of the user
+    applies, and an account without one (NULL) follows the setting, also
+    after it changes.
     """
     from src.utils import system_settings
     mode = system_settings.get('sign_out_everywhere')

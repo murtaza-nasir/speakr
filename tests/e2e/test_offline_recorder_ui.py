@@ -556,7 +556,26 @@ def sign_out(page):
     page.locator('form[action="/logout"] [type=submit]:visible').first.click()
 
 
-def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(context, app, admin_api):
+def set_sign_out_everywhere(api, mode, switch):
+    """Set the system setting and the admin's own switch for this test."""
+    token = api.get("/api/csrf-token").json()["csrf_token"]
+    setting = api.post(f"{BASE}/admin/settings", headers={"X-CSRFToken": token},
+                       data={"key": "sign_out_everywhere", "value": mode})
+    assert setting.ok, f"sign_out_everywhere={mode!r}: HTTP {setting.status} {setting.text()[:200]}"
+    account = api.post(f"{BASE}/account", headers={"X-CSRFToken": token},
+                       multipart={"sign_out_everywhere": "true" if switch else "false"})
+    assert account.ok, f"account switch {switch}: HTTP {account.status} {account.text()[:200]}"
+
+
+@pytest.fixture
+def single_browser_sign_out(admin_api):
+    """Sign out this browser only, so admin_api's copied session stays valid."""
+    set_sign_out_everywhere(admin_api, "default_off", False)
+    yield
+    set_sign_out_everywhere(admin_api, "", True)
+
+
+def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(context, app, admin_api, single_browser_sign_out):
     page = app
     before = server_ids(admin_api)
     assert page.evaluate("() => JSON.parse(localStorage.getItem('speakr.offlineRecorder')).userId")
@@ -581,8 +600,8 @@ def test_sign_out_warns_deletes_the_waiting_recording_and_removes_the_recorder(c
     assert page.evaluate("() => localStorage.getItem('speakr.offlineRecorder')") is None
     assert pending(page) == []
     assert page.evaluate(LOCAL_SESSION) is None
-    # A sign-out ends the session of this browser only (sign_out_everywhere is
-    # off by default), so admin_api still answers.
+    # The switch is off, so a sign-out ends the session of this browser only
+    # and admin_api still answers.
     assert server_ids(admin_api) == before, "the recording deleted at sign-out was uploaded"
     # What is in Cache Storage now was requested by the sign-in page itself; the recorder is not.
     cached = page.evaluate("""async () => {
