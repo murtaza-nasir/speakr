@@ -49,8 +49,9 @@ class User(db.Model, UserMixin):
     # Time at which the directory check (src/auth/ldap_sync.py) turned the
     # account off, because its entry is gone or outside LDAP_ALLOWED_GROUPS.
     # NULL for every other account. Only the directory turns such an account
-    # on again, at the next check or LDAP sign-in; the mark has no effect
-    # while LDAP_ENABLED is false (directory_disabled).
+    # on again, at the next check or LDAP sign-in. While LDAP_ENABLED is false
+    # the account can sign in (directory_disabled), which removes the mark;
+    # until then its API tokens are refused.
     directory_disabled_at = db.Column(db.DateTime, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links

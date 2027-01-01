@@ -19,7 +19,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from flask import redirect
 
-from src.app import app, db
+from src.app import app, bcrypt, db
 from src.auth import sso_access_tokens as sat
 from src.auth import sso_logout
 from src.models import APIToken, SSOBrowserSession, User
@@ -297,3 +297,50 @@ def test_old_rows_are_removed_at_the_next_sign_in(world):
     with app.app_context():
         # SQLite can give the new row the old id, so the rows are found by sid.
         assert [r.sid for r in SSOBrowserSession.query.filter_by(user_id=uid).all()] == ["sid-new"]
+
+
+@pytest.mark.parametrize("by", ["the person", "an administrator, for the own account"])
+def test_a_password_change_keeps_the_tie_to_the_sso_session(world, by):
+    uid, subject = _person(world)
+    old, new = "Old-Pass-9481!x", "New-Pass-9481!x"
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.password = bcrypt.generate_password_hash(old).decode()
+        user.is_admin = by != "the person"
+        db.session.commit()
+    client = _browser(subject, "sid-password")
+    other = _browser(subject, "sid-other")
+    if by == "the person":
+        client.post("/change_password", data={"current_password": old, "new_password": new, "confirm_password": new})
+    else:
+        assert client.put(f"/admin/users/{uid}", json={"password": new}).status_code == 200
+    with app.app_context():
+        assert bcrypt.check_password_hash(db.session.get(User, uid).password, new)
+    assert _signed_in(client) and not _signed_in(other)
+    assert _post(_logout_token(world, sid="sid-password")).status_code == 200
+    assert not _signed_in(client)
+
+
+def test_only_refused_tokens_count_toward_the_rate_limit():
+    """RATELIMIT_ENABLED is false under test, so the route runs on an app of its
+    own, whose limiter counts in memory. One test only: the route keeps the
+    limiter it was first called with."""
+    from flask import Flask
+    from flask_limiter import Limiter
+    from flask_limiter.util import get_remote_address
+    from src.api.auth import sso_backchannel_logout
+    small = Flask("sso-logout-limiter")
+    limiter = Limiter(get_remote_address, app=small, storage_uri="memory://")
+    small.add_url_rule(URL, view_func=sso_backchannel_logout, methods=["POST"])
+
+    def verify(value):
+        if value != "valid":
+            raise sso_logout.LogoutRejected("test")
+        return {}
+
+    with patch("src.api.auth.limiter", limiter), patch.object(sso_logout, "verify_logout_token", verify), \
+            patch.object(sso_logout, "logout"):
+        client = small.test_client()
+        assert {client.post(URL, data={"logout_token": "valid"}).status_code for _ in range(70)} == {200}
+        codes = [client.post(URL, data={"logout_token": "no"}).status_code for _ in range(62)]
+    assert codes == [400] * 60 + [429] * 2

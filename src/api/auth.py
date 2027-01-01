@@ -477,6 +477,8 @@ def authenticate_password_credentials(identifier, password, *, allow_username=Fa
     if approval_pending(user):
         _audit_login_failed(user, 'pending_approval')
         return user, 'pending_approval'
+    from src.auth.ldap_sync import forget_mark
+    forget_mark(user)
     return user, None
 
 
@@ -712,6 +714,9 @@ def sso_callback():
         flash(translate('server.flash.ssoLoginIncomplete'), 'danger')
         return redirect(url_for('auth.login'))
 
+    from src.auth.ldap_sync import forget_mark
+    forget_mark(user)
+
     if native_challenge and native_redirect and not link_user_id:
         if (is_native_server_sso_allowed()
                 and is_valid_pkce_challenge(native_challenge)
@@ -739,7 +744,7 @@ def sso_callback():
 
 
 @auth_bp.route('/auth/sso/backchannel-logout', methods=['POST'])
-@rate_limit("60 per minute")
+@rate_limit("60 per minute", deduct_when=lambda response: response.status_code == 400)
 def sso_backchannel_logout():
     """OpenID Connect Back-Channel Logout 1.0 (src/auth/sso_logout.py).
 
@@ -747,7 +752,8 @@ def sso_backchannel_logout():
     signs out there. No session and no CSRF token: the signed logout token is
     the only credential. 200 with an empty body when the token is valid, also
     when no session had to end; 400 with ``invalid_request`` otherwise. The
-    answer is never cached."""
+    answer is never cached. Only refused tokens count toward the rate limit,
+    because every logout comes from the address of the provider."""
     from src.auth import sso_logout
     value = request.form.get('logout_token', '')
     try:
@@ -1770,10 +1776,11 @@ def change_password():
         revoke_api_tokens(current_user)
     audit.record_in_tx('auth.password.changed')
     db.session.commit()
-    # The real object, not the proxy: login_user stores what it is given as
+    # The real object, not the proxy: sign_in_again stores what it is given as
     # the request's user, and a stored proxy resolves to itself, so any later
     # current_user access (the translated flash below) would recurse forever.
-    login_user(current_user._get_current_object(), remember=remembered)
+    from src.auth.sso_logout import sign_in_again
+    sign_in_again(current_user._get_current_object(), remember=remembered)
 
     flash(translate('server.flash.passwordUpdated'), 'success')
     return redirect(url_for('auth.account'))

@@ -658,6 +658,8 @@
     "updateUser": "更新用户",
     "loginLocked": "登录已锁定",
     "unlockLogin": "解除登录锁定",
+    "directoryDisabled": "已停用（目录）",
+    "directoryDisabledHint": "目录检查停用了此账户：其 LDAP 条目已不存在，或不在允许的组中。",
     "pendingApproval": "等待批准",
     "approveUser": "批准",
     "approvalFilterAll": "所有用户",

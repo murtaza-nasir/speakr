@@ -658,6 +658,8 @@
     "updateUser": "Mettre à jour l'utilisateur",
     "loginLocked": "Connexion verrouillée",
     "unlockLogin": "Déverrouiller la connexion",
+    "directoryDisabled": "Désactivé (annuaire)",
+    "directoryDisabledHint": "La vérification de l'annuaire a désactivé ce compte : son entrée LDAP n'existe plus ou n'est dans aucun groupe autorisé.",
     "pendingApproval": "Approbation en attente",
     "approveUser": "Approuver",
     "approvalFilterAll": "Tous les utilisateurs",

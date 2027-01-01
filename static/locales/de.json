@@ -658,6 +658,8 @@
     "updateUser": "Benutzer aktualisieren",
     "loginLocked": "Anmeldung gesperrt",
     "unlockLogin": "Anmeldung entsperren",
+    "directoryDisabled": "Aus (Verzeichnis)",
+    "directoryDisabledHint": "Die Verzeichnisprüfung hat dieses Konto deaktiviert: Der LDAP-Eintrag fehlt oder ist in keiner erlaubten Gruppe.",
     "pendingApproval": "Genehmigung ausstehend",
     "approveUser": "Genehmigen",
     "approvalFilterAll": "Alle Benutzer",

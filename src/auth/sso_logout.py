@@ -173,10 +173,11 @@ def logout(claims):
 # --- Binding a browser session to the SSO session ------------------------------
 
 def _keep_for():
-    """How long a row can be needed: the life of a remember-me cookie, and a day."""
+    """How long a row can be needed: the life of a remember-me or session
+    cookie, whichever is longer, and a day."""
     from flask import current_app
-    duration = current_app.config.get('REMEMBER_COOKIE_DURATION') or timedelta(days=30)
-    return duration + timedelta(days=1)
+    remembered = current_app.config.get('REMEMBER_COOKIE_DURATION') or timedelta(days=30)
+    return max(remembered, current_app.permanent_session_lifetime) + timedelta(days=1)
 
 
 def bind_session(user, sid):
@@ -203,6 +204,19 @@ def bind_session(user, sid):
         return None
     session['_user_id'] = f"{user.id}:{user.session_version or 0}:{BINDING_PREFIX}{row.id}"
     return row.id
+
+
+def sign_in_again(user, remember):
+    """login_user for the browser that is signed in to this account already,
+    after a change that ended its sessions (a new password). The tie to the
+    SSO session stays, so that a logout at the provider still ends it."""
+    from flask import session
+    from flask_login import login_user
+
+    binding = str(session.get('_user_id') or '').partition(':')[2].partition(':')[2]
+    login_user(user, remember=remember)
+    if binding and binding_is_live(user.id, binding):
+        session['_user_id'] = f"{user.id}:{user.session_version or 0}:{binding}"
 
 
 def binding_is_live(user_id, binding):

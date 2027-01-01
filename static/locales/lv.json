@@ -658,6 +658,8 @@
     "updateUser": "Atjaunināt lietotāju",
     "loginLocked": "Pierakstīšanās bloķēta",
     "unlockLogin": "Atbloķēt pierakstīšanos",
+    "directoryDisabled": "Izslēgts (direktorijs)",
+    "directoryDisabledHint": "Direktorija pārbaude izslēdza šo kontu: tā LDAP ieraksta vairs nav vai tas nav nevienā atļautajā grupā.",
     "pendingApproval": "Gaida apstiprinājumu",
     "approveUser": "Apstiprināt",
     "approvalFilterAll": "Visi lietotāji",

@@ -8,7 +8,7 @@ An OIDC identity provider that reads the directory (Keycloak, Authentik, Microso
 
 - **No multi-factor authentication.** A direct bind checks a login and a password only. Multi-factor authentication and conditional access that an identity provider enforces are bypassed.
 - **Passwords pass through Speakr.** The password is typed into the Speakr sign-in form and is sent by the Speakr server to the directory. No password is stored and no password is written to a log, but it is held in the memory of the server for the length of the sign-in. With SSO, no password reaches Speakr.
-- **Removed users keep their sessions.** A person who is removed from the directory, disabled or taken out of an allowed group can no longer sign in. A browser session that is already open and the API tokens of the account stay valid until they end, because the directory is asked only at sign-in. To end them at once, delete the account or its tokens in **Admin > Users**. There is no periodic check in this version.
+- **Removed users keep their access until the next check.** A person who is removed from the directory or taken out of the allowed groups can no longer sign in. An open browser session and the API tokens of the account are refused after the next [directory check](#directory-check), which runs once an hour by default. An account that is only disabled in the directory keeps its entry and its groups, so the check does not turn it off. To end the access of an account at once, delete the account or its tokens in **Admin > Users**.
 
 ## How a sign-in works
 
@@ -156,17 +156,18 @@ LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recordin
 Every `LDAP_SYNC_MINUTES` (default 60), Speakr looks up the entry of each account that is linked to the directory, with the service account. One Speakr process does the check, also with several workers. For each account:
 
 - Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`.
-- An account whose entry is gone, or whose user is in none of `LDAP_ALLOWED_GROUPS`, is turned off. Its browser sessions end, its API tokens and push subscriptions are deleted, and no sign-in, session or token is accepted for it. The recordings, settings and shares of the account stay.
-- An account that the check turned off is turned on again when its entry is back in the allowed groups, at the next check or at the next LDAP sign-in. The API tokens and push subscriptions are not restored.
+- An account whose entry is gone, or whose user is in none of `LDAP_ALLOWED_GROUPS`, is turned off. Its browser sessions end, its push subscriptions are deleted, and no sign-in, session or API token is accepted for it. No meeting bots and no webhook events are sent for it. The recordings, settings, shares and API tokens of the account stay. The account is marked **Off (directory)** in **Admin > Users**.
+- An account that the check turned off is turned on again when its entry is back in the allowed groups, at the next check or at the next LDAP sign-in. Its API tokens are then accepted again. Push notifications have to be turned on again in each browser.
 
 The check changes nothing for these accounts and cases:
 
 - accounts that are not linked to the directory (local accounts, SSO accounts without a directory entry);
 - the last administrator who can use Speakr, and the account of `ADMIN_USERNAME`;
 - a directory that cannot be reached or that refuses the service account: nothing is changed, and the next check tries again;
-- a search that finds none of the entries while there are two or more linked accounts, for example after a change of `LDAP_USER_BASE` or `LDAP_ID_ATTRIBUTE`: nothing is changed, and an error is logged.
+- an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. Nothing is changed, and an error is logged. To remove the access of the last linked account, delete it in **Admin > Users**;
+- administrators under `LDAP_ADMIN_GROUPS`, when no entry has any group.
 
-The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). `LDAP_SYNC_MINUTES=0` turns the check off; the rules of a sign-in still apply at each LDAP sign-in.
+The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). Its API tokens are refused until that sign-in. `LDAP_SYNC_MINUTES=0` turns the check off; the rules of a sign-in still apply at each LDAP sign-in.
 
 ## Moving an existing installation to LDAP
 

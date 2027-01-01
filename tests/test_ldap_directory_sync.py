@@ -10,6 +10,7 @@ away, is given back.
 """
 import uuid
 from contextlib import contextmanager
+from unittest.mock import patch
 
 import pytest
 
@@ -106,6 +107,10 @@ def _signed_in(client):
     return client.get("/api/v1/users/me").status_code == 200
 
 
+def _with_token(plain):
+    return app.test_client().get("/api/v1/users/me", headers={"Authorization": f"Bearer {plain}"}).status_code
+
+
 def _local(**columns):
     s = uuid.uuid4().hex[:8]
     with app.app_context():
@@ -186,29 +191,32 @@ def test_an_entry_that_is_gone_turns_the_account_off(directory):
     assert user.session_version != version
     assert not _signed_in(client)
     with app.app_context():
-        assert APIToken.query.filter_by(user_id=uid).count() == 0
+        assert APIToken.query.filter_by(user_id=uid, revoked=False).count() == 1
         assert PushSubscription.query.filter_by(user_id=uid).count() == 0
         rows = rows_after(start, event="auth.ldap.disabled")
         assert [(r.target_user_id, r.details, r.actor_kind) for r in rows] == [(uid, {"reason": "gone"}, "system")]
-        assert len(rows_after(start, event="token.revoked", target_user_id=uid)) == 1
-    resp = app.test_client().get("/api/v1/users/me", headers={"Authorization": f"Bearer {plain}"})
-    assert resp.status_code == 401
+        assert rows_after(start, event="token.revoked", target_user_id=uid) == []
+    assert _with_token(plain) == 401
     assert get_user(other).directory_disabled_at is None
 
 
 def test_outside_the_allowed_groups_turns_off_and_back_in_turns_on(directory, monkeypatch):
     monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "Speakr-Users")
     uid_attr, uid = _member(directory, "speakr-users")
+    _keep_attr, keep = _member(directory, "speakr-users")
+    plain = _with_access(uid)
     with app.app_context():
         start = max_id()
     _set_groups(directory, uid_attr, "staff")
-    assert _run(uid)["disabled"] == 1
+    assert _run(uid, keep)["disabled"] == 1
+    assert _with_token(plain) == 401
     # A second check changes nothing more.
-    assert _run(uid)["disabled"] == 0
+    assert _run(uid, keep)["disabled"] == 0
     assert sign_in(uid_attr, PASSWORD, ADDRESS)[1] == ldap_signin.REFUSAL_GROUP
     _set_groups(directory, uid_attr, "SPEAKR-USERS")
-    assert _run(uid)["enabled"] == 1
+    assert _run(uid, keep)["enabled"] == 1
     assert get_user(uid).directory_disabled_at is None
+    assert _with_token(plain) == 200
     assert sign_in(uid_attr, PASSWORD, ADDRESS)[1] is None
     with app.app_context():
         assert [r.details for r in rows_after(start, event="auth.ldap.disabled")] == [{"reason": "not_allowed"}]
@@ -232,18 +240,18 @@ def test_the_next_ldap_sign_in_turns_the_account_on(directory, monkeypatch):
 
 def test_a_gone_entry_cannot_sign_in(directory):
     uid_attr, uid = _member(directory)
-    _member(directory)
+    _keep_attr, keep = _member(directory)
     _remove(directory, uid_attr)
-    _run(uid)
+    assert _run(uid, keep)["disabled"] == 1
     # No entry: the sign-in is asked as a local one, and the account has no password.
     assert sign_in(uid_attr, PASSWORD, ADDRESS)[1] == "no_local_password"
 
 
 def test_the_mark_has_no_effect_while_ldap_is_off(directory, monkeypatch):
     uid_attr, uid = _member(directory)
-    _member(directory)
+    _keep_attr, keep = _member(directory)
     _remove(directory, uid_attr)
-    _run(uid)
+    assert _run(uid, keep)["disabled"] == 1
     monkeypatch.setenv("LDAP_ENABLED", "false")
     user = get_user(uid)
     assert user.directory_disabled_at is not None and not user.directory_disabled and user.is_active
@@ -340,17 +348,130 @@ def test_nothing_changes_when_no_entry_is_found(directory, monkeypatch):
     assert get_user(uid).directory_disabled_at is None and get_user(other).directory_disabled_at is None
 
 
+@pytest.mark.parametrize("people", [1, 3])
+@pytest.mark.parametrize("groups", [(), ("staff",)])
+def test_nothing_changes_when_every_account_would_be_turned_off(directory, monkeypatch, people, groups):
+    """Groups that cannot be read, or an LDAP_ALLOWED_GROUPS that names no group of anybody."""
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "speakr-users")
+    made = [_member(directory, "speakr-users") for _ in range(people)]
+    tokens = [_with_access(uid) for _attr, uid in made]
+    for attr, _uid in made:
+        _set_groups(directory, attr, *groups)
+    assert _run(*[uid for _attr, uid in made]) == {"skipped": "all_refused"}
+    assert [_with_token(plain) for plain in tokens] == [200] * people
+
+
+def test_nothing_changes_for_a_single_account_that_is_not_found(directory, monkeypatch):
+    _attr, uid = _member(directory)
+    monkeypatch.setenv("LDAP_USER_BASE", "ou=elsewhere,dc=example,dc=test")
+    assert _run(uid) == {"skipped": "none_found"}
+    assert get_user(uid).directory_disabled_at is None
+
+
+def test_administrators_keep_the_right_when_no_entry_has_a_group(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    made = [_member(directory, "speakr-admins") for _ in range(2)] + [_member(directory, "staff")]
+    for attr, _uid in made:
+        _set_groups(directory, attr)
+    assert _run(*[uid for _attr, uid in made]) == {"skipped": "no_groups"}
+    assert [get_user(uid).is_admin for _attr, uid in made] == [True, True, False]
+
+
+def test_an_account_turned_off_earlier_does_not_hide_a_wrong_setting(directory, monkeypatch):
+    gone_attr, gone = _member(directory)
+    _attr, uid = _member(directory)
+    _remove(directory, gone_attr)
+    assert _run(gone, uid)["disabled"] == 1
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "a-typo")
+    assert _run(gone, uid) == {"skipped": "all_refused"}
+
+
+def _turned_off(directory):
+    attr, uid = _member(directory)
+    _keep_attr, keep = _member(directory)
+    plain = _with_access(uid)
+    _remove(directory, attr)
+    assert _run(uid, keep)["disabled"] == 1
+    return uid, plain
+
+
+def test_no_meeting_bot_is_sent_for_a_turned_off_account(directory):
+    from src.services.meeting_bots import service as bots
+    from src.services.meeting_calendar import service as calendar
+    uid, _plain = _turned_off(directory)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.can_use_meeting_bot = True
+        db.session.commit()
+        assert not bots.user_allowed(user)
+        # A save of the account by an administrator keeps the calendar connected
+        with patch.object(calendar, "remove_connection") as removed:
+            assert calendar.follow_permission(user) is False
+            assert not removed.called
+        user.directory_disabled_at = None
+        assert bots.user_allowed(user)
+        db.session.rollback()
+
+
+def test_no_webhook_event_is_queued_for_a_turned_off_account(directory):
+    from src.models import Webhook
+    from src.services import webhook_dispatch
+    uid, _plain = _turned_off(directory)
+    with app.app_context():
+        hook = Webhook(user_id=uid, name="sync test", url="https://hooks.example.test/x", secret="s" * 32, enabled=True)
+        db.session.add(hook)
+        db.session.commit()
+        try:
+            with patch.object(Webhook, "event_list", ["recording.created"]), \
+                    patch.object(webhook_dispatch, "_deliver_one", return_value=True) as sent:
+                assert webhook_dispatch.enqueue_event(db.session, uid, "recording.created", {"recording_id": 0}) == 0
+                assert not sent.called
+                db.session.get(User, uid).directory_disabled_at = None
+                db.session.commit()
+                webhook_dispatch.enqueue_event(db.session, uid, "recording.created", {"recording_id": 0})
+                assert sent.called
+        finally:
+            db.session.rollback()
+            db.session.delete(db.session.get(Webhook, hook.id))
+            db.session.commit()
+
+
+def test_tokens_stay_refused_without_ldap_until_the_next_sign_in(directory, monkeypatch):
+    from src.auth.ldap_sync import forget_mark
+    uid, plain = _turned_off(directory)
+    with app.app_context():
+        forget_mark(db.session.get(User, uid))     # LDAP is on: nothing changes
+    assert get_user(uid).directory_disabled_at is not None
+    monkeypatch.setenv("LDAP_ENABLED", "false")
+    assert _with_token(plain) == 401
+    with app.app_context():
+        db.session.get(User, uid).password = bcrypt.generate_password_hash("Local-Pass-83!").decode()
+        db.session.commit()
+        email = db.session.get(User, uid).email
+    assert app.test_client().post("/login", data={"email": email, "password": "Local-Pass-83!"}).status_code == 302
+    assert get_user(uid).directory_disabled_at is None
+    assert _with_token(plain) == 200
+
+
+def test_the_user_list_of_administrators_names_turned_off_accounts(directory):
+    uid, _plain = _turned_off(directory)
+    admin = _session_client(_local(is_admin=True))
+    rows = admin.get("/admin/users", query_string={"per_page": 100}).get_json()["users"]
+    assert {r["id"]: r["directory_disabled"] for r in rows}[uid] is True
+    assert sum(r["directory_disabled"] for r in rows) == 1
+
+
 def test_a_turned_off_account_cannot_sign_in_through_sso(directory):
     from src.auth.sso import create_or_update_sso_user
     uid_attr, uid = _member(directory)
-    _member(directory)
+    _keep_attr, keep = _member(directory)
     with app.app_context():
         user = db.session.get(User, uid)
         user.sso_subject = f"dsync-{uuid.uuid4().hex}"
         subject = user.sso_subject
         db.session.commit()
     _remove(directory, uid_attr)
-    _run(uid)
+    assert _run(uid, keep)["disabled"] == 1
     with app.test_request_context():
         with pytest.raises(PermissionError):
             create_or_update_sso_user({"sub": subject, "email": get_user(uid).email, "email_verified": True})
@@ -359,9 +480,9 @@ def test_a_turned_off_account_cannot_sign_in_through_sso(directory):
 def test_a_turned_off_account_is_not_linked_to_sso_by_email(directory):
     from src.auth.sso import create_or_update_sso_user
     uid_attr, uid = _member(directory)
-    _member(directory)
+    _keep_attr, keep = _member(directory)
     _remove(directory, uid_attr)
-    _run(uid)
+    assert _run(uid, keep)["disabled"] == 1
     subject = f"dsync-{uuid.uuid4().hex}"
     with app.test_request_context():
         with pytest.raises(PermissionError):

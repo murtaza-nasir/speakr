@@ -658,6 +658,8 @@
     "updateUser": "Update user",
     "loginLocked": "Login locked",
     "unlockLogin": "Unlock login",
+    "directoryDisabled": "Off (directory)",
+    "directoryDisabledHint": "The directory check turned this account off: its LDAP entry is gone or outside the allowed groups.",
     "pendingApproval": "Pending approval",
     "approveUser": "Approve",
     "approvalFilterAll": "All users",

@@ -101,9 +101,10 @@ def find_api_token(token):
     from src.services.account_approval import approval_pending
     if api_token.user is not None and approval_pending(api_token.user):
         return None
-    # The directory check revokes the tokens of an account it turns off;
-    # this covers a token made in between.
-    if api_token.user is not None and api_token.user.directory_disabled:
+    # The directory check turned the account off (src/auth/ldap_sync.py). The
+    # tokens are kept for the case that it is turned on again. They stay
+    # refused after LDAP sign-in is turned off, until the next sign-in.
+    if api_token.user is not None and api_token.user.directory_disabled_at is not None:
         return None
     return api_token
 

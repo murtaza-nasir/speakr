@@ -272,7 +272,10 @@ def notice_default(user):
 
 
 def user_allowed(user):
-    return bool(user is not None and getattr(user, 'can_use_meeting_bot', False))
+    """The permission of the account; never for an account that the LDAP
+    directory check turned off (src/auth/ldap_sync.py)."""
+    return bool(user is not None and getattr(user, 'can_use_meeting_bot', False)
+                and not getattr(user, 'directory_disabled', False))
 
 
 def config_for(user):

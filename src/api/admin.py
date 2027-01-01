@@ -366,6 +366,8 @@ def admin_get_users():
             # like every other timestamp; the designator makes it an
             # unambiguous instant for the <time datetime> attribute.
             user_data[-1]['approved'] = bool(user.approved)
+            # Turned off by the LDAP directory check (src/auth/ldap_sync.py)
+            user_data[-1]['directory_disabled'] = user.directory_disabled
             user_data[-1]['last_seen_at'] = (
                 user.last_seen_at.isoformat() + 'Z' if user.last_seen_at else None)
 
@@ -660,7 +662,8 @@ def admin_update_user(user_id):
     if user.id == current_user.id and data.get('password'):
         # An administrator who sets their own password stays signed in here
         remembered = current_app.config.get('REMEMBER_COOKIE_NAME', 'remember_token') in request.cookies
-        login_user(user, remember=remembered)
+        from src.auth.sso_logout import sign_in_again
+        sign_in_again(user, remember=remembered)
 
     # Get recordings count and storage used
     recordings_count = len(user.recordings)
@@ -676,6 +679,7 @@ def admin_update_user(user_id):
         'can_use_voice_identify': bool(user.can_use_voice_identify),
         'create_groups_granted': user_has_grant(CREATE_GROUPS, user.id),
         'approved': bool(user.approved),
+        'directory_disabled': user.directory_disabled,
         'recordings_count': recordings_count,
         'storage_used': storage_used,
         'storage_quota_mb': user.storage_quota_mb,

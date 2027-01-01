@@ -8,20 +8,25 @@ to the directory (``ldap_id``) with the service account:
 - The name and email of the account, and its admin right under
   LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in.
 - An account whose entry is gone, or outside LDAP_ALLOWED_GROUPS, is turned
-  off: ``directory_disabled_at`` is set, its browser sessions end, its API
-  tokens and push subscriptions are removed, and the change is recorded as
-  auth.ldap.disabled. Such an account cannot sign in or use a session or a
-  token while LDAP_ENABLED is true.
+  off: ``directory_disabled_at`` is set, its browser sessions end, its push
+  subscriptions are removed, and the change is recorded as
+  auth.ldap.disabled. Such an account cannot sign in or use a session while
+  LDAP_ENABLED is true, and no meeting bot is sent for it. Its API tokens
+  are kept and refused while the mark is set (src/utils/token_auth.py).
 - An account that the check turned off is turned on again when its entry
   may sign in again, at the next check or at its next LDAP sign-in
-  (auth.ldap.enabled). An account is never turned on here for any other
-  reason.
+  (auth.ldap.enabled). Its API tokens are then accepted again. When LDAP
+  sign-in was turned off, the mark is removed at the next sign-in
+  (forget_mark).
 
 Never changed: accounts that are not linked to the directory, the last
 administrator who can use the account, and the administrator of
 ADMIN_USERNAME (account_approval.is_bootstrap_admin). Nothing at all changes
-when the directory cannot be asked, or when none of two or more accounts is
-found, which is what a wrong LDAP_USER_BASE or LDAP_ID_ATTRIBUTE gives.
+when the directory cannot be asked, or when its answer looks like a wrong
+setting and not like people who left (_doubt): no entry of a turned-on
+account is found, every turned-on account would be turned off (this also
+holds for a single account), or administrators would lose their right while
+no entry has any group.
 """
 
 import logging
@@ -72,13 +77,42 @@ def _protected(user) -> bool:
     return bool(user.is_admin) and other_admins(user) == 0
 
 
+def forget_mark(user) -> None:
+    """After a sign-in while LDAP sign-in is off: the directory no longer
+    decides about the account, so the mark of the check is removed and the
+    API tokens are accepted again. Commits when there was a mark."""
+    if user.directory_disabled_at is None or user.directory_disabled:
+        return
+    from src.database import db
+    enable_again(user)
+    db.session.commit()
+
+
+def _doubt(cfg, users, found):
+    """(code, explanation) when the answer of the directory looks like a wrong
+    setting or unreadable attributes, so that nothing may be changed; else None."""
+    from src.auth import ldap_signin
+
+    on = [user for user in users if user.directory_disabled_at is None and not _protected(user)]
+    if on and all(found.get(user.id) is None for user in on):
+        return "none_found", ("no entry was found under LDAP_USER_BASE (check LDAP_USER_BASE and "
+                              "LDAP_ID_ATTRIBUTE)")
+    entries = [entry for entry in found.values() if entry is not None]
+    admins = [user for user in on if user.is_admin and found.get(user.id) is not None]
+    if cfg["admin_groups"] and admins and not any(entry.groups for entry in entries):
+        return "no_groups", ("no entry has a group (check LDAP_GROUP_ATTRIBUTE and whether the service account "
+                             "may read it)")
+    if on and not any(found.get(user.id) is not None and ldap_signin.is_allowed(cfg, found[user.id]) for user in on):
+        return "all_refused", "every account would be turned off (check LDAP_ALLOWED_GROUPS)"
+    return None
+
+
 def disable(user, reason) -> bool:
     """Turn off an account whose entry is gone or outside the allowed groups
     (no commit). Returns True when it was turned off."""
     from src.database import db
     from src.models import PushSubscription
     from src.services import audit
-    from src.services.account_access import revoke_api_tokens
 
     if user.directory_disabled_at is not None:
         return False
@@ -89,7 +123,6 @@ def disable(user, reason) -> bool:
         return False
     user.directory_disabled_at = datetime.utcnow()
     user.end_all_sessions()
-    revoke_api_tokens(user, actor_kind='system')
     PushSubscription.query.filter_by(user_id=user.id).delete(synchronize_session='fetch')
     audit.record_in_tx('auth.ldap.disabled', actor_kind='system', target_user_id=user.id,
                        details={'reason': reason})
@@ -126,11 +159,11 @@ def run(user_ids=None) -> dict:
     except ldap_signin.LdapUnavailable as e:
         logger.error("LDAP directory check: the directory could not be asked, nothing was changed: %s", e)
         return {"skipped": "unavailable"}
-    if len(users) >= 2 and all(entry is None for entry in found.values()):
-        logger.error("LDAP directory check: none of the %d accounts of the directory was found under "
-                     "LDAP_USER_BASE; nothing was changed (check LDAP_USER_BASE and LDAP_ID_ATTRIBUTE)",
-                     len(users))
-        return {"skipped": "none_found"}
+    doubt = _doubt(cfg, users, found)
+    if doubt:
+        logger.error("LDAP directory check of %d accounts: nothing was changed, because %s",
+                     len(users), doubt[1])
+        return {"skipped": doubt[0]}
 
     stats = {"accounts": len(users), "disabled": 0, "enabled": 0, "admin_changed": 0}
     for user in users:

@@ -271,8 +271,9 @@ def follow_permission(user):
     settings to remove the connection there. The caller commits. True when a
     connection was removed.
     """
-    from src.services.meeting_bots import service as bots
-    if bots.user_allowed(user):
+    # The permission only: the connection of an account that the LDAP directory
+    # check turned off is kept for the case that it is turned on again.
+    if user.can_use_meeting_bot:
         return False
     return remove_connection(user, 'permission_withdrawn')
 

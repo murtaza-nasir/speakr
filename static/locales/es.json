@@ -658,6 +658,8 @@
     "updateUser": "Actualizar usuario",
     "loginLocked": "Inicio de sesión bloqueado",
     "unlockLogin": "Desbloquear inicio de sesión",
+    "directoryDisabled": "Desactivada (directorio)",
+    "directoryDisabledHint": "La comprobación del directorio desactivó esta cuenta: su entrada LDAP ya no existe o no está en los grupos permitidos.",
     "pendingApproval": "Pendiente de aprobación",
     "approveUser": "Aprobar",
     "approvalFilterAll": "Todos los usuarios",

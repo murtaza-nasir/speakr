@@ -658,6 +658,8 @@
     "updateUser": "Обновить пользователя",
     "loginLocked": "Вход заблокирован",
     "unlockLogin": "Разблокировать вход",
+    "directoryDisabled": "Отключена (каталог)",
+    "directoryDisabledHint": "Проверка каталога отключила эту учётную запись: запись LDAP удалена или не входит в разрешённые группы.",
     "pendingApproval": "Ожидает утверждения",
     "approveUser": "Утвердить",
     "approvalFilterAll": "Все пользователи",

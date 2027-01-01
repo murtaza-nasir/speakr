@@ -816,6 +816,11 @@ def enqueue_event(session, user_id, event_type, data, tag_owners=frozenset()):
     recipient_data = _recipient_data(event_type, data) if isinstance(data, dict) else None
     if recipient_data is not None:
         targets += _shared_targets(session, event_type, recipient_data)
+    # Nothing is sent for an account that the LDAP directory check turned off
+    from src.models import User
+    off = {viewer for viewer in {v for _w, v in targets}
+           if getattr(session.get(User, viewer), 'directory_disabled', False)}
+    targets = [(w, viewer) for w, viewer in targets if viewer not in off]
     if not targets:
         return 0
     # Applies to every delivery of the event, the recipients' webhooks
