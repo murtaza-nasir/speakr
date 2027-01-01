@@ -14,7 +14,10 @@
 Console messages that are not failures (documented allowlist):
 - messages from browser extensions (chrome-extension://);
 - "Failed to load resource": the browser's echo of a failed response, which
-  is already reported with its URL by the response check.
+  is already reported with its URL by the response check;
+- "Setting the document's base URI ... base-uri 'self'": the browser's CSP
+  notice while the sanitizer parses a hostile <base> in a detached document;
+  the element is removed before the result reaches the page.
 """
 
 import json
@@ -25,7 +28,11 @@ import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-IGNORED_CONSOLE = (re.compile(r"chrome-extension://"), re.compile(r"Failed to load resource"))
+IGNORED_CONSOLE = (
+    re.compile(r"chrome-extension://"),
+    re.compile(r"Failed to load resource"),
+    re.compile(r"Setting the document's base URI .* violates the following Content Security Policy directive: \"base-uri 'self'\""),
+)
 PLAY_CDN = re.compile(r"tailwind\.min\.js|cdn\.tailwindcss\.com")
 
 
