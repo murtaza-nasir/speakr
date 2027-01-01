@@ -20,7 +20,7 @@ openai>=3.37.0
 httpx>=0.28.1,<1.0.0
 pywebpush==1.14.0
 werkzeug==3.1.9
-gunicorn==26.2.0
+gunicorn==27.0.1
 python-dotenv==1.2.4
 markdown==3.11.4
 pytz==2026.6
