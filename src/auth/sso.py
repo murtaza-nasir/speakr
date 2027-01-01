@@ -156,17 +156,24 @@ def resolve_userinfo(oauth, token) -> Dict:
     cfg = get_sso_config()
     claims = dict(token.get("userinfo") or {})
     wanted = ("email", cfg["username_claim"] or "preferred_username", cfg["name_claim"] or "name")
-    if claims and all(claims.get(c) for c in wanted) and not _group_claim_missing(claims):
+    groups_needed = _group_claim_missing(claims)
+    if claims and all(claims.get(c) for c in wanted) and not groups_needed:
         return claims
 
     try:
         endpoint_claims = dict(oauth.sso.userinfo(token=token))
     except Exception as e:
+        if groups_needed:
+            # Without the endpoint the groups are unknown. Going on would
+            # read them as none and take the admin right away (#839).
+            raise GroupClaimUnavailable(f"the UserInfo endpoint call failed: {type(e).__name__}")
         current_app.logger.warning(
             "SSO UserInfo endpoint call failed, falling back to ID token claims: %s", e
         )
         return claims
 
+    if groups_needed and claims.get("sub") and endpoint_claims.get("sub") != claims["sub"]:
+        raise GroupClaimUnavailable("the 'sub' of the UserInfo endpoint does not match the ID token")
     if claims.get("sub") and endpoint_claims.get("sub") and claims["sub"] != endpoint_claims["sub"]:
         current_app.logger.warning(
             "SSO UserInfo 'sub' does not match ID token 'sub'; ignoring endpoint claims"
@@ -176,6 +183,11 @@ def resolve_userinfo(oauth, token) -> Dict:
     merged = {k: v for k, v in endpoint_claims.items() if v is not None}
     merged.update({k: v for k, v in claims.items() if v is not None and v != ""})
     return merged
+
+
+class GroupClaimUnavailable(Exception):
+    """A group rule is set, the ID token has no group claim, and the UserInfo
+    endpoint could not supply it. The sign-in is refused."""
 
 
 def _group_claim_missing(claims: Dict) -> bool:
@@ -331,6 +343,8 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     # keeps logging in even if the IdP omits email_verified).
     user = User.query.filter_by(sso_subject=subject).first()
     if user:
+        if user.directory_disabled:
+            raise PermissionError(translate('server.sso.accountDisabled'))
         if approval_pending(user):
             raise ApprovalPending(user)
         _update_profile_fields(user, userinfo, name_claim)
@@ -349,6 +363,8 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     if email:
         existing_email_user = User.find_by_email(email)
         if existing_email_user:
+            if existing_email_user.directory_disabled:
+                raise PermissionError(translate('server.sso.accountDisabled'))
             if approval_pending(existing_email_user):
                 raise ApprovalPending(existing_email_user)
             _link_by_email(existing_email_user, subject, userinfo, cfg)

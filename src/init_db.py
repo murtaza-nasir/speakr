@@ -490,6 +490,17 @@ def _add_ldap_pending_login_failure_schema(engine, app):
     PendingLoginFailure.__table__.create(engine, checkfirst=True)
 
 
+def _add_sso_browser_session_schema(engine, app):
+    """The sso_browser_session table (0028), for OIDC back-channel logout.
+
+    create_all() builds the table on every start; it is created here too so
+    the migration stands on its own. A table that exists already is left as
+    it is.
+    """
+    from src.models.sso_browser_session import SSOBrowserSession
+    SSOBrowserSession.__table__.create(engine, checkfirst=True)
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -650,6 +661,8 @@ def _run_migrations(app, engine):
         add_column('user', 'sso_object_id', 'VARCHAR(255)')
         # Stable ID of the linked entry of the LDAP directory (src/auth/ldap_signin.py)
         add_column('user', 'ldap_id', 'VARCHAR(255)')
+        # Set while the directory check has turned the account off (src/auth/ldap_sync.py)
+        add_column('user', 'directory_disabled_at', 'DATETIME')
         # Administrator approval of accounts. With DEFAULT 1, every
         # account from before the column is approved. For new accounts the
         # value is set at creation (register in src/api/auth.py, new_external_user in
@@ -1016,6 +1029,12 @@ def _run_migrations(app, engine):
     with _migration_section(app, failures, "saved Ambrose chats"):
         run_once(engine, '0027_ambrose_chats',
                  lambda eng: _add_ambrose_chat_schema(eng, app), logger=app.logger)
+
+    with _migration_section(app, failures, "sso browser sessions"):
+        # Browser sessions of SSO sign-ins, ended by a logout token of the
+        # provider (src/auth/sso_logout.py).
+        run_once(engine, '0028_sso_browser_sessions',
+                 lambda eng: _add_sso_browser_session_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

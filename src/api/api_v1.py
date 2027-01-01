@@ -599,6 +599,8 @@ def get_capabilities():
     features['search'] = {'keyword': True, 'semantic': semantic_available()}
     from src.auth.sso_access_tokens import is_enabled as sso_access_tokens_enabled
     features['sso_token_exchange'] = sso_access_tokens_enabled()
+    from src.auth.sso_access_tokens import provisioning_available
+    features['sso_exchange_provisioning'] = provisioning_available()
     # Voice identification (#705): the server setting and the permission of
     # the account. The token also needs the voice scope.
     from src.services import voice_identify
@@ -627,19 +629,22 @@ def get_sso_status():
 
     No authentication and no token handling: a token sent here is ignored,
     and the per-token limits do not apply. Only a per-IP limit does. Only the
-    two values are returned: no version and no client IDs."""
-    from src.auth.sso_access_tokens import allowed_clients, exchange_available, exchange_clients
+    three values are returned: no version and no client IDs."""
+    from src.auth.sso_access_tokens import (allowed_clients, exchange_available, exchange_clients,
+                                            provisioning_available)
     try:
         exchange = exchange_available()
+        provisioning = provisioning_available()
     except Exception:
         current_app.logger.info("SSO status could not be read", exc_info=True)
-        exchange = False
+        exchange = provisioning = False
     client_id = request.args.get('client_id')
     allowed = None
     if client_id is not None:
         allowed = bool(exchange and client_id in exchange_clients() and client_id in allowed_clients())
     return jsonify({
         'sso_token_exchange': exchange,
+        'sso_exchange_provisioning': provisioning,
         'exchange_client_allowed': allowed,
     })
 

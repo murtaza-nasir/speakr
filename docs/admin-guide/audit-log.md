@@ -30,7 +30,7 @@ A row has no link to the recording, the account or the group it names. The rows 
 | Event | Recorded when | Details |
 |---|---|---|
 | `auth.login.succeeded` | A sign-in with a password or through SSO succeeded | `method`, `remember` |
-| `auth.login.failed` | A sign-in was refused. One row per minute for each address and account. | `method`, and `reason`: `bad_password`, `unknown_account`, `no_local_password`, `locked`, `password_login_disabled`, `unverified_email`, `pending_approval`, `sso_error`, the reasons of an [LDAP sign-in](ldap-setup.md) (`method` is `ldap`: `ldap_unavailable`, `ldap_ambiguous`, `ldap_no_id`, `ldap_registration_closed`, `ldap_group_not_allowed`, `ldap_account_refused`) or `sso_group_not_allowed` (the SSO identity is in none of `SSO_ALLOWED_GROUPS`; for an SSO access token, `method` is `sso_token`). The address that was typed is not stored. |
+| `auth.login.failed` | A sign-in was refused. One row per minute for each address and account. | `method`, and `reason`: `bad_password`, `unknown_account`, `no_local_password`, `locked`, `password_login_disabled`, `unverified_email`, `pending_approval`, `sso_error`, the reasons of an [LDAP sign-in](ldap-setup.md) (`method` is `ldap`: `ldap_unavailable`, `ldap_ambiguous`, `ldap_no_id`, `ldap_registration_closed`, `ldap_group_not_allowed`, `ldap_account_refused`) `sso_group_not_allowed` (the SSO identity is in none of `SSO_ALLOWED_GROUPS`; for an SSO access token, `method` is `sso_token`), `sso_groups_unavailable` (a group rule is set, the ID token has no groups claim, and the UserInfo endpoint did not give it) or, for an account creation at the [token exchange](sso-setup.md#accounts-that-do-not-exist-yet) (`method` is `sso_token`), its refusal code such as `sso_email_not_verified`. The address that was typed is not stored. |
 | `auth.login.locked` | The limit of wrong passwords was reached and sign-in was locked | `minutes` |
 | `auth.logout` | A signed-in user signed out | |
 | `auth.registered` | An account was created through the registration page | |
@@ -42,6 +42,10 @@ A row has no link to the recording, the account or the group it names. The rows 
 | `auth.chat_history.changed` | A user turned **Keep chat history** on or off. When it is turned off, the saved Ambrose chats of the account are deleted. | `enabled`, `count` (number of deleted chats) |
 | `auth.sso.linked`, `auth.sso.unlinked` | An account was linked to, or unlinked from, the SSO provider | |
 | `auth.ldap.linked` | An existing account was linked to an entry of the LDAP directory at a sign-in. Its local password and its API tokens were removed. | |
+| `auth.ldap.disabled` | The [directory check](ldap-setup.md#directory-check) turned an account off: its entry is gone or outside `LDAP_ALLOWED_GROUPS`. Its sessions ended, and its API tokens and push subscriptions were deleted. | `reason`: `gone` or `not_allowed` |
+| `auth.ldap.enabled` | An account that the directory check turned off was turned on again, at a check or at an LDAP sign-in | |
+| `auth.sso.provisioned` | An account was created at the [token exchange](sso-setup.md#accounts-that-do-not-exist-yet) | `sso_client_id`, `pending` (the account waits for approval) |
+| `auth.sso.backchannel_logout` | A [logout token](sso-setup.md#back-channel-logout) of the provider ended browser sessions of the account | `by_sid` (the token named the SSO session), `sessions` (number of sessions of that SSO session) |
 | `token.created`, `token.changed`, `token.revoked` | An API token was created, changed (name, scopes, or tags and folder for uploads), or revoked | `token_id`, `scopes`, `expires`, `sso_client_id`, `upload_defaults` |
 | `token.first_used` | An API token was used for the first time | `token_id` |
 
@@ -116,7 +120,7 @@ Rows with `imported` in the details were copied from the table `share_audit_log`
 | `admin.user.changed` | An administrator changed an account | `fields`: the names of the changed fields |
 | `admin.user.password_set` | An administrator set the password of an account | `self` |
 | `admin.user.unlocked` | An administrator ended the sign-in lock of an account | |
-| `admin.user.role_changed` | The administrator role was given or taken away | `old`, `new`, and `source`: `sso_groups` when the role was changed at an SSO sign-in through `SSO_ADMIN_GROUPS`, `ldap_groups` when it was changed at an LDAP sign-in through `LDAP_ADMIN_GROUPS` |
+| `admin.user.role_changed` | The administrator role was given or taken away | `old`, `new`, and `source`: `sso_groups` when the role was changed at an SSO sign-in through `SSO_ADMIN_GROUPS`, `ldap_groups` when it was changed at an LDAP sign-in or a directory check through `LDAP_ADMIN_GROUPS` |
 | `admin.user.approval_changed` | A pending account was approved | `old`, `new` |
 | `admin.setting.changed` | A system setting was saved or cleared | `key`. For settings that hold a switch, a number or a fixed choice: `old` and `new`. For every other setting, only the key. A key that is not a setting of the application is stored as `other`. For a [user default](system-settings.md#user-defaults): `old`, `new` and `users_updated`, the number of existing accounts that got the new default. |
 | `admin.llm_model.created` | An administrator added a configured language model | `model`, the id of the model, and `fields`, the names of the fields that were set. Labels, API keys and field values are never stored. |

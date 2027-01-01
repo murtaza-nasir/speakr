@@ -1,0 +1,156 @@
+"""The directory check: accounts of the LDAP directory follow the directory.
+
+Every LDAP_SYNC_MINUTES minutes (default 60, 0 turns it off), while LDAP
+sign-in is on, one process (src/config/startup.py, the election of
+DIRECTORY_SYNC_OWNER_LOCK) reads the entry of every account that is linked
+to the directory (``ldap_id``) with the service account:
+
+- The name and email of the account, and its admin right under
+  LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in.
+- An account whose entry is gone, or outside LDAP_ALLOWED_GROUPS, is turned
+  off: ``directory_disabled_at`` is set, its browser sessions end, its API
+  tokens and push subscriptions are removed, and the change is recorded as
+  auth.ldap.disabled. Such an account cannot sign in or use a session or a
+  token while LDAP_ENABLED is true.
+- An account that the check turned off is turned on again when its entry
+  may sign in again, at the next check or at its next LDAP sign-in
+  (auth.ldap.enabled). An account is never turned on here for any other
+  reason.
+
+Never changed: accounts that are not linked to the directory, the last
+administrator who can use the account, and the administrator of
+ADMIN_USERNAME (account_approval.is_bootstrap_admin). Nothing at all changes
+when the directory cannot be asked, or when none of two or more accounts is
+found, which is what a wrong LDAP_USER_BASE or LDAP_ID_ATTRIBUTE gives.
+"""
+
+import logging
+import os
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_MINUTES = 60
+MAX_MINUTES = 7 * 24 * 60
+
+
+def sync_minutes() -> int:
+    """LDAP_SYNC_MINUTES: whole minutes between two checks; 0 is off."""
+    value = os.environ.get("LDAP_SYNC_MINUTES")
+    if value is None or not value.strip():
+        return DEFAULT_MINUTES
+    try:
+        minutes = int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        logger.warning("LDAP_SYNC_MINUTES %r is not a number; %d is used", value, DEFAULT_MINUTES)
+        return DEFAULT_MINUTES
+    return min(max(minutes, 0), MAX_MINUTES)
+
+
+def is_due() -> bool:
+    """Whether the check runs: LDAP sign-in on and LDAP_SYNC_MINUTES above 0."""
+    from src.auth.ldap_signin import is_ldap_enabled
+    return is_ldap_enabled() and sync_minutes() > 0
+
+
+def enable_again(user) -> bool:
+    """Turn on an account that the directory check turned off (no commit).
+    Returns True when it was off."""
+    from src.services import audit
+    if user.directory_disabled_at is None:
+        return False
+    user.directory_disabled_at = None
+    audit.record_in_tx('auth.ldap.enabled', actor_kind='system', target_user_id=user.id)
+    logger.info("LDAP: user %s was turned on again; its directory entry may sign in", user.id)
+    return True
+
+
+def _protected(user) -> bool:
+    from src.services.account_approval import is_bootstrap_admin, other_admins
+    if is_bootstrap_admin(user):
+        return True
+    return bool(user.is_admin) and other_admins(user) == 0
+
+
+def disable(user, reason) -> bool:
+    """Turn off an account whose entry is gone or outside the allowed groups
+    (no commit). Returns True when it was turned off."""
+    from src.database import db
+    from src.models import PushSubscription
+    from src.services import audit
+    from src.services.account_access import revoke_api_tokens
+
+    if user.directory_disabled_at is not None:
+        return False
+    if _protected(user):
+        logger.warning("LDAP directory check: user %s is %s, but it is the last administrator or the "
+                       "administrator of ADMIN_USERNAME; the account stays on", user.id,
+                       "gone from the directory" if reason == "gone" else "outside LDAP_ALLOWED_GROUPS")
+        return False
+    user.directory_disabled_at = datetime.utcnow()
+    user.end_all_sessions()
+    revoke_api_tokens(user, actor_kind='system')
+    PushSubscription.query.filter_by(user_id=user.id).delete(synchronize_session='fetch')
+    audit.record_in_tx('auth.ldap.disabled', actor_kind='system', target_user_id=user.id,
+                       details={'reason': reason})
+    db.session.flush()
+    logger.info("LDAP directory check: user %s was turned off (%s)", user.id, reason)
+    return True
+
+
+def run(user_ids=None) -> dict:
+    """One directory check. Commits. Returns counts, or the reason it was skipped.
+    ``user_ids`` limits the check to these accounts (tests)."""
+    from src.auth import ldap_signin
+    from src.database import db
+    from src.models import User
+
+    if not ldap_signin.is_ldap_enabled():
+        return {"skipped": "ldap_off"}
+    cfg = ldap_signin.get_ldap_config()
+    query = User.query.filter(User.ldap_id.isnot(None))
+    if user_ids is not None:
+        query = query.filter(User.id.in_(list(user_ids)))
+    users = query.order_by(User.id).all()
+    if not users:
+        return {"accounts": 0, "disabled": 0, "enabled": 0}
+
+    found = {}
+    try:
+        with ldap_signin.Directory(cfg) as directory:
+            for user in users:
+                entry = directory.find_id(user.ldap_id)
+                if entry is not None and ldap_signin.group_rules_active(cfg) and cfg["nested_groups"]:
+                    entry.groups = entry.groups | directory.nested_groups(entry)
+                found[user.id] = entry
+    except ldap_signin.LdapUnavailable as e:
+        logger.error("LDAP directory check: the directory could not be asked, nothing was changed: %s", e)
+        return {"skipped": "unavailable"}
+    if len(users) >= 2 and all(entry is None for entry in found.values()):
+        logger.error("LDAP directory check: none of the %d accounts of the directory was found under "
+                     "LDAP_USER_BASE; nothing was changed (check LDAP_USER_BASE and LDAP_ID_ATTRIBUTE)",
+                     len(users))
+        return {"skipped": "none_found"}
+
+    stats = {"accounts": len(users), "disabled": 0, "enabled": 0, "admin_changed": 0}
+    for user in users:
+        entry = found.get(user.id)
+        try:
+            if entry is not None:
+                ldap_signin._update_profile(user, entry)
+                db.session.commit()
+                if ldap_signin.sync_admin(cfg, user, entry):
+                    stats["admin_changed"] += 1
+            allowed = entry is not None and ldap_signin.is_allowed(cfg, entry)
+            if not allowed:
+                if disable(user, "gone" if entry is None else "not_allowed"):
+                    stats["disabled"] += 1
+            elif enable_again(user):
+                stats["enabled"] += 1
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.error("LDAP directory check: user %s was not updated: %s", user.id, type(e).__name__)
+    logger.info("LDAP directory check: %(accounts)d accounts, %(disabled)d turned off, "
+                "%(enabled)d turned on, %(admin_changed)d admin rights changed", stats)
+    return stats

@@ -40,6 +40,17 @@ def _names(value):
     return tuple(part.strip() for part in str(value or "").split(",") if part.strip())
 
 
+def _fold(name):
+    return name.casefold()
+
+
+def matches(groups, configured):
+    """Whether one of ``groups`` (the claim) is one of ``configured`` (a
+    setting). Letter case is ignored."""
+    wanted = {_fold(name) for name in configured}
+    return any(_fold(group) in wanted for group in groups)
+
+
 def claim_name():
     from src.auth.sso import get_sso_config
     return (get_sso_config().get("groups_claim") or "").strip() or "groups"
@@ -128,7 +139,7 @@ def is_allowed(claims, where="SSO sign-in", level=logging.WARNING):
     if groups is MISSING:
         logger.log(level, "%s refused for subject %s: %s", where, subject, _missing_reason(claims, name))
         return False
-    if groups.intersection(allowed):
+    if matches(groups, allowed):
         return True
     logger.log(level, "%s refused for subject %s: none of the %d values of the %r claim is in "
                "SSO_ALLOWED_GROUPS", where, subject, len(groups), name)
@@ -140,7 +151,8 @@ def sync_admin(user, claims):
     """Set the admin right of ``user`` from SSO_ADMIN_GROUPS and commit.
 
     Nothing changes when the setting is unset. The admin right is never
-    taken from the last administrator. Returns True when it changed."""
+    taken from the last administrator or from the administrator of
+    ADMIN_USERNAME. Returns True when it changed."""
     admins = admin_groups()
     if not admins:
         return False
@@ -150,7 +162,7 @@ def sync_admin(user, claims):
         logger.warning("SSO admin mapping for user %s: %s; the user is treated as outside "
                        "SSO_ADMIN_GROUPS", user.id, _missing_reason(claims, name))
         groups = frozenset()
-    return set_admin_from_membership(user, bool(groups.intersection(admins)),
+    return set_admin_from_membership(user, matches(groups, admins),
                                      source="sso_groups", label="SSO", setting="SSO_ADMIN_GROUPS")
 
 
@@ -158,19 +170,25 @@ def set_admin_from_membership(user, wanted, *, source, label, setting):
     """Give or take the admin right of ``user`` and commit.
 
     ``wanted`` says whether the identity is in the administrator groups.
-    The admin right is never taken from the last administrator. Shared by
+    The admin right is never taken from the last administrator who can use
+    the account, nor from the bootstrap administrator of ADMIN_USERNAME
+    (account_approval.is_bootstrap_admin). Shared by
     SSO_ADMIN_GROUPS and LDAP_ADMIN_GROUPS (src/auth/ldap_signin.py);
     ``source`` is written to the audit event, ``label`` and ``setting`` to
     the log. Returns True when the right changed."""
     from src.database import db
     from src.services import audit
-    from src.services.account_approval import other_admins
+    from src.services.account_approval import is_bootstrap_admin, other_admins
 
     wanted = bool(wanted)
     current = bool(user.is_admin)
     if wanted == current:
         return False
     if current and not wanted:
+        if is_bootstrap_admin(user):
+            logger.warning("%s admin mapping: user %s is outside %s but is the administrator of "
+                           "ADMIN_USERNAME; the admin right was kept", label, user.id, setting)
+            return False
         if other_admins(user) == 0:
             logger.warning("%s admin mapping: user %s is outside %s but is the last "
                            "administrator; the admin right was kept", label, user.id, setting)

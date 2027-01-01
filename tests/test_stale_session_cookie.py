@@ -156,7 +156,8 @@ def test_a_live_session_still_comes_before_the_token(world):
 
 def test_one_function_decides_between_session_and_token():
     """A second place that reads the id would bring the flaw back."""
-    allowed = {"src/utils/token_auth.py", "src/services/session_policy.py"}
+    # sso_logout.py only writes the id, with the SSO session, after login_user.
+    allowed = {"src/utils/token_auth.py", "src/services/session_policy.py", "src/auth/sso_logout.py"}
     pattern = re.compile(r"""session(?:\.get\(|\[)\s*['"]_user_id['"]""")
     found = {str(p.relative_to(ROOT)) for p in (ROOT / "src").rglob("*.py")
              if pattern.search(p.read_text(encoding="utf-8"))}

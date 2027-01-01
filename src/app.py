@@ -1048,8 +1048,10 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 def load_user(user_id):
     # "<id>" or "<id>:<session_version>" (see User.get_id). A sign-in made
     # before the password was last set carries an older version and is
-    # refused (#437).
-    uid, _, version = str(user_id).partition(':')
+    # refused (#437). An SSO sign-in adds ":s<row id>" of its SSO session,
+    # which a back-channel logout of the provider ends (src/auth/sso_logout.py).
+    uid, _, rest = str(user_id).partition(':')
+    version, _, binding = rest.partition(':')
     try:
         user = db.session.get(User, int(uid))
         version = int(version or 0)
@@ -1057,9 +1059,16 @@ def load_user(user_id):
         return None
     if user is None or (user.session_version or 0) != version:
         return None
+    if binding:
+        from src.auth.sso_logout import binding_is_live
+        if not binding_is_live(user.id, binding):
+            return None
     # A session from before the approval was turned on ends with it (#912)
     from src.services.account_approval import approval_pending
     if approval_pending(user):
+        return None
+    # The directory check turned the account off (src/auth/ldap_sync.py)
+    if user.directory_disabled:
         return None
     return user
 
@@ -1238,6 +1247,11 @@ app.register_blueprint(meeting_calendar_bp)
 # bounces unauthenticated visitors to /login.
 from src.api.recordings import share_target as _share_target_view
 csrf.exempt(_share_target_view)
+
+# OIDC back-channel logout: the identity provider POSTs a signed logout token
+# without any session, so the route is checked by that token alone.
+from src.api.auth import sso_backchannel_logout as _sso_backchannel_logout_view
+csrf.exempt(_sso_backchannel_logout_view)
 
 # File monitor and scheduler initialization functions below
 

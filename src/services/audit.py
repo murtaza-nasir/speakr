@@ -89,6 +89,16 @@ EVENTS = {
     # An existing account was linked to an entry of the LDAP directory at a
     # sign-in; its local password and API tokens were removed.
     'auth.ldap.linked': ('auth', _NONE),
+    # The directory check (src/auth/ldap_sync.py) turned an account off
+    # (reason: gone, not_allowed) or on again.
+    'auth.ldap.disabled': ('auth', frozenset({'reason'})),
+    'auth.ldap.enabled': ('auth', _NONE),
+    # A logout token of the identity provider ended browser sessions
+    # (src/auth/sso_logout.py): by the SSO session (by_sid) or all of them.
+    'auth.sso.backchannel_logout': ('auth', frozenset({'by_sid', 'sessions'})),
+    # An account was created at the token exchange for an app in
+    # sso_api_exchange_clients (src/auth/sso_access_tokens.py).
+    'auth.sso.provisioned': ('auth', frozenset({'sso_client_id', 'pending'})),
     'token.created': ('auth', frozenset({'token_id', 'scopes', 'expires', 'sso_client_id', 'upload_defaults'})),
     'token.changed': ('auth', frozenset({'token_id', 'scopes', 'upload_defaults'})),
     'token.revoked': ('auth', frozenset({'token_id'})),
@@ -155,7 +165,8 @@ EVENTS = {
     'admin.user.password_set': ('admin', frozenset({'self'})),
     'admin.user.unlocked': ('admin', _NONE),
     # source: 'sso_groups' or 'ldap_groups' when SSO_ADMIN_GROUPS or
-    # LDAP_ADMIN_GROUPS changed the role at a sign-in.
+    # LDAP_ADMIN_GROUPS changed the role at a sign-in, at the token exchange
+    # that created the account, or at the directory check.
     'admin.user.role_changed': ('admin', frozenset({'old', 'new', 'source'})),
     'admin.user.approval_changed': ('admin', frozenset({'old', 'new'})),
     'admin.user.deleted': ('admin', frozenset({'username', 'recordings_deleted'})),

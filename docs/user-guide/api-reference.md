@@ -131,18 +131,23 @@ The answer is `201` with the same fields as a token created in Account settings,
 }
 ```
 
-A scope outside the scopes allowed for the app, a missing name or an invalid expiry gets `400`; the answer to a scope outside them lists the allowed scopes in `allowed_scopes`. An app whose entry in `sso_api_client_scopes` leaves no scope gets `400` with `"allowed_scopes": []`. The per-account token limit applies, so an account at the limit gets `409` with `"code": "token_limit_reached"`. The token appears in the user's token list with the note **Created through SSO by** and the app's client ID, and it is revoked there like any other token. `GET /api/v1/capabilities` reports `"sso_token_exchange": true` in `features` while the feature is on.
+A scope outside the scopes allowed for the app, a missing name or an invalid expiry gets `400`; the answer to a scope outside them lists the allowed scopes in `allowed_scopes`. An app whose entry in `sso_api_client_scopes` leaves no scope gets `400` with `"allowed_scopes": []`. The per-account token limit applies, so an account at the limit gets `409` with `"code": "token_limit_reached"`. The token appears in the user's token list with the note **Created through SSO by** and the app's client ID, and it is revoked there like any other token. `GET /api/v1/capabilities` reports `"sso_token_exchange": true` in `features` while the feature is on, and `"sso_exchange_provisioning"` whether accounts are created at the exchange.
 
-When the access token is valid but no Speakr account has its subject, the exchange is refused with one of these codes. An invalid token still gets `401`.
+When the access token is valid but no Speakr account has its subject, the exchange either creates the account, when the administrator turned on [account creation at the exchange](../admin-guide/sso-setup.md#accounts-that-do-not-exist-yet), or is refused with one of these codes. An invalid token still gets `401`.
 
 | Status | `code` | What to do |
 |--------|--------|------------|
 | `403` | `sso_registration_closed` | No Speakr account is linked to the person. The person signs in to Speakr once with SSO. |
 | `403` | `sso_exchange_not_allowed` | The client of the token may not exchange. |
 | `403` | `sso_group_not_allowed` | The administrator limits SSO access to certain groups, and the token names none of them. See [Access and Administrators From Groups](../admin-guide/sso-setup.md#access-and-administrators-from-groups). |
-| `409` | `sso_link_required` | The token carries a verified `email` claim, and a Speakr account with that email exists. The person signs in to Speakr once with SSO, which links that account. |
+| `409` | `sso_link_required` | A Speakr account with the email address of the person exists and is not linked to this identity. The person signs in to Speakr once with SSO, which links that account. |
+| `403` | `sso_email_missing` | Account creation only: the provider gave no email address. |
+| `403` | `sso_email_not_verified` | Account creation only: the email address is not verified at the provider. |
+| `403` | `sso_domain_not_allowed` | Account creation only: the domain of the email address is not allowed. |
+| `403` | `sso_approval_pending` | The account waits for the approval of an administrator. Try again after the approval. |
+| `502` | `sso_userinfo_failed` | Account creation only: the UserInfo endpoint of the provider did not answer, or answered for another subject. Try again later. |
 
-Any other API call with such a token gets the usual `401`. While `REGISTRATION_REQUIRES_APPROVAL` is on, the answer is also `401` for the SSO access token of an account that is pending administrator approval, and the token cannot be exchanged.
+Any other API call with such a token gets the usual `401`. While `REGISTRATION_REQUIRES_APPROVAL` is on, the answer is also `401` for the SSO access token of an account that is pending administrator approval; the exchange answers `403` with `sso_approval_pending`.
 
 ### SSO Status
 
@@ -155,12 +160,13 @@ GET /api/v1/sso/status?client_id=CLIENT_ID
 The answer states whether the token exchange is available, for an app that holds no token yet. `client_id` is optional.
 
 ```json
-{"sso_token_exchange": true, "exchange_client_allowed": true}
+{"sso_token_exchange": true, "sso_exchange_provisioning": false, "exchange_client_allowed": true}
 ```
 
 | Field | Meaning |
 |-------|---------|
 | `sso_token_exchange` | SSO access tokens are on and at least one client may exchange. |
+| `sso_exchange_provisioning` | The exchange creates the account of a person who has none, when the other conditions hold. |
 | `exchange_client_allowed` | `null` without `client_id`. With it, `true` only when that client ID is in both `sso_api_allowed_clients` and `sso_api_exchange_clients`. |
 
 No version and no other client IDs are returned.

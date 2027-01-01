@@ -46,6 +46,12 @@ class User(db.Model, UserMixin):
     # LDAP_ENABLED is true such an account has no local password
     # (src/auth/ldap_signin.py).
     ldap_id = db.Column(db.String(255), unique=True, nullable=True)
+    # Time at which the directory check (src/auth/ldap_sync.py) turned the
+    # account off, because its entry is gone or outside LDAP_ALLOWED_GROUPS.
+    # NULL for every other account. Only the directory turns such an account
+    # on again, at the next check or LDAP sign-in; the mark has no effect
+    # while LDAP_ENABLED is false (directory_disabled).
+    directory_disabled_at = db.Column(db.DateTime, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links
     # Permission to send a meeting bot (src/services/meeting_bots/); off
@@ -229,6 +235,19 @@ class User(db.Model, UserMixin):
     def get_id(self):
         version = self.session_version or 0
         return f"{self.id}:{version}" if version else str(self.id)
+
+    @property
+    def directory_disabled(self):
+        """Whether the directory check turned the account off and LDAP sign-in is on."""
+        if not self.directory_disabled_at:
+            return False
+        from src.auth.ldap_signin import is_ldap_flag_on
+        return is_ldap_flag_on()
+
+    @property
+    def is_active(self):
+        """Flask-Login: an account turned off by the directory cannot sign in."""
+        return not self.directory_disabled
 
     def end_all_sessions(self):
         """Sign the account out of every browser (see session_version)."""

@@ -19,6 +19,7 @@ from .voice import VoiceEmbeddingSpace, SpeakerVoiceSample
 from .api_token import APIToken, APITokenTag
 from .login_failure import LoginFailure
 from .pending_login_failure import PendingLoginFailure
+from .sso_browser_session import SSOBrowserSession
 from .speaker_snippet import SpeakerSnippet
 from .recording import Recording, RecordingTombstone, TranscriptChunk
 from .attachment import RecordingAttachment
@@ -72,6 +73,7 @@ __all__ = [
     'APITokenTag',
     'LoginFailure',
     'PendingLoginFailure',
+    'SSOBrowserSession',
     'SpeakerSnippet',
     # Recording models
     'Recording',

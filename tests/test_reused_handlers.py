@@ -211,6 +211,12 @@ REUSED = {
                    "test_group_creation_permission.py::test_api_v1_reports_can_create_groups"))},
     "inquire.get_inquire_sessions": through(PARITY + "v1_list_inquire_sessions", OWN_LIST, ONE_SCOPE),
     "inquire.create_inquire_session": through(PARITY + "v1_create_inquire_session", OWN_ROWS, OWN_WRITES, ONE_SCOPE),
+    "auth.sso_backchannel_logout": through(
+        "src.app",
+        ("is exempt from the CSRF token; the logout token signed by the SSO provider stands for the caller",
+         "test_sso_backchannel_logout.py::test_each_invalid_token_gets_400_and_ends_nothing"),
+        ("a request without a CSRF token is answered",
+         "test_sso_backchannel_logout.py::test_the_route_needs_no_csrf_token")),
     "meeting_bots.meeting_bot_webhook": through(
         "src.app",
         ("is exempt from the CSRF token; the signature of the provider stands for the caller",

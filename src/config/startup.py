@@ -36,6 +36,7 @@ VOICE_EMBEDDING_CHECK_OWNER_LOCK = 'speakr.voice_embedding_check_owner'
 TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK = 'speakr.transcript_unicode_rewrite_owner'
 MEETING_BOT_POLLER_OWNER_LOCK = 'speakr.meeting_bot_poller_owner'
 MEETING_CALENDAR_SYNC_OWNER_LOCK = 'speakr.meeting_calendar_sync_owner'
+DIRECTORY_SYNC_OWNER_LOCK = 'speakr.directory_sync_owner'
 
 # Every lock name this module elects on. The test suite asserts that each
 # background starter in run_startup_tasks() goes through one of these.
@@ -49,6 +50,7 @@ SINGLE_INSTANCE_LOCKS = (
     TRANSCRIPT_UNICODE_REWRITE_OWNER_LOCK,
     MEETING_BOT_POLLER_OWNER_LOCK,
     MEETING_CALENDAR_SYNC_OWNER_LOCK,
+    DIRECTORY_SYNC_OWNER_LOCK,
 )
 
 
@@ -493,6 +495,33 @@ def initialize_meeting_calendar_sync(app):
     threading.Thread(target=_loop, daemon=True, name="MeetingCalendarSync").start()
 
 
+def initialize_directory_sync(app):
+    """The directory check of the LDAP accounts, on a background thread.
+
+    Every LDAP_SYNC_MINUTES (default 60) while LDAP sign-in is on
+    (src/auth/ldap_sync.py). The first check runs one interval after the
+    start. With LDAP off or the setting at 0, no thread starts.
+    """
+    from src.auth.ldap_sync import is_due, sync_minutes
+    with app.app_context():
+        if not is_due():
+            return
+        interval = sync_minutes() * 60
+
+    def _loop():
+        from src.auth import ldap_sync
+        while True:
+            time.sleep(interval)
+            try:
+                with app.app_context():
+                    ldap_sync.run()
+            except Exception as e:
+                app.logger.error(f"LDAP directory check failed: {type(e).__name__}")
+
+    threading.Thread(target=_loop, daemon=True, name="DirectorySync").start()
+    app.logger.info(f"LDAP directory check started (every {interval // 60} minutes)")
+
+
 def run_startup_tasks(app):
     """Run all startup tasks that need to happen after app creation."""
     from src.models import SystemSetting
@@ -592,6 +621,12 @@ def run_startup_tasks(app):
         start_single_instance(
             app, MEETING_CALENDAR_SYNC_OWNER_LOCK,
             lambda: initialize_meeting_calendar_sync(app), 'meeting calendar sync')
+
+        # Reads the entries of the LDAP accounts and turns accounts off and on
+        # again. Several checks would record each change more than once.
+        start_single_instance(
+            app, DIRECTORY_SYNC_OWNER_LOCK,
+            lambda: initialize_directory_sync(app), 'LDAP directory check')
 
         # Not elected: this only creates a directory and logs. No thread, no
         # sweep, nothing to duplicate. If it ever grows a background task it
