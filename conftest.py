@@ -69,6 +69,11 @@ if _base_uri and _base_uri.startswith("postgresql"):
     _base_uri = _worker_database_uri(_base_uri)
 os.environ["SQLALCHEMY_DATABASE_URI"] = _base_uri or f"sqlite:///{_TEST_DB_PATH}"
 
+# The app starts its background threads in the test process. A calendar pass at
+# the real time deletes the meetings of tests/test_meeting_calendar.py, which
+# have fixed dates, so no pass is due during a run.
+os.environ["MEETING_CALENDAR_SYNC_INTERVAL_SECONDS"] = "86400"
+
 # The app os.makedirs(UPLOAD_FOLDER) at import time; default is /data/uploads
 # which isn't writable in CI / outside Docker. Point it at the temp dir.
 os.environ["UPLOAD_FOLDER"] = os.path.join(_TEST_DIR, "uploads")

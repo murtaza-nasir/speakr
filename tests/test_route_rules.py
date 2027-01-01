@@ -230,22 +230,41 @@ def in_administration(operation):
     return "/admin" in operation.path and not operation.endpoint.startswith("groups.")
 
 
-def owner_side(world):
-    """(caller, what it was asked) for everybody who acts for the owner, and the administrator."""
-    yield "owner session", sweep(world, "owner session")
-    yield "anonymous", sweep(world, "anonymous", lambda o: o.endpoint in SIGN_IN | PUBLIC | PUBLIC_LINKS, greedy=(False,))
-    yield "admin session", sweep(world, "admin session", in_administration)
-    yield "admin token", sweep(world, "admin token", in_administration, greedy=(True,))
+def authority_sweep(world, name):
     chosen = of_authority(world) - SIGN_IN
-    for name in ("owner full token", "owner expiring token"):
-        yield name, sweep(world, name, lambda o: o.endpoint in chosen)
-    for scope in SCOPES:
-        yield f"owner {scope} token", scope_sweep(world, scope)
-    yield "owner SSO token", sweep(world, "owner SSO token", lambda o: scopes_of(o) == frozenset() and not is_public(o))
+    return sweep(world, name, lambda o: o.endpoint in chosen)
 
 
 def scope_sweep(world, scope):
     return sweep(world, f"owner {scope} token", lambda o: scopes_of(o) is not None and not is_public(o))
+
+
+# What everybody who acts for the owner, and the administrator, is asked
+OWNER_SIDE = {
+    "owner session": lambda world: sweep(world, "owner session"),
+    "anonymous": lambda world: sweep(world, "anonymous", lambda o: o.endpoint in SIGN_IN | PUBLIC | PUBLIC_LINKS,
+                                     greedy=(False,)),
+    "admin session": lambda world: sweep(world, "admin session", in_administration),
+    "admin token": lambda world: sweep(world, "admin token", in_administration, greedy=(True,)),
+    "owner full token": lambda world: authority_sweep(world, "owner full token"),
+    "owner expiring token": lambda world: authority_sweep(world, "owner expiring token"),
+    **{f"owner {scope} token": lambda world, scope=scope: scope_sweep(world, scope) for scope in SCOPES},
+    "owner SSO token": lambda world: sweep(world, "owner SSO token",
+                                           lambda o: scopes_of(o) == frozenset() and not is_public(o)),
+}
+
+
+def owner_side(world):
+    """(caller, what it was asked) for everybody who acts for the owner, and the administrator."""
+    for name, asked in OWNER_SIDE.items():
+        yield name, asked(world)
+
+
+@pytest.mark.parametrize("name", OWNER_SIDE)
+def test_no_route_fails_for_a_caller(world, name):
+    """`ask` refuses an answer of 500 or more. The answers are kept for the tests below, so the requests
+    of each caller count toward the time limit of one test, not those of all callers together."""
+    assert OWNER_SIDE[name](world)
 
 
 def test_every_route_succeeds_for_somebody(world):

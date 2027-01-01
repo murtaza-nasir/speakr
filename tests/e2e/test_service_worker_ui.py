@@ -285,7 +285,13 @@ def test_a_recording_page_loaded_offline_is_the_offline_page(context, signed_in)
 
     # With the network back, the offline page loads the page it stands for
     # (it asks the server every five seconds, and when the browser reports a connection).
-    page.get_by_text(title).first.wait_for(state="visible", timeout=20000)
+    try:
+        page.get_by_text(title).first.wait_for(state="visible", timeout=20000)
+    except playwright_api.TimeoutError:
+        # Failed once on GitHub for a reason that is not known: name the page that is shown
+        pytest.fail(f"the recording is not shown: offline page {page.locator('#speakr-offline').count()}, "
+                    f"navigator.onLine {page.evaluate('navigator.onLine')}, {page.url}, "
+                    f"{page.inner_text('body')[:300]!r}")
     assert page.locator("#speakr-offline").count() == 0
     assert page.url == url
 

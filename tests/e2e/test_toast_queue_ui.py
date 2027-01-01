@@ -1464,10 +1464,14 @@ def test_a_real_upload_goes_through_the_queue_of_the_instance(browser, desk):
         before = {r["id"] for r in page.request.get(f"{BASE}/api/recordings?per_page=50").json().get("recordings", [])}
         _choose_file(session, path)
         page.locator('[data-queue-panel="dock"]').wait_for(state="visible", timeout=WAIT)
-        # The row of the upload becomes the row of its job on the server
-        page.locator(job_row).first.wait_for(state="visible", timeout=120000)
-        row = page.locator(job_row).first
-        recording_id = int(row.get_attribute("data-queue-row").split("_")[1])
+        # The row of the upload becomes the row of its job on the server. A
+        # finished job of an earlier test can be listed too, also of a
+        # recording that is deleted already, so the row is found by its name.
+        row = page.locator(job_row).filter(has_text="queue-test-upload").first
+        row.wait_for(state="visible", timeout=120000)
+        key = row.get_attribute("data-queue-row")
+        recording_id = int(key.split("_")[1])
+        row = page.locator(f'[data-queue-panel] [data-queue-row="{key}"]')
         uploaded.append(recording_id)
         assert recording_id not in before
         status = row.get_attribute("data-queue-status")
