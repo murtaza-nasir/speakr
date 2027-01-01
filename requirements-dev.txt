@@ -3,6 +3,6 @@
 # requirements.lock already uses for any package the two share.
 pytest==9.2.0
 pytest-cov==7.1.0
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
 pytest-timeout==2.4.0
-playwright==1.65.3
+playwright==1.66.1
