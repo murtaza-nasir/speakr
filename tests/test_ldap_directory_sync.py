@@ -8,8 +8,10 @@ SHARED-DB: every account of these tests has an address at ldap.test and is
 removed afterwards; the admin right of other accounts, when a test takes it
 away, is given back.
 """
+import json
 import uuid
 from contextlib import contextmanager
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -17,7 +19,7 @@ import pytest
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin, ldap_sync
 from src.config import startup
-from src.models import APIToken, PushSubscription, User
+from src.models import APIToken, PushSubscription, User, Webhook, WebhookDelivery
 from src.services import audit
 from src.services.account_approval import other_admins
 from src.utils.token_auth import hash_token
@@ -51,7 +53,15 @@ def directory(monkeypatch):
     with app.app_context():
         audit.flush()
         db.session.rollback()
-        for user in User.query.filter(User.email.like("%@ldap.test")).all():
+        users = User.query.filter(User.email.like("%@ldap.test")).all()
+        user_ids = [user.id for user in users]
+        if user_ids:
+            hook_ids = [wid for (wid,) in db.session.query(Webhook.id).filter(Webhook.user_id.in_(user_ids))]
+            if hook_ids:
+                WebhookDelivery.query.filter(WebhookDelivery.webhook_id.in_(hook_ids)).delete(
+                    synchronize_session=False)
+                Webhook.query.filter(Webhook.id.in_(hook_ids)).delete(synchronize_session=False)
+        for user in users:
             PushSubscription.query.filter_by(user_id=user.id).delete()
         remove_accounts("%@ldap.test", with_tokens=True)
         db.session.commit()
@@ -434,6 +444,61 @@ def test_no_webhook_event_is_queued_for_a_turned_off_account(directory):
             db.session.rollback()
             db.session.delete(db.session.get(Webhook, hook.id))
             db.session.commit()
+
+
+def test_turning_off_an_account_refuses_only_its_queued_webhook_deliveries(directory):
+    uid_attr, uid = _member(directory)
+    _keep_attr, keep = _member(directory)
+    statuses = ("pending", "failed", "success", "permanent_failure", "refused")
+    with app.app_context():
+        hooks = {
+            "off": Webhook(user_id=uid, name="off", url="https://hooks.example.test/off", secret="s" * 32,
+                           enabled=True),
+            "keep": Webhook(user_id=keep, name="keep", url="https://hooks.example.test/keep", secret="s" * 32,
+                            enabled=True),
+        }
+        db.session.add_all(hooks.values())
+        db.session.commit()
+        hook_ids = {key: hook.id for key, hook in hooks.items()}
+        rows = {}
+        for key, hook in hooks.items():
+            for status in statuses:
+                delivery = WebhookDelivery(
+                    webhook_id=hook.id,
+                    event_id=str(uuid.uuid4()),
+                    event_type="recording.created",
+                    payload=json.dumps({"id": "x", "type": "recording.created", "user_id": hook.user_id,
+                                        "data": {}}),
+                    status=status,
+                    next_retry_at=datetime.utcnow() if status in ("pending", "failed") else None,
+                    attempt_count=1 if status == "failed" else 0,
+                    error_message="previous failure" if status == "failed" else None,
+                )
+                db.session.add(delivery)
+                db.session.flush()
+                rows[(key, status)] = delivery.id
+        db.session.commit()
+
+    _remove(directory, uid_attr)
+    assert _run(uid, keep)["disabled"] == 1
+
+    with app.app_context():
+        def state(row_id):
+            db.session.expire_all()
+            row = db.session.get(WebhookDelivery, row_id)
+            return row.status, row.next_retry_at, row.error_message
+
+        for status in ("pending", "failed"):
+            got = state(rows[("off", status)])
+            assert (got[0], got[1]) == ("refused", None)
+            assert got[2].startswith("refused:") and "directory" in got[2]
+        assert state(rows[("off", "success")]) == ("success", None, None)
+        assert state(rows[("off", "permanent_failure")]) == ("permanent_failure", None, None)
+        assert state(rows[("off", "refused")]) == ("refused", None, None)
+        for status in statuses:
+            assert state(rows[("keep", status)])[0] == status
+        for key in ("off", "keep"):
+            assert db.session.get(Webhook, hook_ids[key]).enabled is True
 
 
 def _set_flags(directory, uid_attr, value):

@@ -369,7 +369,9 @@ def replay_delivery(webhook_id, delivery_id):
 
     import uuid
     import json as _json
-    from src.services.webhook_dispatch import refuse_without_access, serialize_envelope
+    from src.services.webhook_dispatch import (
+        refuse_directory_disabled, refuse_without_access, serialize_envelope,
+    )
     new_event_id = str(uuid.uuid4())
     # Update the envelope's id field so the receiver sees a fresh delivery id.
     try:
@@ -391,6 +393,8 @@ def replay_delivery(webhook_id, delivery_id):
         next_retry_at=datetime.utcnow(),
     )
     refuse_without_access(replay, wh)
+    if replay.status != 'refused':
+        refuse_directory_disabled(replay, wh)
     db.session.add(replay)
     db.session.commit()
     return jsonify(replay.to_dict()), 202

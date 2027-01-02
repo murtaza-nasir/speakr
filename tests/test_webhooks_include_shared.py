@@ -10,6 +10,7 @@ import json
 import os
 import secrets
 import sys
+from datetime import datetime
 from unittest.mock import patch
 
 import pytest
@@ -253,3 +254,81 @@ def test_the_events_of_an_own_recording_are_sent_after_its_deletion(world, quiet
         db.session.commit()
         assert _pass(200) == ["https://example.com/o"]
         assert [d.status for d in _rows(world, "guest_in")] == ["refused"]
+
+
+# --- the account is asked again before a delivery is sent -----------------------
+
+def _disable(world, who, monkeypatch):
+    monkeypatch.setenv("LDAP_ENABLED", "true")
+    db.session.get(User, world[who]).directory_disabled_at = datetime.utcnow()
+    db.session.commit()
+
+
+def test_a_directory_disabled_owner_does_not_get_a_queued_delivery(world, quiet_queue, monkeypatch):
+    with app.app_context():
+        _emit(world)
+        _disable(world, "owner", monkeypatch)
+        assert _pass(200) == ["https://example.com/g"]
+        (refused,) = _rows(world, "owner")
+        assert (refused.status, refused.next_retry_at, refused.attempt_count) == ("refused", None, 0)
+        assert "directory" in refused.error_message
+        hook = db.session.get(Webhook, world["hooks"]["owner"])
+        assert hook.enabled is True
+        assert [d.status for d in _rows(world, "guest_in")] == ["success"]
+        assert _pass(200) == []
+
+
+def test_a_directory_disabled_owner_does_not_get_a_failed_retry(world, quiet_queue, monkeypatch):
+    with app.app_context():
+        _emit(world)
+        assert sorted(_pass(503)) == ["https://example.com/g", "https://example.com/o"]
+        _disable(world, "owner", monkeypatch)
+        assert _pass(200) == ["https://example.com/g"]
+        (refused,) = _rows(world, "owner")
+        assert (refused.status, refused.next_retry_at, refused.attempt_count) == ("refused", None, 1)
+        assert "directory" in refused.error_message
+        hook = db.session.get(Webhook, world["hooks"]["owner"])
+        assert hook.enabled is True
+        assert [d.status for d in _rows(world, "guest_in")] == ["success"]
+
+
+def test_a_directory_disabled_recipient_does_not_get_a_shared_delivery(world, quiet_queue, monkeypatch):
+    with app.app_context():
+        _emit(world)
+        _disable(world, "guest", monkeypatch)
+        assert _pass(200) == ["https://example.com/o"]
+        (refused,) = _rows(world, "guest_in")
+        assert (refused.status, refused.next_retry_at, refused.attempt_count) == ("refused", None, 0)
+        assert "directory" in refused.error_message
+        hook = db.session.get(Webhook, world["hooks"]["guest_in"])
+        assert hook.enabled is True
+        assert [d.status for d in _rows(world, "owner")] == ["success"]
+
+
+def test_a_replay_for_a_directory_disabled_owner_is_refused(world, quiet_queue, monkeypatch):
+    from tests.support import login_client
+    with app.app_context():
+        _emit(world)
+        assert sorted(_pass(200)) == ["https://example.com/g", "https://example.com/o"]
+        # The session authenticates while LDAP is off, then LDAP turns on
+        # during the request (the race the replay-time check covers).
+        db.session.get(User, world["owner"]).directory_disabled_at = datetime.utcnow()
+        db.session.commit()
+        row = _rows(world, "owner")[-1]
+        url = f"/api/v1/webhooks/{row.webhook_id}/deliveries/{row.id}/replay"
+
+        def enable_directory_check(delivery, webhook):
+            monkeypatch.setenv("LDAP_ENABLED", "true")
+            return False
+
+        monkeypatch.setattr(wd, "refuse_without_access", enable_directory_check)
+        resp = login_client(app, world["owner"], clear="pop").post(url)
+    assert resp.status_code == 202, resp.get_data(as_text=True)
+    body = resp.get_json()
+    assert (body["status"], body["next_retry_at"]) == ("refused", None)
+    with app.app_context():
+        assert _pass(200) == []
+        replay = db.session.get(WebhookDelivery, body["id"])
+        assert replay.status == "refused" and "directory" in replay.error_message
+        hook = db.session.get(Webhook, world["hooks"]["owner"])
+        assert hook.enabled is True
