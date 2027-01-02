@@ -29,7 +29,7 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db  # noqa: E402
-from src.models import User, SystemSetting  # noqa: E402
+from src.models import SSOBrowserSession, User, SystemSetting  # noqa: E402
 from src.api import auth as auth_mod  # noqa: E402
 
 pytestmark = pytest.mark.usefixtures("disable_csrf")
@@ -57,6 +57,7 @@ def cleanup_users(app_ctx):
         )
     )
     for u in q.all():
+        SSOBrowserSession.query.filter_by(user_id=u.id).delete()
         db.session.delete(u)
     db.session.commit()
 
@@ -1397,7 +1398,9 @@ def test_sso_callback_success_logs_in_user(cleanup_users):
         assert resp.status_code == 302
         assert '/login' not in resp.headers['Location']
         with client.session_transaction() as s:
-            assert s.get('_user_id') == str(user.id)
+            login_id = s.get('_user_id')
+            assert login_id and login_id.split(':')[0] == str(user.id)
+            assert login_id.split(':')[2].startswith('s')
 
 
 def test_sso_login_rotates_session_id(cleanup_users):
@@ -1427,7 +1430,9 @@ def test_sso_login_rotates_session_id(cleanup_users):
                    and "Expires=Thu, 01 Jan 1970" not in c
                    for c in resp.headers.getlist("Set-Cookie"))
         with client.session_transaction() as s:
-            assert s.get('_user_id') == str(user.id)
+            login_id = s.get('_user_id')
+            assert login_id and login_id.split(':')[0] == str(user.id)
+            assert login_id.split(':')[2].startswith('s')
             assert 'fixated_marker' not in s
 
 

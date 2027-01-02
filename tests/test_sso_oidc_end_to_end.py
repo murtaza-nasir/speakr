@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 from src.app import app, db
-from src.models import User
+from src.models import SSOBrowserSession, User
 
 CLIENT_ID = "speakr-test"
 CLIENT_SECRET = "test-secret"
@@ -147,6 +147,7 @@ def sso(provider, monkeypatch):
     with app.app_context():
         user = User.query.filter_by(sso_subject=provider.claims["sub"]).first()
         if user:
+            SSOBrowserSession.query.filter_by(user_id=user.id).delete()
             db.session.delete(user)
             db.session.commit()
 
@@ -255,6 +256,7 @@ def another_admin():
     yield uid
     with app.app_context():
         db.session.rollback()
+        SSOBrowserSession.query.filter_by(user_id=uid).delete()
         user = db.session.get(User, uid)
         if user is not None:
             db.session.delete(user)

@@ -9,7 +9,7 @@ from sqlalchemy import text
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db, bcrypt  # noqa: E402
-from src.models import APIToken, AuditEvent, Recording, SystemSetting, User  # noqa: E402
+from src.models import APIToken, AuditEvent, Recording, SSOBrowserSession, SystemSetting, User  # noqa: E402
 from src.services import audit  # noqa: E402
 from src.utils.system_settings import ENV_BACKED_SETTINGS  # noqa: E402
 from src.utils.token_auth import hash_token  # noqa: E402
@@ -126,6 +126,7 @@ def remove_users(created):
             (InternalShare.owner_id == user_id) | (InternalShare.shared_with_user_id == user_id)).delete()
         SharedRecordingState.query.filter_by(user_id=user_id).delete()
         APIToken.query.filter_by(user_id=user_id).delete()
+        SSOBrowserSession.query.filter_by(user_id=user_id).delete()
         GroupMembership.query.filter_by(user_id=user_id).delete()
         db.session.delete(user)
         db.session.commit()
