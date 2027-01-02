@@ -396,7 +396,9 @@ def delete_chat(user, chat_id):
 def delete_for_recording(recording_id, session=None):
     """The recording is deleted: the chats about it go for everyone, and the
     answers others got from it as the setting chat_lost_access says."""
-    from src.services.ambrose_chat_access import access_lost, forget_id
+    from src.services.ambrose_chat_access import access_lost, forget_id, lock_recording
+    session = session or db.session
+    lock_recording(session, recording_id)
     deleted = _delete_where(session, AmbroseChat.recording_id == recording_id)[0]
     access_lost(recording_id, session=session)
     forget_id(recording_id, session=session)
@@ -405,7 +407,9 @@ def delete_for_recording(recording_id, session=None):
 
 def delete_for_recording_recipient(recording_id, user_id, session=None):
     """The same for one person whose share has ended."""
-    from src.services.ambrose_chat_access import access_lost
+    from src.services.ambrose_chat_access import access_lost, lock_recording
+    session = session or db.session
+    lock_recording(session, recording_id)
     deleted = _delete_where(session, AmbroseChat.recording_id == recording_id, AmbroseChat.user_id == user_id)[0]
     access_lost(recording_id, user_id, session=session)
     return deleted

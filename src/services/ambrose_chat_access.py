@@ -24,10 +24,12 @@ from sqlalchemy import and_, exists, or_, select
 
 from src.database import db
 from src.models import AmbroseChat, AmbroseChatMessage, AmbroseChatRecording, InternalShare, Recording
+from src.services import recording_access
 from src.utils import system_settings
 
 KEEP, ANSWERS, FOLLOWING, CHAT = 'keep', 'answers', 'following', 'chat'
 MAX_DEPTH = 6
+MISSING_RECORDING = object()
 
 
 def policy():
@@ -53,18 +55,154 @@ def recording_ids_in(result, depth=0):
     return found
 
 
-def record_use(session, message, chat, recording_ids):
+def positive_ids(recording_ids):
+    return {recording_id for recording_id in recording_ids
+            if isinstance(recording_id, int) and not isinstance(recording_id, bool) and recording_id > 0}
+
+
+def recording_snapshots(session, recording_ids, lock=False):
+    """{id: (owner, created_at)} of the recordings that exist; FOR UPDATE in id order when asked."""
+    ids = sorted(positive_ids(recording_ids))
+    if not ids:
+        return {}
+    query = session.query(Recording.id, Recording.user_id, Recording.created_at).filter(
+        Recording.id.in_(ids)).order_by(Recording.id)
+    if lock:
+        query = query.with_for_update()
+    return {recording_id: (owner_id, created_at) for recording_id, owner_id, created_at in query.all()}
+
+
+def shared_recording_ids(session, user_id, recording_ids):
+    """The recordings among these that an InternalShare gives to user_id."""
+    ids = positive_ids(recording_ids)
+    if not ids or user_id is None:
+        return set()
+    return recording_access.still_shared_ids(user_id, ids, session=session)
+
+
+def lock_recording(session, recording_id):
+    """Take the row lock of one recording before deleting its chats or uses."""
+    if not positive_ids((recording_id,)):
+        return
+    session.query(Recording.id).filter(Recording.id == recording_id).with_for_update().first()
+
+
+def record_use(session, message, chat, recording_ids, snapshots=None):
     """Store the recordings an answer used; no commit."""
-    wanted = set(recording_ids)
+    if snapshots is None:
+        wanted = set(recording_ids)
+        if chat.recording_id is not None:
+            wanted.discard(chat.recording_id)
+        if not wanted:
+            return
+        known = {rid for (rid,) in session.query(AmbroseChatRecording.recording_id).filter_by(
+            message_id=message.id)}
+        for recording_id, owner_id in session.query(Recording.id, Recording.user_id).filter(
+                Recording.id.in_(wanted - known)):
+            session.add(AmbroseChatRecording(chat_id=chat.id, message_id=message.id, recording_id=recording_id,
+                                             owned=owner_id == chat.user_id))
+        return
+    wanted = positive_ids(recording_ids) | positive_ids(snapshots)
     if chat.recording_id is not None:
         wanted.discard(chat.recording_id)
     if not wanted:
         return
-    known = {rid for (rid,) in session.query(AmbroseChatRecording.recording_id).filter_by(message_id=message.id)}
-    for recording_id, owner_id in session.query(Recording.id, Recording.user_id).filter(
-            Recording.id.in_(wanted - known)):
-        session.add(AmbroseChatRecording(chat_id=chat.id, message_id=message.id, recording_id=recording_id,
-                                         owned=owner_id == chat.user_id))
+    known = {rid for (rid,) in session.query(AmbroseChatRecording.recording_id).filter_by(
+        message_id=message.id)}
+    unknown = {recording_id for recording_id in wanted
+               if recording_id not in known and -recording_id not in known}
+    if not unknown:
+        return
+    current = recording_snapshots(session, unknown)
+    for recording_id in sorted(unknown):
+        if recording_id in snapshots:
+            snapshot = snapshots[recording_id]
+            if snapshot is MISSING_RECORDING:
+                session.add(AmbroseChatRecording(chat_id=chat.id, message_id=message.id,
+                                                 recording_id=-recording_id, owned=False))
+                continue
+            if snapshot is None:
+                continue
+            owner_id = snapshot[0]
+            stored_id = recording_id if current.get(recording_id) == snapshot else -recording_id
+        else:
+            if recording_id not in current:
+                continue
+            owner_id = current[recording_id][0]
+            stored_id = recording_id
+        session.add(AmbroseChatRecording(chat_id=chat.id, message_id=message.id,
+                                         recording_id=stored_id, owned=owner_id == chat.user_id))
+
+
+def lost_for_turn(session, chat, message, recording_ids, snapshots=None, choice=None):
+    """Whether this turn used a recording its reader can no longer open; no commit.
+
+    Stored use rows of the turn count too (a retried answer), and negative rows
+    with owned=False stay lost. The recording rows are locked when the setting
+    would delete something.
+    """
+    snapshots = snapshots or {}
+    choice = policy() if choice is None else choice
+    if choice == KEEP:
+        return False
+    user_id = chat.user_id
+    stored = session.query(AmbroseChatRecording.recording_id, AmbroseChatRecording.owned).filter_by(
+        message_id=message.id).all()
+    stored_unowned = set()
+    safe = set()
+    for recording_id, owned in stored:
+        if chat.recording_id is not None and abs(recording_id) == chat.recording_id:
+            continue
+        if recording_id < 0:
+            if not owned:
+                return True
+            continue
+        if owned:
+            safe.add(recording_id)
+        else:
+            stored_unowned.add(recording_id)
+    wanted = (positive_ids(recording_ids) | positive_ids(snapshots) | stored_unowned) - safe
+    if chat.recording_id is not None:
+        wanted.discard(chat.recording_id)
+    if not wanted:
+        return False
+    current = recording_snapshots(session, wanted, lock=True)
+    shared = shared_recording_ids(session, user_id, wanted)
+    for recording_id in wanted:
+        if recording_id in snapshots:
+            snapshot = snapshots[recording_id]
+            if snapshot is MISSING_RECORDING:
+                return True
+            if snapshot is None:
+                if recording_id in stored_unowned and (
+                        recording_id not in current
+                        or not (current[recording_id][0] == user_id or recording_id in shared)):
+                    return True
+                continue
+            if snapshot[0] == user_id:
+                continue
+            if current.get(recording_id) != snapshot or recording_id not in shared:
+                return True
+        elif recording_id not in current or not (
+                current[recording_id][0] == user_id or recording_id in shared):
+            return True
+    return False
+
+
+def lost_turn(session, chat_id, message_id, choice=None):
+    """Apply the current setting to one turn that lost access; no commit."""
+    from src.services import ambrose_chats as chats
+    session = session or db.session
+    choice = policy() if choice is None else choice
+    if choice == KEEP:
+        return False
+    if session.get(AmbroseChat, chat_id) is None:
+        return False
+    if choice == CHAT:
+        chats.delete_ids([chat_id], session=session)
+    else:
+        _delete_turns(session, chat_id, {message_id}, everything_after=choice == FOLLOWING)
+    return True
 
 
 def access_lost(recording_id, user_id=None, session=None):
