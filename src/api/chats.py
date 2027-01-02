@@ -341,12 +341,16 @@ def send_message(chat_id):
 
 def _begin_turn(chat_id, message, client_message_id):
     """chats.begin_turn(); a second request that stored its question at the
-    same moment is seen by the second try (SQLite has no row lock)."""
-    try:
-        return chats.begin_turn(current_user, chat_id, message, client_message_id)
-    except (IntegrityError, OperationalError):
-        db.session.rollback()
-        return chats.begin_turn(current_user, chat_id, message, client_message_id)
+    same moment is seen by a later try (SQLite has no row lock and a stale
+    read snapshot can fail the write)."""
+    attempts = 3
+    for attempt in range(attempts):
+        try:
+            return chats.begin_turn(current_user, chat_id, message, client_message_id)
+        except (IntegrityError, OperationalError):
+            db.session.rollback()
+            if attempt == attempts - 1:
+                raise
 
 
 def _answer(chat, recording, filters, turn):

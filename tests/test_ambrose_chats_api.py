@@ -14,6 +14,7 @@ from src.models import (AmbroseChat, AmbroseChatMessage, AuditEvent, InternalSha
                         Recording, User)
 from src.services import ambrose_chats as chats
 from src.services.assistant_events import parse_sse
+from tests.ambrose_chat_support import run_cap_race
 
 TRANSCRIPT = json.dumps([{'start': 0.0, 'end': 4.0, 'text': 'We discussed pricing.'}])
 DEFAULT_EVENTS = [{'delta': 'Answer'}, {'end_of_stream': True}]
@@ -725,6 +726,45 @@ def test_send_message_first_message_cap_is_checked_inside_transaction(env, monke
     assert leading['seq'] == 2 and leading['assistant_seq'] == 3
 
 
+@pytest.mark.parametrize('kind', ['ask', 'recording'])
+def test_concurrent_first_sends_api_respects_cap(env, monkeypatch, kind):
+    calls = _fake_answer_events(monkeypatch)
+    recording_id = env['rec'] if kind == 'recording' else None
+    filters = {} if kind == 'ask' else None
+    chat_ids = [_make_chat(env['user'], kind, recording_id=recording_id, filters=filters)
+                for _ in range(2)]
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 1 if kind == 'recording' else 0)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 1 if kind == 'ask' else 0)
+
+    def send(chat_id, label):
+        def run():
+            client = _client(env['user'])
+            response = client.post(f'/api/chats/{chat_id}/messages', json={
+                'message': f'Question {label}?',
+                'client_message_id': f'client-{label}-0001'})
+            body = response.get_json() if response.status_code != 200 else None
+            response.get_data()
+            return response.status_code, body, chat_id
+        return run
+
+    results, errors = run_cap_race(
+        monkeypatch,
+        send(chat_ids[0], 'first'),
+        send(chat_ids[1], 'second'),
+    )
+    assert not errors, errors
+    outcomes = list(results.values())
+    assert sorted(status for status, _, _ in outcomes) == [200, 409]
+    _, loser_body, loser_id = next(item for item in outcomes if item[0] == 409)
+    assert loser_body['code'] == 'chat_limit_reached'
+    assert len(calls) == 1
+    with app.app_context():
+        counts = {chat_id: AmbroseChatMessage.query.filter_by(
+            chat_id=chat_id).count() for chat_id in chat_ids}
+        assert counts[loser_id] == 0
+        assert sorted(counts.values()) == [0, 2]
+
+
 def test_send_recording_stream_events_history_persistence_and_replay(env, monkeypatch):
     client = _client(env['user'])
     chat_id = _make_chat(env['user'], recording_id=env['rec'])
@@ -1321,22 +1361,32 @@ def test_send_sqlite_commit_race_with_or_without_active_stream(env, monkeypatch,
     seed_id = _add_message(chat_id, 1, 'assistant', 'seed', status='complete')
     url = f'/api/chats/{chat_id}/messages'
     original_commit = OrmSession.commit
+    original_rollback = OrmSession.rollback
     commits = {'count': 0}
+    rollbacks = {'count': 0}
 
     def fail_first_commit(self):
         commits['count'] += 1
         if commits['count'] == 1:
-            if active:
-                with db.engine.begin() as connection:
-                    connection.execute(text(
-                        "UPDATE ambrose_chat_message SET status='streaming' WHERE id=:message_id"),
-                        {'message_id': seed_id})
             if error_name == 'integrity':
                 raise IntegrityError('INSERT', {}, Exception('duplicate client_message_id'))
             raise OperationalError('UPDATE', {}, Exception('database is locked'))
         return original_commit(self)
 
+    def mark_active_after_first_rollback(self):
+        result = original_rollback(self)
+        rollbacks['count'] += 1
+        if active and rollbacks['count'] == 1:
+            # The sender holds SQLite's write lock until its rollback, so a
+            # competing writer confirms its change between attempts.
+            with db.engine.begin() as connection:
+                connection.execute(text(
+                    "UPDATE ambrose_chat_message SET status='streaming' WHERE id=:message_id"),
+                    {'message_id': seed_id})
+        return result
+
     monkeypatch.setattr(OrmSession, 'commit', fail_first_commit)
+    monkeypatch.setattr(OrmSession, 'rollback', mark_active_after_first_rollback)
     response = client.post(url, json={
         'message': 'Concurrent question?', 'client_message_id': 'client-id-0001'})
     if active:

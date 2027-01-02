@@ -15,7 +15,7 @@ from typing import NamedTuple
 from sqlalchemy import exists, func, or_, select
 
 from src.database import db
-from src.models import AmbroseChat, AmbroseChatMessage, AmbroseChatRecording, Recording
+from src.models import AmbroseChat, AmbroseChatMessage, AmbroseChatRecording, Recording, User
 from src.services.assistant_events import FilterError, checked_filters
 from src.services.citations import CITE_RE
 from src.utils import system_settings
@@ -171,6 +171,25 @@ def _has_active_stream(chat_id):
         chat_id=chat_id, role='assistant', status='streaming').first() is not None
 
 
+def _lock_user(user):
+    """Hold the user's chat cap until the transaction ends.
+
+    Both caps count only the chats of one user, so one lock on the user row
+    serializes them across processes. On SQLite the lock is the database
+    write lock, taken by an UPDATE that changes no column; elsewhere it is a
+    row lock on the user (SELECT ... FOR UPDATE).
+    """
+    table = User.__table__
+    if db.engine.dialect.name == 'sqlite':
+        values = {'storage_quota_mb': table.c.storage_quota_mb}
+        # An onupdate column would still be written when left out.
+        if 'updated_at' in table.c:
+            values['updated_at'] = table.c.updated_at
+        db.session.execute(table.update().where(table.c.id == user.id).values(values))
+    else:
+        db.session.query(User.id).filter(User.id == user.id).with_for_update().scalar()
+
+
 def _limit_reached(user, kind, recording_id, exclude_chat_id=None):
     model = AmbroseChat
     if kind == 'recording':
@@ -192,12 +211,14 @@ def _limit_reached(user, kind, recording_id, exclude_chat_id=None):
 
 
 def check_create_limit(user, kind, recording_id):
+    _lock_user(user)
     if _limit_reached(user, kind, recording_id):
         raise ChatError('chat_limit_reached', 409)
 
 
 def ensure_can_add_message(user, chat):
     """Check the chat cap before the first message turns a draft into a chat."""
+    _lock_user(user)
     if _message_count(chat.id) > 0:
         return
     if _limit_reached(user, chat.kind, chat.recording_id, exclude_chat_id=chat.id):
@@ -516,6 +537,7 @@ def begin_turn(user, chat_id, message, client_message_id):
     runs in the chat.
     """
     settle_chat(chat_id)
+    _lock_user(user)
     chat = db.session.query(AmbroseChat).filter_by(id=chat_id).populate_existing().with_for_update().first()
     if chat is None:
         raise ChatNotFound()

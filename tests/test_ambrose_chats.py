@@ -8,7 +8,9 @@ import pytest
 from src.app import app
 from src.database import db
 from src.models import AmbroseChat, AmbroseChatMessage, Recording, User
+from src.services import ambrose_chat_import as chat_import
 from src.services import ambrose_chats as chats
+from tests.ambrose_chat_support import run_cap_race
 
 
 @pytest.fixture
@@ -45,6 +47,103 @@ def _add_message(chat_id, seq, role, content='', status='complete', **extra):
     db.session.add(msg)
     db.session.commit()
     return msg
+
+
+def _sender(user_id, chat_id, label):
+    def send():
+        with app.app_context():
+            user = db.session.get(User, user_id)
+            try:
+                return chats.begin_turn(
+                    user, chat_id, f'Question {label}?', f'client-{label}-0001')
+            except Exception:
+                db.session.rollback()
+                raise
+    return send
+
+
+@pytest.mark.parametrize('kind', ['ask', 'recording'])
+def test_concurrent_first_sends_respect_cap(case, monkeypatch, kind):
+    uid, _, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 1 if kind == 'recording' else 0)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 1 if kind == 'ask' else 0)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        recording_id = rid if kind == 'recording' else None
+        filters = {} if kind == 'ask' else None
+        first = chats.create_chat(user, kind, recording_id=recording_id, filters=filters)
+        second = chats.create_chat(user, kind, recording_id=recording_id, filters=filters)
+        chat_ids = (first.id, second.id)
+    results, errors = run_cap_race(
+        monkeypatch,
+        _sender(uid, chat_ids[0], 'first'),
+        _sender(uid, chat_ids[1], 'second'),
+    )
+    assert len(results) == 1 and len(errors) == 1, (results, errors)
+    assert isinstance(next(iter(results.values())), chats.Turn)
+    loser = next(iter(errors.values()))
+    assert isinstance(loser, chats.ChatError)
+    assert loser.code == 'chat_limit_reached' and loser.status == 409
+    with app.app_context():
+        counts = {chat_id: AmbroseChatMessage.query.filter_by(
+            chat_id=chat_id).count() for chat_id in chat_ids}
+        assert sorted(counts.values()) == [0, 2]
+
+
+def test_concurrent_imports_respect_recording_cap(case, monkeypatch):
+    uid, _, rid = case
+    monkeypatch.setattr(chats, 'max_chats_per_recording', lambda: 1)
+    monkeypatch.setattr(chats, 'max_ask_chats_per_user', lambda: 0)
+
+    def importer(label):
+        def run():
+            with app.app_context():
+                user = db.session.get(User, uid)
+                try:
+                    return chat_import.import_chats(user, [{
+                        'recording_id': rid,
+                        'messages': [
+                            {'role': 'user', 'content': f'Question {label}?'},
+                            {'role': 'assistant', 'content': f'Answer {label}.'},
+                        ],
+                    }])
+                except Exception:
+                    db.session.rollback()
+                    raise
+        return run
+
+    results, errors = run_cap_race(
+        monkeypatch, importer('first'), importer('second'))
+    assert not errors, errors
+    bodies = list(results.values())
+    assert sorted(body['imported'] for body in bodies) == [0, 1]
+    refused = next(body for body in bodies if body['imported'] == 0)
+    assert refused['errors'] == [{'index': 0, 'code': 'chat_limit_reached'}]
+    with app.app_context():
+        chats_with_messages = [
+            chat.id for chat in AmbroseChat.query.filter_by(
+                user_id=uid, recording_id=rid, kind='recording').all()
+            if AmbroseChatMessage.query.filter_by(chat_id=chat.id).first() is not None]
+        assert len(chats_with_messages) == 1
+
+
+def test_chat_lock_leaves_user_columns_unchanged(case):
+    uid, _, _ = case
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.storage_quota_mb = 7
+        user.name = 'Lock Test'
+        db.session.commit()
+        db.session.expire_all()
+        user = db.session.get(User, uid)
+        columns = [column.name for column in User.__table__.columns]
+        before = {name: getattr(user, name) for name in columns}
+        chats._lock_user(user)
+        db.session.commit()
+        db.session.expire_all()
+        after_user = db.session.get(User, uid)
+        after = {name: getattr(after_user, name) for name in columns}
+    assert after == before
 
 
 def test_schema_creation_is_repeatable(case):
