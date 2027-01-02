@@ -730,9 +730,9 @@ def sso_callback():
     # remember/next_url were already taken out of the session above.
     session.clear()
     login_user(user, remember=remember)
-    # The SSO session of the provider, so that its back-channel logout ends
-    # this browser session too (src/auth/sso_logout.py). Only the ID token
-    # names it.
+    # Tie this browser session to the SSO subject and session of the ID
+    # token, so that a back-channel logout ends it too (src/auth/sso_logout.py).
+    # The sid is empty when the provider sends none.
     from src.auth.sso_logout import bind_session
     bind_session(user, (token.get('userinfo') or {}).get('sid'))
     audit.record('auth.login.succeeded', actor_kind='session', actor_user_id=user.id,

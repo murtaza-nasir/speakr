@@ -1,13 +1,15 @@
 """Browser sessions started with an SSO sign-in, for OIDC back-channel logout.
 
-At an SSO sign-in in the browser whose ID token has a ``sid`` claim (the
-session of the identity provider), one row is stored and its random key is
+At every SSO sign-in in the browser, one row is stored and its random key is
 added to the login id that Flask-Login keeps in the session cookie and in the
-remember-me cookie (src/auth/sso_logout.py). A logout token for that
-``sid`` sets ``ended_at``, and from then on the cookies of that browser
-sign nobody in (load_user in src/app.py). Rows are kept as long as a
-remember-me cookie can live, then removed. The key is random and not the row
-id, because SQLite gives the id of a removed row to a later one.
+remember-me cookie (src/auth/sso_logout.py). The row holds the ``sub`` of the
+ID token and its ``sid`` claim (the session of the identity provider); when
+the provider sends no ``sid``, ``sid`` is the empty string. A logout token for
+that ``sid`` sets ``ended_at``, and from then on the cookies of that browser
+sign nobody in (load_user in src/app.py). A logout token with ``sub`` alone
+also ends rows with the empty string. Rows are kept as long as a remember-me
+cookie can live, then removed. The key is random and not the row id, because
+SQLite gives the id of a removed row to a later one.
 
 There is no foreign key: the rows of a deleted account are removed with
 the others when they are old enough, and a row of another account never
