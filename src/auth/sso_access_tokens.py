@@ -51,6 +51,10 @@ the exchange asked by a client in SSO_API_EXCHANGE_CLIENTS, a token whose
 ``sub`` matches nobody creates the account, as a first SSO sign-in to
 Speakr would, when every rule of that sign-in is met (see _provision):
 
+- The token was issued to that client: ``azp`` (or ``client_id``), when
+  present, is the client and not another app that only has it in ``aud``
+  (_issued_to_another; the answer is that of account creation turned off).
+
 - SSO_ALLOWED_GROUPS: the group claim of the token (sso_group_not_allowed).
 - An email address: the ``email`` claim of the token, else of the provider's
   UserInfo endpoint called with the same token, whose ``sub`` must match
@@ -58,8 +62,10 @@ Speakr would, when every rule of that sign-in is met (see _provision):
 - SSO_ALLOWED_DOMAINS (sso_domain_not_allowed) and
   SSO_REQUIRE_VERIFIED_EMAIL (sso_email_not_verified). A claim of the
   token is never replaced by one of the endpoint, so ``email_verified``
-  false stays false.
-- No account has the address (sso_link_required). An existing account is
+  false stays false, and the ``email_verified`` of the endpoint counts only
+  for the address the endpoint names (fill_from_userinfo in src/auth/sso.py).
+- No account has the address, or the Entra object ID of the token
+  (sso_link_required). An existing account is
   never linked here; the person signs in to Speakr once, where the rules
   of linking apply.
 - REGISTRATION_REQUIRES_APPROVAL: the account is created pending and the
@@ -588,6 +594,18 @@ def _audit_refusal(code, subject, user_id=None):
         logger.info("Audit event for a refused SSO access token was not recorded", exc_info=True)
 
 
+def _issued_to_another(claims, client_id):
+    """Whether the token names another app than ``client_id`` as the one it
+    was issued to. Such a token is accepted for an account that exists, since
+    ``client_id`` is in its ``aud``, and creates none."""
+    named = [claims.get(name) for name in ("azp", "client_id")]
+    other = next((n for n in named if isinstance(n, str) and n and n != client_id), None)
+    if other is not None:
+        logger.info("No account is created: the token was issued to client %r, and client %r is only "
+                    "in its aud", other, client_id)
+    return other is not None
+
+
 def _provision(value, claims, client_id):
     """Create the account of a valid token whose subject has none, at the
     exchange of a client in SSO_API_EXCHANGE_CLIENTS. Returns the account,
@@ -604,8 +622,8 @@ def _create_from_token(value, claims, client_id):
     from sqlalchemy.exc import IntegrityError
 
     from src.auth import sso_groups
-    from src.auth.sso import (_claim_is_truthy, get_sso_config, is_domain_allowed, new_external_user,
-                              record_object_id)
+    from src.auth.sso import (_claim_is_truthy, fill_from_userinfo, get_sso_config, is_domain_allowed,
+                              new_external_user)
     from src.database import db
     from src.models import User
     from src.services import audit
@@ -634,9 +652,7 @@ def _create_from_token(value, claims, client_id):
                 raise
             info = {}
             logger.info("SSO account creation: the UserInfo endpoint failed; the claims of the token are used")
-        for key, item in info.items():
-            if item is not None and merged.get(key) in (None, ""):
-                merged[key] = item
+        merged = fill_from_userinfo(claims, info)
 
     email = merged.get("email")
     email = User.normalize_email(email) if isinstance(email, str) and email.strip() else None
@@ -652,18 +668,28 @@ def _create_from_token(value, claims, client_id):
                                     f"user {existing.id} has this email and is not linked to this subject")
         refusal.user_id = existing.id
         raise refusal
+    # An Entra identity with an account: sub differs per application there,
+    # so the person is known by the object ID. It is never moved here.
+    object_id = object_key(claims)
+    holder = User.query.filter_by(sso_object_id=object_id).first() if object_id else None
+    if holder is not None:
+        logger.warning("SSO account creation refused: user %s has the Entra object ID of the token. "
+                       "Set SSO_API_SUBJECT_CLAIM=oid, so that the token is accepted for that user", holder.id)
+        refusal = SSOAccountRefused("sso_link_required", f"user {holder.id} has the object ID of the token")
+        refusal.user_id = holder.id
+        raise refusal
 
     preferred = merged.get(username_claim) or email.split("@")[0]
     name = merged.get(name_claim)
     user = new_external_user(preferred_username=preferred if isinstance(preferred, str) else None,
                              email=email, name=name[:100] if isinstance(name, str) else None,
-                             sso_provider=cfg["provider_name"], sso_subject=subject)
+                             sso_provider=cfg["provider_name"], sso_subject=subject,
+                             sso_object_id=object_id)
     db.session.add(user)
     try:
-        record_object_id(user, claims)
         db.session.flush()
     except IntegrityError:
-        # A second first request for the same subject, or an address taken
+        # A second first request for the same subject, or an address or object ID taken
         # in the meantime: the account that won is used, else the link rule.
         db.session.rollback()
         winner = User.query.filter_by(sso_subject=subject).first()
@@ -785,7 +811,7 @@ def validate(value):
                 user = User.query.filter_by(sso_object_id=key).first()
         if user is None:
             if (_is_exchange_request() and client_id in exchange_clients()
-                    and provisioning_available()):
+                    and provisioning_available() and not _issued_to_another(claims, client_id)):
                 user = _provision(value, claims, client_id)
             else:
                 raise _no_account_refusal(claims, client_id, matched_clients)

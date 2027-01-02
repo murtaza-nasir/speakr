@@ -1048,7 +1048,7 @@ os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
 def load_user(user_id):
     # "<id>" or "<id>:<session_version>" (see User.get_id). A sign-in made
     # before the password was last set carries an older version and is
-    # refused (#437). An SSO sign-in adds ":s<row id>" of its SSO session,
+    # refused (#437). An SSO sign-in adds ":s<key>" of its SSO session,
     # which a back-channel logout of the provider ends (src/auth/sso_logout.py).
     uid, _, rest = str(user_id).partition(':')
     version, _, binding = rest.partition(':')

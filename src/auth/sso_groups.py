@@ -15,8 +15,11 @@ With both lists unset nothing here has any effect.
 
 The claim is accepted as a list of strings or as one string (one group). A
 string is never split: group names contain spaces and commas. Values are
-compared exactly, after trimming, and with case: Microsoft Entra ID sends
-object IDs, Keycloak can send paths such as ``/staff/admins``.
+compared as a whole, after trimming: Microsoft Entra ID sends object IDs,
+Keycloak can send paths such as ``/staff/admins``. Letter case is ignored for
+SSO_ALLOWED_GROUPS. It counts for SSO_ADMIN_GROUPS: at a provider where people
+can create groups, ``speakr-admins`` can be a group that anyone made next to
+``Speakr-Admins``.
 
 A missing claim counts as membership in no group, so SSO_ALLOWED_GROUPS
 refuses and SSO_ADMIN_GROUPS removes the admin right. Microsoft Entra ID
@@ -162,7 +165,11 @@ def sync_admin(user, claims):
         logger.warning("SSO admin mapping for user %s: %s; the user is treated as outside "
                        "SSO_ADMIN_GROUPS", user.id, _missing_reason(claims, name))
         groups = frozenset()
-    return set_admin_from_membership(user, matches(groups, admins),
+    wanted = bool(groups.intersection(admins))
+    if not wanted and matches(groups, admins):
+        logger.warning("SSO admin mapping for user %s: a group differs from SSO_ADMIN_GROUPS only in "
+                       "letter case and does not count; write the name as the provider sends it", user.id)
+    return set_admin_from_membership(user, wanted,
                                      source="sso_groups", label="SSO", setting="SSO_ADMIN_GROUPS")
 
 

@@ -242,8 +242,9 @@ class DirectoryEntry:
     name: Optional[str] = None
     username: Optional[str] = None
     groups: frozenset = field(default_factory=frozenset)
-    # Active Directory only: the account is disabled there
+    # Active Directory only: the account is disabled, or past its expiry date
     disabled: bool = False
+    expired: bool = False
 
 
 def _server(cfg: dict):
@@ -332,6 +333,23 @@ def _is_disabled(raw_attributes: dict) -> bool:
         return False
 
 
+# The expiry date of an account in Active Directory: 100-nanosecond steps since
+# 1601 in UTC. 0 and the largest 64-bit number mean that it never expires.
+ACCOUNT_EXPIRES_ATTRIBUTE = "accountExpires"
+ACCOUNT_NEVER_EXPIRES = 0x7FFFFFFFFFFFFFFF
+_FILETIME_START = datetime(1601, 1, 1)
+
+
+def _is_expired(raw_attributes: dict) -> bool:
+    try:
+        value = int(_first_text(raw_attributes, ACCOUNT_EXPIRES_ATTRIBUTE) or 0)
+    except ValueError:
+        return False
+    if value <= 0 or value >= ACCOUNT_NEVER_EXPIRES:
+        return False
+    return value <= (datetime.utcnow() - _FILETIME_START) // timedelta(microseconds=1) * 10
+
+
 def directory_id(attribute: str, values: list) -> Optional[str]:
     """The stable ID of an entry as text.
 
@@ -359,11 +377,12 @@ def _entry(cfg: dict, item: dict) -> DirectoryEntry:
     email = _first_text(raw, cfg["email_attribute"])
     if email:
         email = email.lower()
-        if "@" not in email or len(email) > 120:
+        if "@" not in email or len(email) > 120 or "\x00" in email:
             logger.warning("LDAP entry %s: the value of %s is not usable as an email address and was ignored",
                            item.get("dn"), cfg["email_attribute"])
             email = None
-    name = _first_text(raw, cfg["name_attribute"])
+    # PostgreSQL stores no NUL character.
+    name = (_first_text(raw, cfg["name_attribute"]) or "").replace("\x00", "").strip()
     return DirectoryEntry(
         dn=item["dn"],
         ldap_id=directory_id(cfg["id_attribute"], _values(raw, cfg["id_attribute"])),
@@ -372,6 +391,7 @@ def _entry(cfg: dict, item: dict) -> DirectoryEntry:
         username=_first_text(raw, cfg["username_attribute"]),
         groups=frozenset(_text(v) for v in _values(raw, cfg["group_attribute"]) if _text(v)),
         disabled=_is_disabled(raw),
+        expired=_is_expired(raw),
     )
 
 
@@ -435,8 +455,9 @@ class Directory:
                     "group_attribute"):
             if self.cfg[key].lower() not in (a.lower() for a in attributes):
                 attributes.append(self.cfg[key])
-        if ACCOUNT_FLAGS_ATTRIBUTE.lower() not in (a.lower() for a in attributes):
-            attributes.append(ACCOUNT_FLAGS_ATTRIBUTE)
+        for name in (ACCOUNT_FLAGS_ATTRIBUTE, ACCOUNT_EXPIRES_ATTRIBUTE):
+            if name.lower() not in (a.lower() for a in attributes):
+                attributes.append(name)
         return attributes
 
     def find_id(self, ldap_id: str) -> Optional[DirectoryEntry]:

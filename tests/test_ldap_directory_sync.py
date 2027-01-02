@@ -551,3 +551,66 @@ def test_find_id_of_an_active_directory_guid(monkeypatch):
     Connection.result = {"result": 1, "description": "operationsError"}
     with pytest.raises(ldap_signin.LdapUnavailable):
         directory.find_id(guid)
+
+
+def _set_expiry(directory, uid_attr, value):
+    directory.server.dit[_dn(uid_attr)]["accountExpires"] = [str(value).encode()]
+
+
+def _filetime(**delta):
+    from datetime import datetime, timedelta
+    return int((datetime.utcnow() + timedelta(**delta) - datetime(1601, 1, 1)).total_seconds()) * 10 ** 7
+
+
+def test_an_account_past_its_expiry_date_is_turned_off_and_on(directory):
+    attr, uid = _member(directory, accountExpires=str(_filetime(days=1)))
+    _keep_attr, keep = _member(directory, accountExpires="9223372036854775807")
+    plain = _with_access(uid)
+    client = _session_client(uid)
+    assert _run(uid, keep)["disabled"] == 0
+    with app.app_context():
+        start = max_id()
+    _set_expiry(directory, attr, _filetime(minutes=-1))
+    assert _run(uid, keep)["disabled"] == 1
+    assert not _signed_in(client) and _with_token(plain) == 401
+    with app.app_context():
+        assert [r.details for r in rows_after(start, event="auth.ldap.disabled")] == [{"reason": "expired"}]
+    _set_expiry(directory, attr, _filetime(days=30))
+    assert _run(uid, keep)["enabled"] == 1
+    assert _with_token(plain) == 200
+
+
+# Never (both forms), a date past year 9999, a negative value, no value, no number
+@pytest.mark.parametrize("value", ["0", "9223372036854775807", "9000000000000000000", "-1", None, "unknown"])
+def test_an_account_without_an_expiry_date_stays_on(directory, value):
+    _attr, uid = _member(directory, accountExpires=value)
+    _keep_attr, keep = _member(directory)
+    assert _run(uid, keep)["disabled"] == 0
+
+
+def test_the_expiry_date_is_asked_for():
+    cfg = ldap_signin.get_ldap_config()
+    assert ldap_signin.Directory(cfg)._attributes().count("accountExpires") == 1
+
+
+@pytest.mark.parametrize("failing", ["_update_profile", "sync_admin"])
+def test_an_account_is_turned_off_when_its_update_fails(directory, monkeypatch, failing):
+    attr, uid = _member(directory)
+    _keep_attr, keep = _member(directory)
+    plain = _with_access(uid)
+
+    def fail(*_args, **_kwargs):
+        raise ValueError("cannot be stored")
+
+    monkeypatch.setattr(ldap_signin, failing, fail)
+    _set_flags(directory, attr, 514)
+    assert _run(uid, keep)["disabled"] == 1
+    assert _with_token(plain) == 401
+
+
+def test_a_nul_character_in_a_name_is_left_out(directory):
+    attr, uid = _member(directory)
+    _keep_attr, keep = _member(directory)
+    directory.server.dit[_dn(attr)]["cn"] = [b"New\x00 Name"]
+    _run(uid, keep)
+    assert get_user(uid).name == "New Name"

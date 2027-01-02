@@ -257,6 +257,36 @@ def test_an_unknown_sub_or_sid_is_200_and_changes_nothing(world):
     assert _signed_in(client)
 
 
+@pytest.mark.parametrize("claims", [{"sid": "sid-unlinked"}, {}, {"sid": "sid-unlinked", "sub": None}])
+def test_a_session_ends_after_the_account_was_unlinked(world, claims):
+    uid, subject = _person(world)
+    client = _browser(subject, "sid-unlinked")
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_subject = user.sso_provider = None
+        db.session.commit()
+        start = max_id()
+    assert _signed_in(client)
+    assert _post(_logout_token(world, **{"sub": subject, **claims})).status_code == 200
+    assert not _signed_in(client)
+    with app.app_context():
+        rows = rows_after(start, event="auth.sso.backchannel_logout")
+        assert [(r.target_user_id, r.details) for r in rows] == [
+            (uid, {"by_sid": "sid" in claims, "sessions": 1})]
+
+
+def test_an_ended_login_id_stays_ended_when_its_row_is_gone(world):
+    """SQLite gives the id of the last removed row to the next one."""
+    uid, subject = _person(world)
+    client = _browser(subject, "sid-first")
+    assert _post(_logout_token(world, sid="sid-first")).status_code == 200
+    with app.app_context():
+        SSOBrowserSession.query.filter_by(sid="sid-first").delete()
+        db.session.commit()
+    assert _signed_in(_browser(subject, "sid-second"))
+    assert not _signed_in(client)
+
+
 def test_a_new_sign_in_after_the_logout_works(world):
     uid, subject = _person(world)
     _browser(subject, "sid-again")
@@ -295,7 +325,6 @@ def test_old_rows_are_removed_at_the_next_sign_in(world):
         db.session.commit()
     _browser(subject, "sid-new")
     with app.app_context():
-        # SQLite can give the new row the old id, so the rows are found by sid.
         assert [r.sid for r in SSOBrowserSession.query.filter_by(user_id=uid).all()] == ["sid-new"]
 
 

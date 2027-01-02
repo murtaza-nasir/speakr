@@ -42,7 +42,7 @@ A row has no link to the recording, the account or the group it names. The rows 
 | `auth.chat_history.changed` | A user turned **Keep chat history** on or off. When it is turned off, the saved Ambrose chats of the account are deleted. | `enabled`, `count` (number of deleted chats) |
 | `auth.sso.linked`, `auth.sso.unlinked` | An account was linked to, or unlinked from, the SSO provider | |
 | `auth.ldap.linked` | An existing account was linked to an entry of the LDAP directory at a sign-in. Its local password and its API tokens were removed. | |
-| `auth.ldap.disabled` | The [directory check](ldap-setup.md#directory-check) turned an account off: its entry is gone, outside `LDAP_ALLOWED_GROUPS` or disabled in Active Directory. Its sessions ended, its push subscriptions were deleted, and its API tokens are refused. | `reason`: `gone`, `not_allowed` or `disabled` |
+| `auth.ldap.disabled` | The [directory check](ldap-setup.md#directory-check) turned an account off: its entry is gone, outside `LDAP_ALLOWED_GROUPS`, or disabled or expired in Active Directory. Its sessions ended, its push subscriptions were deleted, and its API tokens are refused. | `reason`: `gone`, `not_allowed`, `disabled` or `expired` |
 | `auth.ldap.enabled` | An account that the directory check turned off was turned on again, at a check or at an LDAP sign-in | |
 | `auth.sso.provisioned` | An account was created at the [token exchange](sso-setup.md#accounts-that-do-not-exist-yet) | `sso_client_id`, `pending` (the account waits for approval) |
 | `auth.sso.backchannel_logout` | A [logout token](sso-setup.md#back-channel-logout) of the provider ended browser sessions of the account | `by_sid` (the token named the SSO session), `sessions` (number of sessions of that SSO session) |

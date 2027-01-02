@@ -22,13 +22,14 @@ The logout token is a JWT, checked as section 2.6 of the specification asks:
 What ends:
 
 - With ``sid``: the browser sessions started with that SSO session. At the
-  SSO sign-in the ``sid`` of the ID token is stored in sso_browser_session,
-  and the row id is added to the login id of the session cookie and of the
-  remember-me cookie (bind_session). load_user in src/app.py refuses a login
-  id whose row has ended. With ``sub`` as well, only the sessions of that
-  account end.
+  SSO sign-in the ``sid`` and ``sub`` of the ID token are stored in
+  sso_browser_session, and the random key of the row is added to the login id
+  of the session cookie and of the remember-me cookie (bind_session).
+  load_user in src/app.py refuses a login id whose row has ended. With
+  ``sub`` as well, only the sessions started by that subject end.
 - With ``sub`` alone: every browser session of the account (session_version,
-  as a password change does).
+  as a password change does), and every session started by that subject, also
+  when the account was unlinked from SSO since.
 
 API tokens, including tokens from the token exchange and the token of the
 native mobile app, stay. The account itself is not changed. Each logout is
@@ -45,7 +46,7 @@ BACKCHANNEL_EVENT = "http://schemas.openid.net/event/backchannel-logout"
 LOGOUT_MAX_AGE = 600    # seconds: a logout token is sent right after the logout
 MAX_TOKEN_LENGTH = 16384
 MAX_SID_LENGTH = 255
-# Prefix of the row id in the login id: "<user id>:<session version>:s<row id>".
+# Prefix of the row key in the login id: "<user id>:<session version>:s<key>".
 BINDING_PREFIX = "s"
 
 
@@ -136,18 +137,16 @@ def logout(claims):
 
     sid = claims.get("sid") if _is_text(claims.get("sid")) else None
     sub = claims.get("sub") if _is_text(claims.get("sub")) else None
-    user = None
-    if sub is not None:
-        user = User.query.filter_by(sso_subject=sub).first()
-        if user is None:
-            logger.info("Back-channel logout for a subject with no account: nothing to end")
-            return 0
     now = datetime.utcnow()
-    if sid is not None:
-        query = SSOBrowserSession.query.filter(SSOBrowserSession.sid == sid,
-                                               SSOBrowserSession.ended_at.is_(None))
-        if user is not None:
-            query = query.filter(SSOBrowserSession.user_id == user.id)
+    user = User.query.filter_by(sso_subject=sub).first() if sid is None else None
+    if user is None:
+        # By the SSO session, or by a subject that no account is linked to
+        # (any more): the sessions that were started with it.
+        query = SSOBrowserSession.query.filter(SSOBrowserSession.ended_at.is_(None))
+        if sid is not None:
+            query = query.filter(SSOBrowserSession.sid == sid)
+        if sub is not None:
+            query = query.filter(SSOBrowserSession.subject == sub)
         rows = query.all()
         per_user = {}
         for row in rows:
@@ -155,12 +154,13 @@ def logout(claims):
             per_user[row.user_id] = per_user.get(row.user_id, 0) + 1
         for user_id, count in sorted(per_user.items()):
             audit.record_in_tx('auth.sso.backchannel_logout', actor_kind='system', target_user_id=user_id,
-                               details={'by_sid': True, 'sessions': count})
+                               details={'by_sid': sid is not None, 'sessions': count})
         db.session.commit()
-        logger.info("Back-channel logout: %d browser session(s) of the SSO session ended", len(rows))
+        logger.info("Back-channel logout: %d browser session(s) ended", len(rows))
         return len(rows)
     user.end_all_sessions()
-    SSOBrowserSession.query.filter(SSOBrowserSession.user_id == user.id,
+    SSOBrowserSession.query.filter(db.or_(SSOBrowserSession.user_id == user.id,
+                                          SSOBrowserSession.subject == sub),
                                    SSOBrowserSession.ended_at.is_(None)).update(
         {SSOBrowserSession.ended_at: now}, synchronize_session=False)
     audit.record_in_tx('auth.sso.backchannel_logout', actor_kind='system', target_user_id=user.id,
@@ -194,7 +194,7 @@ def bind_session(user, sid):
         cutoff = datetime.utcnow() - _keep_for()
         SSOBrowserSession.query.filter(SSOBrowserSession.created_at < cutoff).delete(
             synchronize_session=False)
-        row = SSOBrowserSession(user_id=user.id, sid=sid)
+        row = SSOBrowserSession(user_id=user.id, sid=sid, subject=user.sso_subject)
         db.session.add(row)
         db.session.commit()
     except Exception as exc:
@@ -202,8 +202,8 @@ def bind_session(user, sid):
         logger.warning("The SSO session of user %s was not stored, so a back-channel logout by sid "
                        "will not end this browser session: %s", user.id, type(exc).__name__)
         return None
-    session['_user_id'] = f"{user.id}:{user.session_version or 0}:{BINDING_PREFIX}{row.id}"
-    return row.id
+    session['_user_id'] = f"{user.id}:{user.session_version or 0}:{BINDING_PREFIX}{row.key}"
+    return row.key
 
 
 def sign_in_again(user, remember):
@@ -220,15 +220,10 @@ def sign_in_again(user, remember):
 
 
 def binding_is_live(user_id, binding):
-    """Whether the ``s<row id>`` part of a login id names a session of this
+    """Whether the ``s<key>`` part of a login id names a session of this
     account that was not ended by a logout token."""
-    from src.database import db
     from src.models import SSOBrowserSession
     if not binding.startswith(BINDING_PREFIX):
         return False
-    try:
-        row_id = int(binding[len(BINDING_PREFIX):])
-    except ValueError:
-        return False
-    row = db.session.get(SSOBrowserSession, row_id)
+    row = SSOBrowserSession.query.filter_by(key=binding[len(BINDING_PREFIX):]).first()
     return row is not None and row.user_id == user_id and row.ended_at is None

@@ -8,7 +8,7 @@ An OIDC identity provider that reads the directory (Keycloak, Authentik, Microso
 
 - **No multi-factor authentication.** A direct bind checks a login and a password only. Multi-factor authentication and conditional access that an identity provider enforces are bypassed.
 - **Passwords pass through Speakr.** The password is typed into the Speakr sign-in form and is sent by the Speakr server to the directory. No password is stored and no password is written to a log, but it is held in the memory of the server for the length of the sign-in. With SSO, no password reaches Speakr.
-- **Removed users keep their access until the next check.** A person who is removed from the directory or taken out of the allowed groups can no longer sign in. An open browser session and the API tokens of the account are refused after the next [directory check](#directory-check), which runs once an hour by default. The same applies to an account that is disabled in Active Directory. Other directories have no common attribute for this, so a disabled account there is turned off only when its entry is removed or taken out of the allowed groups. To end the access of an account at once, delete the account or its tokens in **Admin > Users**.
+- **Removed users keep their access until the next check.** A person who is removed from the directory or taken out of the allowed groups can no longer sign in. An open browser session and the API tokens of the account are refused after the next [directory check](#directory-check), which runs once an hour by default. The same applies to an account that is disabled in Active Directory or past its expiry date there. Other directories have no common attributes for this, so a disabled account there is turned off only when its entry is removed or taken out of the allowed groups. To end the access of an account at once, delete the account or its tokens in **Admin > Users**.
 
 ## How a sign-in works
 
@@ -146,7 +146,7 @@ The [sign-in lock](system-settings.md) of Speakr applies to LDAP sign-ins and is
 LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recording Team
 ```
 
-- Letter case is ignored, as in the group lists of SSO. A CN matches a group of that name in any container, so use the full DN when the same group name exists in more than one place.
+- Letter case is ignored, as in the directory itself. A CN matches a group of that name in any container, so use the full DN when the same group name exists in more than one place.
 - With `LDAP_ALLOWED_GROUPS` set, a user in none of the groups is refused, also when the Speakr account already exists. A user whose entry has an empty group list is refused as well.
 - With `LDAP_ADMIN_GROUPS` set, the admin right is given or taken away at each LDAP sign-in and at each directory check. The right is never taken from the last administrator, nor from the account of `ADMIN_USERNAME` (the administrator that Speakr creates at the first start). Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `ldap_groups`. A sign-in with a local password changes nothing.
 - `LDAP_NESTED_GROUPS=true` (Active Directory) adds the groups that contain the groups of the user, found with one search under `LDAP_GROUP_BASE`.
@@ -156,7 +156,7 @@ LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recordin
 Every `LDAP_SYNC_MINUTES` (default 60), Speakr looks up the entry of each account that is linked to the directory, with the service account. One Speakr process does the check, also with several workers. For each account:
 
 - Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`.
-- An account is turned off when its entry is gone, when the user is in none of `LDAP_ALLOWED_GROUPS`, or when the entry is disabled in Active Directory (`userAccountControl`, which the service account must be able to read). Accounts that are only locked, or whose password has expired, stay on. Its browser sessions end, its push subscriptions are deleted, and no sign-in, session or API token is accepted for it. No meeting bots and no webhook events are sent for it. The recordings, settings, shares and API tokens of the account stay. The account is marked **Off (directory)** in **Admin > Users**.
+- An account is turned off when its entry is gone, when the user is in none of `LDAP_ALLOWED_GROUPS`, or when the entry is disabled in Active Directory (`userAccountControl`) or past its expiry date there (`accountExpires`). The service account must be able to read both attributes. Accounts that are only locked, or whose password has expired, stay on. The browser sessions of a turned-off account end, its push subscriptions are deleted, and no sign-in, session or API token is accepted for it. No meeting bots and no webhook events are sent for it. The recordings, settings, shares and API tokens of the account stay. The account is marked **Off (directory)** in **Admin > Users**.
 - An account that the check turned off is turned on again when its entry may sign in again, at the next check or at the next LDAP sign-in. Its API tokens are then accepted again. Push notifications have to be turned on again in each browser.
 
 The check changes nothing for these accounts and cases:

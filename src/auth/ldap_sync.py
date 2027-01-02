@@ -7,9 +7,10 @@ to the directory (``ldap_id``) with the service account:
 
 - The name and email of the account, and its admin right under
   LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in.
-- An account whose entry is gone, outside LDAP_ALLOWED_GROUPS, or disabled in
-  Active Directory (userAccountControl) is turned off: ``directory_disabled_at`` is set, its browser sessions end, its push
-  subscriptions are removed, and the change is recorded as
+- An account whose entry is gone, outside LDAP_ALLOWED_GROUPS, or disabled
+  (userAccountControl) or expired (accountExpires) in Active Directory is
+  turned off: ``directory_disabled_at`` is set, its browser sessions end, its
+  push subscriptions are removed, and the change is recorded as
   auth.ldap.disabled. Such an account cannot sign in or use a session while
   LDAP_ENABLED is true, and no meeting bot is sent for it. Its API tokens
   are kept and refused while the mark is set (src/utils/token_auth.py).
@@ -90,7 +91,7 @@ def forget_mark(user) -> None:
 
 # Why the check turns an account off, as written to the audit log, and in words
 REASONS = {"gone": "gone from the directory", "not_allowed": "outside LDAP_ALLOWED_GROUPS",
-           "disabled": "disabled in the directory"}
+           "disabled": "disabled in the directory", "expired": "past its expiry date in the directory"}
 
 
 def _refusal(cfg, entry):
@@ -100,7 +101,9 @@ def _refusal(cfg, entry):
         return "gone"
     if not ldap_signin.is_allowed(cfg, entry):
         return "not_allowed"
-    return "disabled" if entry.disabled else None
+    if entry.disabled:
+        return "disabled"
+    return "expired" if entry.expired else None
 
 
 def _doubt(cfg, users, found):
@@ -180,17 +183,24 @@ def run(user_ids=None) -> dict:
     stats = {"accounts": len(users), "disabled": 0, "enabled": 0, "admin_changed": 0}
     for user in users:
         entry = found.get(user.id)
+        reason = _refusal(cfg, entry)
         try:
-            if entry is not None:
-                ldap_signin._update_profile(user, entry)
-                db.session.commit()
-                if ldap_signin.sync_admin(cfg, user, entry):
-                    stats["admin_changed"] += 1
-            reason = _refusal(cfg, entry)
-            if reason:
-                if disable(user, reason):
-                    stats["disabled"] += 1
-            elif enable_again(user):
+            # First and on its own: a name or email that cannot be stored
+            # must not keep an account on.
+            if reason and disable(user, reason):
+                stats["disabled"] += 1
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            logger.error("LDAP directory check: user %s was not turned off: %s", user.id, type(e).__name__)
+        if entry is None:
+            continue
+        try:
+            ldap_signin._update_profile(user, entry)
+            db.session.commit()
+            if ldap_signin.sync_admin(cfg, user, entry):
+                stats["admin_changed"] += 1
+            if not reason and enable_again(user):
                 stats["enabled"] += 1
             db.session.commit()
         except Exception as e:

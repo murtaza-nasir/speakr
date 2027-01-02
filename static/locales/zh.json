@@ -659,7 +659,7 @@
     "loginLocked": "登录已锁定",
     "unlockLogin": "解除登录锁定",
     "directoryDisabled": "已停用（目录）",
-    "directoryDisabledHint": "目录检查停用了此账户：其 LDAP 条目已不存在、已被禁用，或不在允许的组中。",
+    "directoryDisabledHint": "目录检查停用了此账户：其 LDAP 条目已不存在、已被禁用、已过期，或不在允许的组中。",
     "pendingApproval": "等待批准",
     "approveUser": "批准",
     "approvalFilterAll": "所有用户",
@@ -4205,7 +4205,7 @@
     },
     "sso": {
       "accountOfDirectory": "此账户通过组织目录登录，不能关联 SSO。",
-      "accountDisabled": "此账户已停用，因为其目录条目已不存在、已被禁用或不在允许的组中。请联系管理员。",
+      "accountDisabled": "此账户已停用，因为其目录条目已不存在、已被禁用、已过期或不在允许的组中。请联系管理员。",
       "autoRegistrationDisabled": "SSO 自动注册已停用",
       "domainNotAllowed": "此邮箱域名不允许通过 SSO 注册",
       "emailNotVerified": "SSO 邮箱地址未经验证",

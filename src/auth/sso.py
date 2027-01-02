@@ -150,7 +150,8 @@ def resolve_userinfo(oauth, token) -> Dict:
     endpoint and use its claims only to fill gaps: claims already present in
     the (signature-verified) ID token take precedence, so the endpoint cannot
     elevate e.g. ``email_verified`` from false to true. An empty string in
-    the ID token counts as a gap. Endpoint claims are discarded if their
+    the ID token counts as a gap. ``email_verified`` is only taken together
+    with the address it is about (fill_from_userinfo). Endpoint claims are discarded if their
     ``sub`` does not match the ID token's (OIDC Core 5.3.2).
     """
     cfg = get_sso_config()
@@ -180,8 +181,30 @@ def resolve_userinfo(oauth, token) -> Dict:
         )
         return claims
 
-    merged = {k: v for k, v in endpoint_claims.items() if v is not None}
+    return fill_from_userinfo(claims, endpoint_claims)
+
+
+def fill_from_userinfo(claims: Dict, info: Dict) -> Dict:
+    """The claims of a token, with its gaps (absent, null, empty) filled from
+    the UserInfo endpoint.
+
+    ``email_verified`` is a statement about the ``email`` next to it. When the
+    token has an address, the statement of the endpoint counts only for the
+    same address. When the address comes from the endpoint, a statement there
+    that it is not verified counts, whatever the token says."""
+    def address(source):
+        value = source.get("email")
+        return User.normalize_email(value) if isinstance(value, str) and value.strip() else None
+
+    merged = {k: v for k, v in info.items() if v is not None}
     merged.update({k: v for k, v in claims.items() if v is not None and v != ""})
+    own, other = address(claims), address(info)
+    if own is not None:
+        if claims.get("email_verified") in (None, "") and other != own:
+            merged.pop("email_verified", None)
+    elif other is not None and info.get("email_verified") not in (None, "") \
+            and not _claim_is_truthy(info["email_verified"]):
+        merged["email_verified"] = info["email_verified"]
     return merged
 
 

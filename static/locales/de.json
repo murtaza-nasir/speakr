@@ -659,7 +659,7 @@
     "loginLocked": "Anmeldung gesperrt",
     "unlockLogin": "Anmeldung entsperren",
     "directoryDisabled": "Aus (Verzeichnis)",
-    "directoryDisabledHint": "Die Verzeichnisprüfung hat dieses Konto deaktiviert: Der LDAP-Eintrag fehlt, ist deaktiviert oder ist in keiner erlaubten Gruppe.",
+    "directoryDisabledHint": "Die Verzeichnisprüfung hat dieses Konto deaktiviert: Der LDAP-Eintrag fehlt, ist deaktiviert, ist abgelaufen oder ist in keiner erlaubten Gruppe.",
     "pendingApproval": "Genehmigung ausstehend",
     "approveUser": "Genehmigen",
     "approvalFilterAll": "Alle Benutzer",
@@ -4205,7 +4205,7 @@
     },
     "sso": {
       "accountOfDirectory": "Dieses Konto meldet sich über das Verzeichnis der Organisation an und kann nicht mit SSO verknüpft werden.",
-      "accountDisabled": "Dieses Konto ist deaktiviert, weil sein Verzeichniseintrag fehlt, deaktiviert ist oder in keiner erlaubten Gruppe ist. Wenden Sie sich an Ihren Administrator.",
+      "accountDisabled": "Dieses Konto ist deaktiviert, weil sein Verzeichniseintrag fehlt, deaktiviert ist, abgelaufen ist oder in keiner erlaubten Gruppe ist. Wenden Sie sich an Ihren Administrator.",
       "autoRegistrationDisabled": "Die automatische SSO-Registrierung ist deaktiviert",
       "domainNotAllowed": "Die E-Mail-Domain ist für die SSO-Registrierung nicht zugelassen",
       "emailNotVerified": "Die SSO-E-Mail-Adresse ist nicht bestätigt",

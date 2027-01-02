@@ -317,12 +317,16 @@ def test_configured_case_does_not_have_to_match_the_claim(monkeypatch):
     assert not sso_groups.is_allowed({"sub": "s", "groups": ["/staff"]})
 
 
-def test_admin_groups_ignore_case(made, monkeypatch):
+def test_admin_groups_are_compared_with_case(made, monkeypatch, caplog):
+    """At some providers anyone can create a group speakr-admins."""
     monkeypatch.setenv("SSO_ADMIN_GROUPS", "Speakr-Admins")
     uid = _user(made)
     _user(made, admin=True)
-    assert _sync(uid, {"sub": "s", "groups": ["SPEAKR-admins"]}) == (True, True)
-    assert _sync(uid, {"sub": "s", "groups": ["speakr-users"]}) == (True, False)
+    with caplog.at_level("WARNING"):
+        assert _sync(uid, {"sub": "s", "groups": ["speakr-admins"]}) == (False, False)
+    assert "only in letter case" in caplog.text
+    assert _sync(uid, {"sub": "s", "groups": ["Speakr-Admins"]}) == (True, True)
+    assert _sync(uid, {"sub": "s", "groups": ["SPEAKR-ADMINS"]}) == (True, False)
 
 
 @contextmanager
@@ -387,6 +391,30 @@ def test_userinfo_fills_the_missing_group_claim(monkeypatch):
     with app.test_request_context():
         claims = sso.resolve_userinfo(_oauth_userinfo({"sub": "sub-1", "groups": ["staff"]}), _id_token())
     assert claims["groups"] == ["staff"]
+
+
+@pytest.mark.parametrize("answer, expected", [
+    ({"email": "a@local.test", "email_verified": True}, True),
+    ({"email": " A@LOCAL.test", "email_verified": True}, True),
+    ({"email": "b@local.test", "email_verified": True}, None),
+    ({"email_verified": True}, None),
+])
+def test_userinfo_verifies_only_the_address_it_names(answer, expected):
+    token = {"userinfo": {"sub": "sub-1", "email": "a@local.test"}}
+    with app.test_request_context():
+        claims = sso.resolve_userinfo(_oauth_userinfo({"sub": "sub-1", "name": "A", **answer}), token)
+    assert claims["email"] == "a@local.test" and claims["name"] == "A"
+    assert claims.get("email_verified") is expected
+
+
+@pytest.mark.parametrize("own, answer, expected", [
+    (True, False, False), (True, True, True), (True, None, True), (False, True, False), (None, True, True)])
+def test_the_verification_of_an_address_of_userinfo(own, answer, expected):
+    token = {"userinfo": {"sub": "sub-1", "email_verified": own}}
+    with app.test_request_context():
+        claims = sso.resolve_userinfo(
+            _oauth_userinfo({"sub": "sub-1", "email": "a@local.test", "email_verified": answer}), token)
+    assert claims["email"] == "a@local.test" and claims["email_verified"] is expected
 
 
 @pytest.mark.parametrize("answer", [RuntimeError("down"), {"sub": "another", "groups": ["staff"]},

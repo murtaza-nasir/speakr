@@ -195,7 +195,7 @@ def test_new_user_defaults_and_quota_apply(world, monkeypatch):
 
 
 def test_the_admin_groups_give_the_admin_right(world):
-    world["env"].setenv("SSO_ADMIN_GROUPS", "Speakr-Admins")
+    world["env"].setenv("SSO_ADMIN_GROUPS", "speakr-admins")
     world["env"].setenv("SSO_ALLOWED_GROUPS", "speakr-users, speakr-admins")
     with app.app_context():
         start = max_id()
@@ -229,6 +229,55 @@ def test_a_claim_of_the_token_is_not_replaced_by_userinfo(world):
     world["userinfo"]["answer"] = {"sub": sub, "email": _email(world, "other"), "email_verified": True}
     _refused(world, _exchange(world, token), 403, "sso_email_not_verified")
     assert _account(sub) is None
+
+
+def test_userinfo_verifies_only_the_address_it_names(world):
+    """Two different addresses: the endpoint says nothing about the one of the token."""
+    sub = _sub(world, "two")
+    token = _mailr(world, sub, email=_email(world, "two"))
+    world["userinfo"]["answer"] = {"sub": sub, "email": _email(world, "another"), "email_verified": True}
+    _refused(world, _exchange(world, token), 403, "sso_email_not_verified")
+    world["userinfo"]["answer"] = {"sub": sub, "email_verified": True}
+    _refused(world, _exchange(world, token), 403, "sso_email_not_verified")
+    assert _account(sub) is None
+    world["userinfo"]["answer"] = {"sub": sub, "email": _email(world, "two").upper(), "email_verified": True}
+    assert _exchange(world, token).status_code == 201
+    assert _account(sub).email == _email(world, "two")
+
+
+@pytest.mark.parametrize("verified", [False, "false"])
+def test_an_unverified_address_of_userinfo_is_not_verified_by_the_token(world, verified):
+    sub = _sub(world, "lent")
+    token = _mailr(world, sub, email_verified=True)
+    world["userinfo"]["answer"] = {"sub": sub, "email": _email(world, "lent"), "email_verified": verified}
+    _refused(world, _exchange(world, token), 403, "sso_email_not_verified")
+    assert _account(sub) is None
+
+
+@pytest.mark.parametrize("claim", ["azp", "client_id"])
+def test_a_token_of_another_app_creates_nothing(world, claim):
+    """The exchange client is only in aud; the token was issued to another app."""
+    sub, token = _person(world, "foreign", aud=["other-app", MAILR], **{claim: "other-app"})
+    _refused(world, _exchange(world, token), 403, "sso_registration_closed")
+    assert _account(sub) is None
+    sub2, token2 = _person(world, "own", aud=["other-app", MAILR], **{claim: MAILR})
+    assert _exchange(world, token2).status_code == 201
+
+
+def test_an_entra_object_id_is_not_taken_from_its_account(world):
+    key = f"tenant-{world['tag']}:object-1"
+    uid = _local(world, "entra", sso_subject=f"sub-{world['tag']}-web", sso_provider="TestID", sso_object_id=key)
+    ids = {"tid": f"tenant-{world['tag']}", "oid": "object-1"}
+    sub, token = _person(world, "entra-api", **ids)
+    _refused(world, _exchange(world, token), 409, "sso_link_required")
+    assert _account(sub) is None
+    with app.app_context():
+        assert db.session.get(User, uid).sso_object_id == key
+    world["env"].setenv("SSO_API_SUBJECT_CLAIM", "oid")
+    resp = _exchange(world, token)
+    assert resp.status_code == 201
+    with app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 1
 
 
 def test_verified_email_not_required(world):

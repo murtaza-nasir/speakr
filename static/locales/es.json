@@ -659,7 +659,7 @@
     "loginLocked": "Inicio de sesión bloqueado",
     "unlockLogin": "Desbloquear inicio de sesión",
     "directoryDisabled": "Desactivada (directorio)",
-    "directoryDisabledHint": "La comprobación del directorio desactivó esta cuenta: su entrada LDAP ya no existe, está deshabilitada o no está en los grupos permitidos.",
+    "directoryDisabledHint": "La comprobación del directorio desactivó esta cuenta: su entrada LDAP ya no existe, está deshabilitada, ha caducado o no está en los grupos permitidos.",
     "pendingApproval": "Pendiente de aprobación",
     "approveUser": "Aprobar",
     "approvalFilterAll": "Todos los usuarios",
@@ -4205,7 +4205,7 @@
     },
     "sso": {
       "accountOfDirectory": "Esta cuenta inicia sesión a través del directorio de la organización y no se puede vincular a SSO.",
-      "accountDisabled": "Esta cuenta está desactivada porque su entrada del directorio ya no existe, está deshabilitada o está fuera de los grupos permitidos. Consulte a su administrador.",
+      "accountDisabled": "Esta cuenta está desactivada porque su entrada del directorio ya no existe, está deshabilitada, ha caducado o está fuera de los grupos permitidos. Consulte a su administrador.",
       "autoRegistrationDisabled": "El registro automático con SSO está deshabilitado",
       "domainNotAllowed": "El dominio de correo no está permitido para el registro con SSO",
       "emailNotVerified": "La dirección de correo de SSO no está verificada",

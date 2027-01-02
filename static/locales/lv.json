@@ -659,7 +659,7 @@
     "loginLocked": "Pierakstīšanās bloķēta",
     "unlockLogin": "Atbloķēt pierakstīšanos",
     "directoryDisabled": "Izslēgts (direktorijs)",
-    "directoryDisabledHint": "Direktorija pārbaude izslēdza šo kontu: tā LDAP ieraksta vairs nav, tas ir atspējots vai nav nevienā atļautajā grupā.",
+    "directoryDisabledHint": "Direktorija pārbaude izslēdza šo kontu: tā LDAP ieraksta vairs nav, tas ir atspējots, tam beidzies termiņš vai tas nav nevienā atļautajā grupā.",
     "pendingApproval": "Gaida apstiprinājumu",
     "approveUser": "Apstiprināt",
     "approvalFilterAll": "Visi lietotāji",
@@ -4205,7 +4205,7 @@
     },
     "sso": {
       "accountOfDirectory": "Šis konts pierakstās, izmantojot organizācijas direktoriju, un to nevar saistīt ar SSO.",
-      "accountDisabled": "Šis konts ir izslēgts, jo tā direktorija ieraksts vairs nepastāv, ir atspējots vai nav atļautajās grupās. Sazinieties ar administratoru.",
+      "accountDisabled": "Šis konts ir izslēgts, jo tā direktorija ieraksts vairs nepastāv, ir atspējots, tam beidzies termiņš vai tas nav atļautajās grupās. Sazinieties ar administratoru.",
       "autoRegistrationDisabled": "SSO automātiskā reģistrācija ir atspējota",
       "domainNotAllowed": "E-pasta domēns nav atļauts SSO reģistrācijai",
       "emailNotVerified": "SSO e-pasta adrese nav apstiprināta",
