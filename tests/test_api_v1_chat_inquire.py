@@ -16,8 +16,10 @@ import pytest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src.app import app, db
-from src.models import APIToken, InternalShare, Recording, SharedRecordingState, User
+from src.models import (APIToken, InternalShare, Recording, SharedRecordingState,
+                        TranscriptChunk, User)
 from src.utils.token_auth import hash_token
+from tests.inquire_support import _get_chunk_pair, _llm_msg, _stream_chunks
 
 SEGMENTS = [{"speaker": "Dana", "sentence": "Welcome back.", "start_time": 0.0, "end_time": 3.0},
             {"speaker": "Omar", "sentence": "So the budget freeze applies to travel only.", "start_time": 754.2,
@@ -367,6 +369,86 @@ def test_inquire_non_streaming_pins_rag_result_shape_without_keyword_fields(worl
     assert resp.get_json() == {
         "answer": "Plain answer", "citations": [], "mode_used": "rag", "steps": 0, "usage": None,
     }
+
+
+@pytest.mark.parametrize("body, agent_on", [
+    pytest.param({"question": "What did Alice say?"}, False, id="default-auto-agent-off"),
+    pytest.param({"question": "What did Alice say?", "mode": "rag"}, True, id="explicit-rag-agent-on"),
+])
+def test_inquire_rag_keeps_explicit_speaker_filter(world, body, agent_on):
+    suffix = secrets.token_hex(4)
+    alice_content = f'V1ALICE_{suffix}'
+    bob_content = f'V1BOB_{suffix}'
+    with app.app_context():
+        alice = Recording(user_id=world['owner'], title=f'Alice call {suffix}', status='COMPLETED',
+                          original_filename='a.wav', transcription='Alice transcript',
+                          participants='Alice')
+        bob = Recording(user_id=world['owner'], title=f'Bob call {suffix}', status='COMPLETED',
+                        original_filename='b.wav', transcription='Bob transcript',
+                        participants='Bob')
+        db.session.add_all([alice, bob])
+        db.session.flush()
+        alice_chunk = TranscriptChunk(
+            recording_id=alice.id, user_id=world['owner'], chunk_index=0,
+            content=alice_content, start_time=0.0, end_time=3.0, speaker_name='Alice')
+        bob_chunk = TranscriptChunk(
+            recording_id=bob.id, user_id=world['owner'], chunk_index=0,
+            content=bob_content, start_time=0.0, end_time=3.0, speaker_name='Bob')
+        db.session.add_all([alice_chunk, bob_chunk])
+        db.session.commit()
+        alice_rec, bob_rec = alice.id, bob.id
+        alice_chunk_id, bob_chunk_id = alice_chunk.id, bob_chunk.id
+
+    search_filters = []
+
+    def search_se(uid, queries, filters, top_k):
+        search_filters.append(dict(filters) if filters else {})
+        if filters and filters.get('speaker_names'):
+            return [[_get_chunk_pair(alice_chunk_id, 0.9)] for _ in queries]
+        return [[_get_chunk_pair(bob_chunk_id, 0.99)] for _ in queries]
+
+    captured = {}
+
+    def llm(messages, **kwargs):
+        operation = kwargs.get('operation_type')
+        if operation == 'query_routing':
+            return _llm_msg('RAG')
+        if operation == 'query_enrichment':
+            return _llm_msg('[]')
+        captured['system_prompt'] = messages[0]['content']
+        if bob_content in captured['system_prompt']:
+            return _stream_chunks([f"See [Bob call](/recordings/{bob_rec})."])
+        return _stream_chunks([f"See [Alice call](/recordings/{alice_rec})."])
+
+    payload = dict(body, filters={'speakers': ['Alice']})
+    try:
+        with patch("src.services.inquire_agent.agent_enabled", return_value=agent_on), \
+                patch("src.services.llm_config.is_configured", return_value=True), \
+                patch("src.services.ambrose_answer.stream.run_inquire_agent") as agent, \
+                patch("src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE", True), \
+                patch("src.services.ambrose_answer.legacy.semantic_search_chunks_many", side_effect=search_se), \
+                patch("src.services.ambrose_answer.legacy.call_chat_completion", side_effect=llm):
+            resp = _inquire(world, payload)
+        assert resp.status_code == 200, resp.get_json()
+        result = resp.get_json()
+        agent.assert_not_called()
+        assert result['mode_used'] == 'rag'
+        assert search_filters
+        assert all(f.get('speaker_names') == ['Alice'] for f in search_filters), search_filters
+        prompt = captured['system_prompt']
+        assert alice_content in prompt
+        assert bob_content not in prompt and 'Bob call' not in prompt
+        assert result['answer'] == 'See [1].'
+        assert [citation['recording_id'] for citation in result['citations']] == [alice_rec]
+    finally:
+        with app.app_context():
+            db.session.rollback()
+            TranscriptChunk.query.filter(
+                TranscriptChunk.id.in_([alice_chunk_id, bob_chunk_id])).delete(
+                synchronize_session=False)
+            Recording.query.filter(
+                Recording.id.in_([alice_rec, bob_rec])).delete(synchronize_session=False)
+            db.session.commit()
 
 
 def test_inquire_non_streaming_pins_empty_scope_result(world):

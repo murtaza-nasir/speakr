@@ -346,6 +346,11 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
 
         app.logger.info(f"Final chunk results: {len(chunk_results)} chunks with similarities: {[f'{s:.3f}' for _, s in chunk_results]}")
 
+        # Set only when Step 2.5 adds the speaker filter itself: an explicit
+        # speaker filter from the request or a saved chat is a ceiling that
+        # every later search keeps.
+        auto_speaker_filter = False
+
         # Step 2.5: Auto-detect mentioned speakers and apply filters if needed
         with app.app_context():
             # Get available speakers
@@ -379,7 +384,7 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                         mentioned_speakers.append(speaker)
 
             # If we found mentioned speakers not in results, automatically apply speaker filter
-            if mentioned_speakers and not data.get('filter_speakers'):  # Only if no speaker filter already applied
+            if mentioned_speakers and not filters.get('speaker_names'):  # Only if no speaker filter already applied
                 # Speakers are not named at INFO.
                 app.logger.info(f"Auto-detected {len(mentioned_speakers)} mentioned speaker(s) not in results")
                 app.logger.debug(f"Auto-detected mentioned speakers not in results: {mentioned_speakers}")
@@ -414,14 +419,16 @@ Respond with only a JSON array of strings: ["term1", "term2", ...]"""
                     chunk_results = auto_filtered_chunks[:data.get('context_chunks', 8)]
                     app.logger.info(f"Auto speaker filter found {len(chunk_results)} relevant chunks, using filtered results")
                     filters = auto_filters  # Update filters for context building
+                    auto_speaker_filter = True
 
         # Step 3: Evaluate results and re-query if needed
         if len(chunk_results) < 2:  # If we got very few results, try a broader search
             yield create_status_response('requerying', 'Expanding search scope...')
 
-            # Try without speaker filter if it was applied
+            # Try without the auto-added speaker filter; an explicit speaker
+            # filter stays in place as the ceiling of the search.
             broader_filters = filters.copy()
-            if 'speaker_names' in broader_filters:
+            if 'speaker_names' in broader_filters and auto_speaker_filter:
                 del broader_filters['speaker_names']
                 app.logger.info("Retrying search without speaker filter...")
 
