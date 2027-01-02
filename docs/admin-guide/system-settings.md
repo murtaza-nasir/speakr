@@ -330,7 +330,7 @@ The settings in this section were added for deployments with regulated data. The
 | Setting | Variable in `.env` | Default | Effect |
 |---|---|---|---|
 | `session_idle_timeout_minutes` | `SESSION_IDLE_TIMEOUT_MINUTES` | `0` | Minutes without a request after which the user of a browser session must sign in again. `0`: no idle timeout. |
-| `sign_out_everywhere` | `SIGN_OUT_EVERYWHERE` | `default_off` | Whether signing out ends the sessions of the account in every browser. `default_off`: each user chooses, off until turned on. `default_on`: each user chooses, on until turned off. `always`: on for every account. See [Signing out of all browsers](#signing-out-of-all-browsers). |
+| `sign_out_everywhere` | `SIGN_OUT_EVERYWHERE` | `default_on` | Whether signing out ends the sessions of the account in every browser. `default_off`: each user chooses, off until turned on. `default_on`: each user chooses, on until turned off. `always`: on for every account. See [Signing out of all browsers](#signing-out-of-all-browsers). |
 | `api_query_tokens_enabled` | `API_QUERY_TOKENS_ENABLED` | `false` | `false`: an API token in the `?token=` query parameter is refused on every method. `true`: it is accepted on `GET` and `HEAD` requests. |
 | `webhook_delivery_retention_days` | `WEBHOOK_DELIVERY_RETENTION_DAYS` | `30` | Days after which a webhook delivery record is removed. `0`: the records are kept without limit. |
 | `webhook_omit_titles` | `WEBHOOK_OMIT_TITLES` | `false` | `true`: the recording title and the original file name are left out of webhook payloads. |
@@ -360,12 +360,12 @@ With `session_idle_timeout_minutes` above `0`, the time of the last request is k
 
 ### Signing out of all browsers
 
-By default, signing out ends the session of the current browser only, and its "Remember me" cookie is removed. The setting `sign_out_everywhere` determines whether the sessions of the account in every other browser end at the same time:
+By default, signing out ends the session of the current browser and the sessions of the account in every other browser, and the "Remember me" cookie of the current browser is removed. The setting `sign_out_everywhere` chooses the default of the switch in each account:
 
 | Value | Shown in System settings as | Effect |
 |---|---|---|
-| `default_off` (default) | Users choose, off by default | Each user can turn on **Sign out of all browsers when I sign out** in the account settings. |
-| `default_on` | Users choose, on by default | The switch is on until the user turns it off. |
+| `default_on` (default) | Users choose, on by default | The switch is on until the user turns it off. |
+| `default_off` | Users choose, off by default | Each user can turn on **Sign out of all browsers when I sign out** in the account settings. |
 | `always` | Always on for everyone | The switch is shown on and cannot be changed. A choice saved earlier is kept and applies again when the setting is changed back. |
 
 The following rules apply:

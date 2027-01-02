@@ -4,8 +4,8 @@ session_policy.signs_out_everywhere decides, from the system setting
 sign_out_everywhere (SIGN_OUT_EVERYWHERE) and the user's own switch
 (User.sign_out_everywhere, NULL while never changed):
 
-* default_off (the default): off until the user turns it on;
-* default_on: on until the user turns it off;
+* default_on (the default): on until the user turns it off;
+* default_off: off until the user turns it on;
 * always: on for every account, whatever the user stored before.
 
 The switch is saved through POST /account and only by a browser session.
@@ -74,6 +74,18 @@ def _signed_in(user):
     return client
 
 
+def _cookie_value(client, name):
+    cookie = client.get_cookie(name)
+    return cookie.value if cookie is not None else None
+
+
+def _replay(name, value):
+    """A fresh browser that carries only the one captured cookie."""
+    client = anonymous_client()
+    client.set_cookie(name, value)
+    return client
+
+
 def _sign_out(client):
     _forget_user()
     resp = client.post('/logout')
@@ -98,11 +110,11 @@ def test_the_decision_for_every_setting_and_choice(created, mode, chosen, expect
     assert session_policy.sign_out_everywhere_forced() is (mode == 'always')
 
 
-def test_without_a_setting_nothing_changes_for_an_existing_account(created):
+def test_without_a_setting_an_existing_account_follows_the_default_on(created):
     user = _user(created)
     assert user.sign_out_everywhere is None
-    assert system_settings.get(KEY) == 'default_off'
-    assert session_policy.signs_out_everywhere(user) is False
+    assert system_settings.get(KEY) == 'default_on'
+    assert session_policy.signs_out_everywhere(user) is True
 
 
 def test_the_environment_variable(created, monkeypatch):
@@ -112,7 +124,8 @@ def test_the_environment_variable(created, monkeypatch):
     monkeypatch.setenv(ENV, 'default_on')
     assert session_policy.signs_out_everywhere(user) is True
     monkeypatch.setenv(ENV, 'sometimes')
-    assert session_policy.signs_out_everywhere(user) is False
+    assert system_settings.get(KEY) == 'default_on'
+    assert session_policy.signs_out_everywhere(user) is True
     # A saved value wins over .env
     monkeypatch.setenv(ENV, 'always')
     _mode('default_off')
@@ -158,6 +171,64 @@ def test_signing_in_again_after_a_sign_out_everywhere(created):
     assert _get(other) == 401
     assert _get(_signed_in(user)) == 200
     assert _get(other) == 401
+
+
+def test_the_shipped_default_ends_the_sessions_of_a_fresh_account_everywhere(created):
+    from src.models import SystemSetting
+    SystemSetting.query.filter_by(key=KEY).delete()
+    db.session.commit()
+    user = _user(created)
+    assert user.sign_out_everywhere is None
+    assert system_settings.get(KEY) == 'default_on'
+    assert system_settings.source(KEY) == 'default'
+    version = user.session_version or 0
+    session_name = app.config.get('SESSION_COOKIE_NAME', 'session')
+    remember_name = app.config.get('REMEMBER_COOKIE_NAME', 'remember_token')
+    here, other = _signed_in(user), _signed_in(user)
+    copied_session = _cookie_value(here, session_name)
+    copied_remember = _cookie_value(here, remember_name)
+    assert copied_session and copied_remember
+    # Both copied cookies work before the sign-out.
+    assert _get(_replay(session_name, copied_session)) == 200
+    assert _get(_replay(remember_name, copied_remember)) == 200
+    assert _get(here) == _get(other) == 200
+
+    _sign_out(here)
+
+    # The browser that signed out is signed out.
+    assert here.get_cookie('remember_token') is None
+    assert _get(here) == 401
+    assert _get(here, '/account') == 302
+    # So is the other browser of the account.
+    assert _get(other) == 401
+    # Neither a copied session cookie nor a copied remember-me cookie is accepted.
+    replayed = _replay(session_name, copied_session)
+    assert _get(replayed) == 401
+    assert _get(replayed, '/account') == 302
+    replayed = _replay(remember_name, copied_remember)
+    assert _get(replayed) == 401
+    assert _get(replayed, '/account') == 302
+    db.session.expire_all()
+    assert (user.session_version or 0) == version + 1
+
+
+def test_turning_the_switch_off_under_the_default_keeps_other_browsers_signed_in(created):
+    user = _user(created)
+    assert system_settings.get(KEY) == 'default_on'
+    here, other = _signed_in(user), _signed_in(user)
+    assert _set(here, 'false').status_code == 200
+    db.session.expire_all()
+    assert user.sign_out_everywhere is False
+    version = user.session_version or 0
+    assert _get(here) == _get(other) == 200
+
+    _sign_out(here)
+
+    assert here.get_cookie('remember_token') is None
+    assert _get(here) == 401
+    assert _get(other) == 200
+    db.session.expire_all()
+    assert (user.session_version or 0) == version
 
 
 @pytest.mark.parametrize('fields', [
