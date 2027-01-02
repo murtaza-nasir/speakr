@@ -35,6 +35,22 @@ def client():
         yield c
 
 
+@pytest.fixture
+def native_sso_accounts():
+    """Ids of accounts made by a native SSO binding test; tokens and users go afterwards."""
+    from src.models import APIToken
+    ids = []
+    yield ids
+    with flask_app.app_context():
+        db.session.rollback()
+        for uid in ids:
+            APIToken.query.filter_by(user_id=uid).delete()
+            user = db.session.get(User, uid)
+            if user is not None:
+                db.session.delete(user)
+        db.session.commit()
+
+
 def test_native_auth_config_is_public(client):
     resp = client.get('/api/v1/auth/native-config')
     assert resp.status_code == 200
@@ -517,6 +533,204 @@ def test_native_sso_pkce_exchange_security(client, monkeypatch):
     me = client.get('/api/v1/users/me', headers={'Authorization': f'Bearer {token}'})
     assert me.status_code == 200
     assert me.get_json()['username'] == 'ssopkceuser'
+
+
+NATIVE_REDIRECT_URI = 'io.github.murtazanasir.speakr:/oauth2redirect'
+
+
+def _native_pkce_challenge(verifier):
+    import base64
+    import hashlib
+    return base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
+
+
+def _bound_native_sso_user(accounts, username, *, subject, provider='Test',
+                           session_version=5, approved=True, directory_disabled_at=None):
+    with flask_app.app_context():
+        user = User(
+            username=username,
+            email=f'{username}@example.com',
+            password=None,
+            email_verified=True,
+            approved=approved,
+            sso_provider=provider if subject is not None else None,
+            sso_subject=subject,
+            session_version=session_version,
+            directory_disabled_at=directory_disabled_at,
+        )
+        db.session.add(user)
+        db.session.commit()
+        accounts.append(user.id)
+        return user.id
+
+
+def test_native_sso_code_refused_after_account_deletion_and_id_reuse(client, native_sso_accounts):
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    verifier = 'h' * 64
+    challenge = _native_pkce_challenge(verifier)
+    with flask_app.app_context():
+        old = User(
+            username='natbindold1',
+            email='natbindold1@example.com',
+            password=None,
+            email_verified=True,
+            approved=True,
+            sso_provider='Test',
+            sso_subject='native-old-sub',
+            session_version=5,
+        )
+        db.session.add(old)
+        db.session.commit()
+        uid = old.id
+        native_sso_accounts.append(uid)
+        code_deleted = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+        code_reused = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+        db.session.delete(old)
+        db.session.commit()
+
+    deleted = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code_deleted, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert deleted.status_code == 401, deleted.get_json()
+    assert deleted.get_json()['code'] == 'invalid_sso_code'
+    with flask_app.app_context():
+        assert db.session.get(User, uid) is None
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+        replacement = User(
+            id=uid,
+            username='natbindnew1',
+            email='natbindnew1@example.com',
+            password=None,
+            email_verified=True,
+            approved=True,
+            sso_provider='Test',
+            sso_subject='native-new-sub',
+            session_version=6,
+        )
+        db.session.add(replacement)
+        db.session.commit()
+        assert replacement.id == uid
+
+    reused = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code_reused, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert reused.status_code == 401, reused.get_json()
+    assert reused.get_json()['code'] == 'invalid_sso_code'
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+@pytest.mark.parametrize('field, new_value, suffix', [
+    ('session_version', 6, 'ver'),
+    ('sso_subject', 'native-changed-sub', 'sub'),
+    ('sso_provider', 'ChangedProvider', 'prov'),
+])
+def test_native_sso_code_refused_when_account_binding_changes(
+        client, native_sso_accounts, field, new_value, suffix):
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    verifier = 'i' * 64
+    challenge = _native_pkce_challenge(verifier)
+    uid = _bound_native_sso_user(
+        native_sso_accounts, f'natbind_{suffix}',
+        subject='native-bind-sub', provider='Test', session_version=5,
+    )
+    with flask_app.app_context():
+        code = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+        user = db.session.get(User, uid)
+        setattr(user, field, new_value)
+        db.session.commit()
+
+    resp = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert resp.status_code == 401, resp.get_json()
+    assert resp.get_json()['code'] == 'invalid_sso_code'
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+@pytest.mark.parametrize('ldap_on', [False, True])
+def test_native_sso_code_refused_for_directory_disabled_account(
+        client, native_sso_accounts, monkeypatch, ldap_on):
+    from datetime import datetime
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    if ldap_on:
+        monkeypatch.setenv('LDAP_ENABLED', 'true')
+    else:
+        monkeypatch.delenv('LDAP_ENABLED', raising=False)
+    suffix = 'on' if ldap_on else 'off'
+    verifier = 'j' * 64
+    challenge = _native_pkce_challenge(verifier)
+    uid = _bound_native_sso_user(
+        native_sso_accounts, f'natbind_dis{suffix}',
+        subject=f'native-disabled-{suffix}', provider='Test',
+        session_version=5, directory_disabled_at=datetime.utcnow(),
+    )
+    with flask_app.app_context():
+        code = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+
+    resp = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert resp.status_code == 401, resp.get_json()
+    assert resp.get_json()['code'] == 'invalid_sso_code'
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
+
+
+def test_native_sso_code_bound_account_exchanges_once(client, native_sso_accounts):
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    verifier = 'k' * 64
+    challenge = _native_pkce_challenge(verifier)
+    uid = _bound_native_sso_user(
+        native_sso_accounts, 'natbind_ok',
+        subject='native-valid-sub', provider='Test', session_version=5,
+    )
+    with flask_app.app_context():
+        code = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+
+    ok = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert ok.status_code == 201, ok.get_json()
+    assert ok.get_json()['token']
+    replay = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert replay.status_code == 401, replay.get_json()
+    assert replay.get_json()['code'] == 'invalid_sso_code'
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 1
+
+
+def test_native_sso_code_bound_pending_account_stays_pending(
+        client, native_sso_accounts, monkeypatch):
+    from src.api.api_v1_parity import issue_native_sso_code
+    from src.models import APIToken
+    from src.utils import system_settings
+    monkeypatch.setenv('REGISTRATION_REQUIRES_APPROVAL', 'true')
+    verifier = 'l' * 64
+    challenge = _native_pkce_challenge(verifier)
+    uid = _bound_native_sso_user(
+        native_sso_accounts, 'natbind_pend',
+        subject='native-pending-sub', provider='Test', session_version=5, approved=False,
+    )
+    with flask_app.app_context():
+        system_settings.save('registration_requires_approval', None)
+        code = issue_native_sso_code(uid, challenge, NATIVE_REDIRECT_URI)
+
+    resp = client.post('/api/v1/auth/sso/exchange-code', json={
+        'code': code, 'code_verifier': verifier, 'redirect_uri': NATIVE_REDIRECT_URI,
+    })
+    assert resp.status_code == 403, resp.get_json()
+    assert resp.get_json()['code'] == 'pending_approval'
+    with flask_app.app_context():
+        assert APIToken.query.filter_by(user_id=uid).count() == 0
 
 
 def test_malformed_code_returns_none(tmp_path, monkeypatch):

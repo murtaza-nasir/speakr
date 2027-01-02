@@ -10,6 +10,12 @@ mode 0o700, the files 0o600), named by the SHA-256 of the code, so a code
 issued by one worker can be consumed by another. Expired files are purged
 when a new one is issued. Before a code is checked, its file is renamed to a
 ``.used`` name. The rename is atomic, so a code can be used only once.
+
+A code is bound to the account it was issued for: the payload snapshots the
+account's ``session_version``, ``sso_subject`` and ``sso_provider``. Exchange
+refuses the code unless the account still has that identity and generation,
+is active, and has no raw directory-disable mark. A deleted account, or a new
+account that later reuses the same numeric id, does not match.
 """
 
 import base64
@@ -21,7 +27,7 @@ import re
 import secrets
 import time
 
-from flask import current_app
+from flask import current_app, has_app_context
 
 
 ALLOWED_NATIVE_REDIRECTS = frozenset({
@@ -75,6 +81,32 @@ def _purge_expired_codes(auth_dir, now):
         pass
 
 
+def _account_binding(user_id):
+    """Snapshot the identity and generation of the account a code is issued for.
+
+    Missing claims when no account can be loaded are safe: consumption rejects
+    a null/absent bind, so a row created later under the same numeric id never
+    matches. Lookups outside an app context (unit callers) also get the empty
+    snapshot instead of failing issuance.
+    """
+    binding = {'session_version': None, 'sso_subject': None, 'sso_provider': None}
+    if not has_app_context():
+        return binding
+    try:
+        from src.database import db
+        from src.models import User
+        user = db.session.get(User, int(user_id))
+    except Exception:
+        return binding
+    if user is None:
+        return binding
+    return {
+        'session_version': user.session_version or 0,
+        'sso_subject': user.sso_subject,
+        'sso_provider': user.sso_provider,
+    }
+
+
 def issue_native_sso_code(user_id, code_challenge, redirect_uri, ttl_seconds=60):
     """Store a single-use, PKCE-bound, 60-second code shared across workers."""
     auth_dir = _native_auth_dir()
@@ -88,6 +120,7 @@ def issue_native_sso_code(user_id, code_challenge, redirect_uri, ttl_seconds=60)
         'code_challenge': code_challenge,
         'redirect_uri': redirect_uri,
         'expires_at': now + ttl_seconds,
+        **_account_binding(user_id),
     }).encode('utf-8')
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
@@ -97,8 +130,38 @@ def issue_native_sso_code(user_id, code_challenge, redirect_uri, ttl_seconds=60)
     return code
 
 
-def consume_native_sso_code(code, code_verifier, redirect_uri):
-    """Atomically consume a native SSO code and verify PKCE S256."""
+def _payload_binding(data):
+    """The binding claims of a consumed code, or None when the shape is wrong."""
+    if not isinstance(data, dict):
+        return None
+    for key in ('session_version', 'sso_subject', 'sso_provider'):
+        if key not in data:
+            return None
+    version = data.get('session_version')
+    if version is not None and (
+        isinstance(version, bool) or not isinstance(version, int) or version < 0
+    ):
+        return None
+    subject = data.get('sso_subject')
+    provider = data.get('sso_provider')
+    if subject is not None and not isinstance(subject, str):
+        return None
+    if provider is not None and not isinstance(provider, str):
+        return None
+    return {
+        'session_version': version,
+        'sso_subject': subject,
+        'sso_provider': provider,
+    }
+
+
+def consume_native_sso_code_claims(code, code_verifier, redirect_uri):
+    """Atomically consume a native SSO code and return its verified claims.
+
+    The returned dict holds ``user_id``, ``session_version``, ``sso_subject``
+    and ``sso_provider``. It does not say whether a current account matches;
+    callers check that with :func:`native_sso_claims_match_user`.
+    """
     if not isinstance(code, str) or not code or not isinstance(code_verifier, str) or not _PKCE_RE.match(code_verifier):
         return None
     if not is_valid_native_redirect(redirect_uri):
@@ -127,12 +190,44 @@ def consume_native_sso_code(code, code_verifier, redirect_uri):
         return None
     if time.time() > expires_at:
         return None
+    if not isinstance(data, dict):
+        return None
     if not hmac.compare_digest(str(data.get('redirect_uri', '')), redirect_uri):
         return None
     computed = base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode('ascii')).digest()).rstrip(b'=').decode('ascii')
     if not hmac.compare_digest(computed, str(data.get('code_challenge', ''))):
         return None
+    binding = _payload_binding(data)
+    if binding is None:
+        return None
     try:
-        return int(data['user_id'])
+        user_id = int(data['user_id'])
     except (AttributeError, KeyError, TypeError, ValueError):
         return None
+    return {'user_id': user_id, **binding}
+
+
+def consume_native_sso_code(code, code_verifier, redirect_uri):
+    """Atomically consume a native SSO code and verify PKCE S256."""
+    claims = consume_native_sso_code_claims(code, code_verifier, redirect_uri)
+    return None if claims is None else claims['user_id']
+
+
+def native_sso_claims_match_user(claims, user):
+    """Whether an account still matches the identity and generation of a code."""
+    if not isinstance(claims, dict) or user is None:
+        return False
+    if not getattr(user, 'is_active', False):
+        return False
+    if getattr(user, 'directory_disabled_at', None) is not None:
+        return False
+    version = claims.get('session_version')
+    if isinstance(version, bool) or not isinstance(version, int) or version < 0:
+        return False
+    if version != (user.session_version or 0):
+        return False
+    if claims.get('sso_subject') != user.sso_subject:
+        return False
+    if claims.get('sso_provider') != user.sso_provider:
+        return False
+    return True
