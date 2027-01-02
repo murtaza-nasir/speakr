@@ -6,10 +6,10 @@ Speakr is a powerful self-hosted transcription platform that helps you capture, 
   <img src="assets/images/screenshots/main-view.png" alt="Main Interface" style="border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1);">
 </div>
 
-!!! success "Latest Release: v0.12.22: Saved Ambrose chats"
-    Ambrose chats can be saved to the account of the user and opened later or on another device. See [Saved chats](user-guide/ambrose.md#saved-chats).
+!!! success "Latest Release: v0.12.23: LDAP directory check and SSO logout"
+    LDAP accounts are checked against the directory once an hour, and browser sessions can be ended by a sign-out at the SSO provider. See [Directory check](admin-guide/ldap-setup.md#directory-check) and [Back-channel logout](admin-guide/sso-setup.md#back-channel-logout).
 
-    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) for details.
+    See the [full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.23) for details.
 
 ## Quick Navigation
 
@@ -128,6 +128,11 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
 
 ## Latest Updates
 
+!!! info "Version 0.12.23"
+    - Accounts that are linked to an LDAP directory are now checked once an hour. An account is turned off when its entry is removed from the directory, when the user is no longer in an allowed group, or when the account is disabled or expired in Active Directory.
+    - Speakr browser sessions can now be ended by a sign-out at the SSO provider (OpenID Connect Back-Channel Logout).
+    - A Speakr account can now be created when a user without an account connects to Speakr from another app on the same SSO provider. This option is off by default.
+
 !!! info "Version 0.12.22"
     - Ambrose chats about recordings and on the Ask page can now be saved to the account of the user. Saved chats can be opened later or on another device, and can be searched, renamed, pinned and deleted.
     - Saved chats are off by default and can be turned on by an administrator with `ENABLE_PERSISTENT_CHATS=true`.
@@ -141,12 +146,6 @@ Learn more about [audio synchronization features](user-guide/transcripts.md#audi
     - If a transcript, a summary or notes were changed elsewhere during an edit, a confirmation is now required before the newer text is replaced.
     - Questions to Ambrose about how often something was said are now answered with exact totals by speaker and by recording.
     - Fixed: on an iPhone, the installed app is no longer covered by the status bar and the home indicator.
-
-!!! info "Version 0.12.19"
-    - Security: with an API token with the `upload` scope but without the `share` scope, an upload could still be shared with a group of the user. The `share` scope is now always checked. Versions 0.10.11 to 0.12.18 are affected.
-    - Default tags and a default folder for uploads can be set for each API token. In an upload request, tags and a folder can also be given by name.
-    - Only the person who created a group tag or group folder can now turn it into a personal tag or folder.
-    - Fixed: with OpenASR 0.2.10 or later, a recording is now transcribed when a speaker has too little clean speech for a voice embedding.
 
 !!! note "Earlier releases"
     Release notes for earlier versions are on the [GitHub Releases page](https://github.com/murtaza-nasir/speakr/releases).

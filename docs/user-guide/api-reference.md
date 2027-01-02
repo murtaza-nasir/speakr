@@ -141,7 +141,7 @@ When the access token is valid but no Speakr account has its subject, the exchan
 | `403` | `sso_exchange_not_allowed` | The client of the token may not exchange. |
 | `403` | `sso_group_not_allowed` | The administrator limits SSO access to certain groups, and the token names none of them. See [Access and Administrators From Groups](../admin-guide/sso-setup.md#access-and-administrators-from-groups). |
 | `409` | `sso_link_required` | A Speakr account with the email address of the person exists and is not linked to this identity. The person signs in to Speakr once with SSO, which links that account. |
-| `403` | `sso_email_missing` | Account creation only: the provider gave no email address. |
+| `403` | `sso_email_missing` | Account creation only: no email address was received from the provider. |
 | `403` | `sso_email_not_verified` | Account creation only: the email address is not verified at the provider. |
 | `403` | `sso_domain_not_allowed` | Account creation only: the domain of the email address is not allowed. |
 | `403` | `sso_approval_pending` | The account waits for the approval of an administrator. Try again after the approval. |
@@ -166,7 +166,7 @@ The answer states whether the token exchange is available, for an app that holds
 | Field | Meaning |
 |-------|---------|
 | `sso_token_exchange` | SSO access tokens are on and at least one client may exchange. |
-| `sso_exchange_provisioning` | The exchange creates the account of a person who has none, when the other conditions hold. |
+| `sso_exchange_provisioning` | An account is created at the exchange for a person without one, when the other conditions hold. |
 | `exchange_client_allowed` | `null` without `client_id`. With it, `true` only when that client ID is in both `sso_api_allowed_clients` and `sso_api_exchange_clients`. |
 
 No version and no other client IDs are returned.

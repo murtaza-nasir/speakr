@@ -173,10 +173,10 @@ With `SSO_ADMIN_GROUPS` set, the admin right is set at each SSO sign-in, in the 
 
 Membership is checked at the sign-in, and for an SSO access token at each request. A browser session that is running and the API tokens of an account, including tokens from the token exchange and the token of the native mobile app, are not checked again. After a user is removed from a group at the provider, the session and the tokens keep working until the session ends or the tokens expire or are revoked. The same holds for the admin right, which changes at the next SSO sign-in.
 
-Two mechanisms end access sooner:
+Access is ended sooner in two cases:
 
-- A logout at the provider ends the Speakr browser sessions of that sign-in, through [back-channel logout](#back-channel-logout).
-- When the provider takes its users from an LDAP directory or Active Directory, and Speakr has LDAP sign-in on with the same directory, the [directory check](ldap-setup.md#directory-check) turns off the accounts of the directory whose entry is gone, disabled or expired in Active Directory, or outside `LDAP_ALLOWED_GROUPS`. Their sessions end, and their API tokens are refused. The check finds accounts that are linked to a directory entry, that is, accounts that signed in with LDAP at least once.
+- After a logout at the provider, the Speakr browser sessions of that sign-in are ended through [back-channel logout](#back-channel-logout).
+- When the provider takes its users from an LDAP directory or Active Directory, and Speakr has LDAP sign-in on with the same directory, the [directory check](ldap-setup.md#directory-check) applies. An account is turned off when its entry is gone, disabled or expired in Active Directory, or outside `LDAP_ALLOWED_GROUPS`. The sessions of the account are ended, and its API tokens are refused. Only accounts that are linked to a directory entry are checked, that is, accounts that were used for an LDAP sign-in at least once.
 
 ### Microsoft Entra ID
 
@@ -341,7 +341,7 @@ With `sso_api_exchange_provisioning` on, the token exchange creates the account 
 - SSO is on, `SSO_AUTO_REGISTER` is on, and the access token passes every check of [How an access token is checked](#how-an-access-token-is-checked).
 - The token was issued to the client that asks for the exchange: its `azp` or `client_id` claim, when present, is that client. When a token was issued to another app and the client is only listed in `aud`, no account is created, and the answer is `sso_registration_closed`.
 - With `SSO_ALLOWED_GROUPS` set, the groups claim of the access token holds one of the groups. The groups are read from the access token only.
-- The token has an `email` claim, and with `SSO_REQUIRE_VERIFIED_EMAIL=true` (the default) an `email_verified` claim that is true. When the token lacks the email, the name, the username or the verification, Speakr requests them from the UserInfo endpoint of the provider with the same access token. The answer counts only when its `sub` is the subject of the token, and it fills gaps only: a claim of the token is never replaced. When the token has an email address, the `email_verified` claim of the UserInfo answer counts only when the answer has the same address.
+- The token has an `email` claim, and with `SSO_REQUIRE_VERIFIED_EMAIL=true` (the default) an `email_verified` claim that is true. When the token lacks the email, the name, the username or the verification, Speakr requests them from the UserInfo endpoint of the provider with the same access token. The answer counts only when its `sub` is the subject of the token. Claims of the token are never replaced by claims of the answer. When the token has an email address, the `email_verified` claim of the UserInfo answer counts only when the answer has the same address.
 - The domain of the email address is allowed by `SSO_ALLOWED_DOMAINS`.
 - No Speakr account has this email address, or the Microsoft Entra ID object ID of the token. An existing account is never linked at the exchange, whatever the account is linked to.
 
@@ -361,9 +361,9 @@ The refusals of the exchange:
 | `403` | `sso_approval_pending` | The account waits for the approval of an administrator. |
 | `502` | `sso_userinfo_failed` | Account creation only: the UserInfo endpoint did not answer, or its `sub` is not the subject of the token, and the email address or its verification is missing from the token. |
 
-Each refusal of an account creation is recorded as `auth.login.failed` with `method` set to `sso_token` and the code as the reason. With provisioning off, the `email` claim of the token only selects between `sso_link_required` and `sso_registration_closed`; it never links an account and never grants access.
+Each refusal of an account creation is recorded as `auth.login.failed` with `method` set to `sso_token` and the code as the reason. With provisioning off, the `email` claim of the token only selects between `sso_link_required` and `sso_registration_closed`; an account is never linked and access is never granted because of this claim.
 
-An app with no token yet reads at `GET /api/v1/sso/status`, which needs no authentication, whether the exchange is available and whether accounts are created at the exchange (see [SSO Status](../user-guide/api-reference.md#sso-status)).
+The answer of `GET /api/v1/sso/status` states whether the exchange is available and whether accounts are created at the exchange. Authentication is not required for this request (see [SSO Status](../user-guide/api-reference.md#sso-status)).
 
 ### Enabling it for Open WebUI
 
@@ -422,7 +422,7 @@ Mailr connects the Speakr account of a person when the person signs in to Mailr 
 In the provider:
 
 - The access tokens of the Mailr client hold the groups claim when Speakr uses `SSO_ALLOWED_GROUPS` (for Keycloak, a group membership mapper with **Add to access token** on).
-- The access tokens of the Mailr client are accepted at the UserInfo endpoint of the provider, when Speakr creates accounts at the exchange. Mailr asks for the `openid` scope, which most providers need for that.
+- The access tokens of the Mailr client are accepted at the UserInfo endpoint of the provider, when Speakr creates accounts at the exchange. The `openid` scope, which is required for the UserInfo endpoint at most providers, is requested by Mailr.
 - The back-channel logout URL of the Speakr client is `https://<speakr>/auth/sso/backchannel-logout` (see [Back-channel logout](#back-channel-logout)).
 
 In Speakr (**System Settings**, or `.env`):
@@ -436,26 +436,26 @@ SSO_API_SCOPES=read,write,upload
 SSO_API_EXCHANGE_PROVISIONING=true
 ```
 
-In Mailr, under **Admin > Integrations > Speakr**, enter the address of Speakr, turn on **Connect Speakr when people sign in**, and select **Check**. The check reads `GET /api/v1/sso/status` and reports whether the exchange is on, whether accounts are created at the exchange and whether the Mailr client is allowed.
+In Mailr, under **Admin > Integrations > Speakr**, enter the address of Speakr, turn on **Connect Speakr when people sign in**, and select **Check**. The result states whether the exchange is on, whether accounts are created at the exchange and whether the Mailr client is allowed.
 
 The lists of allowed groups of both apps are compared without letter case, and both apply the same rules to a claim that is missing or that is one string. When both apps also read the same LDAP directory or Active Directory, both turn off accounts whose entry is gone or outside the allowed groups (see [Directory check](ldap-setup.md#directory-check)).
 
 ## Back-channel logout
 
-Speakr accepts [OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) at `POST /auth/sso/backchannel-logout`. The route is on whenever SSO is on. Enter `https://<speakr>/auth/sso/backchannel-logout` as the back-channel logout URL of the Speakr client at the provider (in Keycloak: **Clients > speakr > Settings > Logout settings**, with **Backchannel logout session required** on).
+[OpenID Connect Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) is supported at `POST /auth/sso/backchannel-logout`. The route is on whenever SSO is on. Enter `https://<speakr>/auth/sso/backchannel-logout` as the back-channel logout URL of the Speakr client at the provider (in Keycloak: **Clients > speakr > Settings > Logout settings**, with **Backchannel logout session required** on).
 
-When a person signs out at the provider, or an administrator ends the sessions of a person there, the provider sends a signed logout token:
+When a person signs out at the provider, or an administrator ends the sessions of a person there, a signed logout token is sent to Speakr by the provider:
 
-- With a `sid` claim, the Speakr browser sessions that were started with that SSO session end, also when **Remember me** was ticked.
-- With a `sub` claim and no `sid`, every browser session of that account ends.
+- With a `sid` claim, the Speakr browser sessions that were started with that SSO session are ended, also when **Remember me** was ticked.
+- With a `sub` claim and no `sid`, every browser session of that account is ended.
 
-A browser session that was started with SSO also ends when the account was unlinked from SSO in the meantime.
+A browser session that was started with SSO is also ended when the account was unlinked from SSO in the meantime.
 
-API tokens, including tokens from the token exchange, stay valid; revoke them in **Account settings > API tokens** or **Admin > Users**.
+API tokens, including tokens from the token exchange, remain valid. To revoke these tokens, use **Account settings > API tokens** or **Admin > Users**.
 
 The token is accepted only when it is signed with an asymmetric algorithm by a key of the provider, its issuer is the issuer of the provider, its audience includes `SSO_CLIENT_ID`, `iat` is at most ten minutes old, an `exp` claim has not passed, the `events` claim holds `http://schemas.openid.net/event/backchannel-logout`, and it has no `nonce`. The answer is `200` for an accepted token, also when no session matches, and `400` otherwise. Each logout that ends sessions is recorded in the [audit log](audit-log.md) as `auth.sso.backchannel_logout`.
 
-Browser sessions that were started before the upgrade to this version are not tied to an SSO session, so a logout token with a `sid` does not end them. A logout token with a `sub`, or the next sign-in, covers those sessions.
+Browser sessions that were started before the upgrade to this version are not tied to an SSO session, so they are not ended by a logout token with a `sid`. They are ended by a logout token with a `sub` and no `sid`.
 
 ## Native Mobile Apps
 

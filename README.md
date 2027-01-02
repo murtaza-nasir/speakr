@@ -3,7 +3,7 @@
   <h1>Speakr</h1>
   <p><strong>Self-hosted transcription, summaries and search for recordings</strong></p>
   <p>
-    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.22-brightgreen.svg"></a>
+    <a href="https://github.com/murtaza-nasir/speakr/releases/latest"><img alt="Latest release" src="https://img.shields.io/badge/version-0.12.23-brightgreen.svg"></a>
     <a href="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml"><img alt="Docker build" src="https://github.com/murtaza-nasir/speakr/actions/workflows/docker-publish.yml/badge.svg"></a>
     <a href="https://hub.docker.com/r/learnedmachine/speakr"><img alt="Docker pulls" src="https://img.shields.io/docker/pulls/learnedmachine/speakr"></a>
     <a href="LICENSE"><img alt="License: AGPL v3" src="https://img.shields.io/badge/License-AGPL_v3-blue.svg"></a>
@@ -146,12 +146,13 @@ The following apps are developed and maintained by members of the community. I h
 | [Mimio](https://github.com/i-iooi-i/Mimio) | Windows | Desktop client with a floating recorder, in English and Simplified Chinese |
 | [speakr-mcp](https://github.com/jjsmackay/speakr-mcp) | MCP server | Access to recordings for AI assistants such as Claude Code |
 
-## Latest Release (v0.12.22)
+## Latest Release (v0.12.23)
 
-- Ambrose chats about recordings and on the Ask page can now be saved to the account of the user. Saved chats can be opened later or on another device, and can be searched, renamed, pinned and deleted.
-- Saved chats are off by default and can be turned on by an administrator with `ENABLE_PERSISTENT_CHATS=true`.
+- Accounts that are linked to an LDAP directory are now checked once an hour. An account is turned off when its entry is removed from the directory, when the user is no longer in an allowed group, or when the account is disabled or expired in Active Directory.
+- Speakr browser sessions can now be ended by a sign-out at the SSO provider (OpenID Connect Back-Channel Logout).
+- A Speakr account can now be created when a user without an account connects to Speakr from another app on the same SSO provider. This option is off by default.
 
-[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.22) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
+[Full release notes](https://github.com/murtaza-nasir/speakr/releases/tag/v0.12.23) · [All releases](https://github.com/murtaza-nasir/speakr/releases)
 
 ## Help and contributions
 

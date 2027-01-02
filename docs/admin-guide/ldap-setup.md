@@ -48,7 +48,7 @@ Set the variables in `.env` (see section 21 of the reference, `config/env.exampl
 | `LDAP_AUTO_REGISTER` | `true` | Creates a Speakr account at the first sign-in of a user. |
 | `LDAP_LINK_BY_EMAIL` | `true` | Links an existing Speakr account with the same email address at the first sign-in. |
 | `LDAP_TIMEOUT` | `10` | Seconds to wait for a connection and for each answer (1 to 120). |
-| `LDAP_SYNC_MINUTES` | `60` | Minutes between two [directory checks](#directory-check) of the accounts of the directory. `0` turns the check off. |
+| `LDAP_SYNC_MINUTES` | `60` | Minutes between two [directory checks](#directory-check) of the accounts of the directory. With `0`, the accounts are not checked. |
 
 LDAP sign-in is on when `LDAP_ENABLED=true` and `LDAP_URL`, `LDAP_BIND_DN`, `LDAP_BIND_PASSWORD` and `LDAP_USER_BASE` are set. An anonymous search is not supported.
 
@@ -153,21 +153,21 @@ LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recordin
 
 ## Directory check
 
-Every `LDAP_SYNC_MINUTES` (default 60), Speakr looks up the entry of each account that is linked to the directory, with the service account. One Speakr process does the check, also with several workers. For each account:
+Every `LDAP_SYNC_MINUTES` (default 60), the entry of each account that is linked to the directory is looked up with the service account. The check is done by one Speakr process, also when several workers run. For each account:
 
 - Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`.
-- An account is turned off when its entry is gone, when the user is in none of `LDAP_ALLOWED_GROUPS`, or when the entry is disabled in Active Directory (`userAccountControl`) or past its expiry date there (`accountExpires`). The service account must be able to read both attributes. Accounts that are only locked, or whose password has expired, stay on. The browser sessions of a turned-off account end, its push subscriptions are deleted, and no sign-in, session or API token is accepted for it. No meeting bots and no webhook events are sent for it. The recordings, settings, shares and API tokens of the account stay. The account is marked **Off (directory)** in **Admin > Users**.
+- An account is turned off when its entry is gone, when the user is in none of `LDAP_ALLOWED_GROUPS`, or when the entry is disabled in Active Directory (`userAccountControl`) or past its expiry date there (`accountExpires`). The service account must be able to read both attributes. Accounts that are only locked, or whose password has expired, are not turned off. The browser sessions of a turned-off account are ended, its push subscriptions are deleted, and its sign-ins, sessions and API tokens are refused. Meeting bots and webhook events are not sent for the account. The recordings, settings, shares and API tokens of the account are kept. The account is marked **Off (directory)** in **Admin > Users**.
 - An account that the check turned off is turned on again when its entry may sign in again, at the next check or at the next LDAP sign-in. Its API tokens are then accepted again. Push notifications have to be turned on again in each browser.
 
-The check changes nothing for these accounts and cases:
+Nothing is changed for these accounts and cases:
 
 - accounts that are not linked to the directory (local accounts, SSO accounts without a directory entry);
 - the last administrator who can use Speakr, and the account of `ADMIN_USERNAME`;
-- a directory that cannot be reached or that refuses the service account: nothing is changed, and the next check tries again;
-- an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. Nothing is changed, and an error is logged. To remove the access of the last linked account, delete it in **Admin > Users**;
+- a directory that cannot be reached or that refuses the service account. The next check is done after the usual interval;
+- an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. An error is logged in this case. To remove the access of the last linked account, delete the account in **Admin > Users**;
 - administrators under `LDAP_ADMIN_GROUPS`, when no entry has any group.
 
-The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). Its API tokens are refused until that sign-in. `LDAP_SYNC_MINUTES=0` turns the check off; the rules of a sign-in still apply at each LDAP sign-in.
+The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). Its API tokens are refused until that sign-in. With `LDAP_SYNC_MINUTES=0`, the accounts are not checked, and the rules of a sign-in still apply at each LDAP sign-in.
 
 ## Moving an existing installation to LDAP
 
@@ -200,7 +200,7 @@ With a login, the output shows the number of entries the filter found, the DN, t
 
 ## Audit log
 
-An LDAP sign-in is recorded as `auth.login.succeeded` or `auth.login.failed` with `method` set to `ldap`. The link of an existing account is recorded as `auth.ldap.linked`, and each API token that was deleted at the link as `token.revoked`. The directory check records `auth.ldap.disabled` (with `reason` set to `gone` or `not_allowed`) for an account it turns off, a `token.revoked` for each API token of that account, `auth.ldap.enabled` for an account that is turned on again, and `admin.user.role_changed` with `source` set to `ldap_groups`. See [Audit Log](audit-log.md).
+An LDAP sign-in is recorded as `auth.login.succeeded` or `auth.login.failed` with `method` set to `ldap`. The link of an existing account is recorded as `auth.ldap.linked`, and each API token that was deleted at the link as `token.revoked`. An account that is turned off by the directory check is recorded as `auth.ldap.disabled` with the `reason`, an account that is turned on again as `auth.ldap.enabled`, and a change of the admin right as `admin.user.role_changed` with `source` set to `ldap_groups`. See [Audit Log](audit-log.md).
 
 ## Troubleshooting
 
