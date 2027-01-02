@@ -21,7 +21,7 @@ export const INCOGNITO_KEY = 'incognito';
 
 // The parts of a turn worth keeping; html is the rendered answer as shown.
 const KEPT_FIELDS = ['role', 'content', 'html', 'thinking', 'steps', 'stepsLabel', 'activitySummary',
-    'agentStepCount', 'segmentSources', 'sources', 'failed', 'notice'];
+    'agentStepCount', 'segmentSources', 'sources', 'failed', 'notice', 'serverCopy', 'serverId'];
 
 const safeStorage = (getStorage) => {
     try { return getStorage() || null; } catch (_) { return null; }

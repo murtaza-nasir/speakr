@@ -20,14 +20,22 @@ const RECORDINGS = [42, 43, 44].map((id) => ({ id, title: `Recording ${id}`, sta
 const pair = (question, answer, fields = {}) => [
     { role: 'user', content: question }, { role: 'assistant', content: answer, streaming: false, ...fields }];
 
-/** The recording page with recording 42 open; `tab` has the messages this tab keeps, by recording. */
-const setup = async ({ enabled = true, tab = {}, open = 42, dismissed = true } = {}) => {
+/**
+ * The recording page with recording 42 open; `tab` has the messages this tab
+ * keeps, by recording; with `restore`, the threads stored in sessionStorage
+ * are brought back instead (a reload).
+ */
+const setup = async ({ enabled = true, tab = {}, open = 42, dismissed = true, restore = false } = {}) => {
     if (dismissed) page.local.setItem('speakr.chatImportDismissed.7', '1');
     const { ref, shallowRef, computed, reactive } = window.Vue;
     const threads = createChatThreads({ reactive, userId: 7, storage: () => page.session });
-    for (const [id, thread] of Object.entries(tab)) {
-        threads.select({ id: Number(id), title: `Recording ${id}` });
-        Object.assign(threads.current(), thread);
+    if (restore) {
+        threads.restore();
+    } else {
+        for (const [id, thread] of Object.entries(tab)) {
+            threads.select({ id: Number(id), title: `Recording ${id}` });
+            Object.assign(threads.current(), thread);
+        }
     }
     const selectedRecording = ref(null);
     const chatThreadShown = shallowRef(() => threads.current());
@@ -296,5 +304,111 @@ describe('chats kept in this tab', () => {
         const { batches, tooLarge } = importBatches([chat(1, 600), chat(2, 600), chat(3, 2000), chat(4, 100)], 1000);
         expect(batches.map((batch) => batch.map((item) => item.recording_id))).toEqual([[1], [2, 4]]);
         expect(tooLarge.map((item) => item.recording_id)).toEqual([3]);
+    });
+});
+
+describe('messages copied when saved chats turn off', () => {
+    const turnOff = async (chat, question, code) => {
+        server.failNext(/messages/, server.json({ code, error: 'Off' }, 403));
+        chat.assistant.input = question;
+        chat.assistant.send();
+        await settle();
+    };
+
+    it('keeps a disabled chat out of import after a reload while the server still has it', async () => {
+        const saved = server.addChat({ recording_id: 42 }, ['q1', 'a1']);
+        const ids = saved.messages.map((m) => m.id);
+        const first = await setup({ dismissed: false });
+        await turnOff(first.chat, 'q2', 'persistent_chats_disabled');
+        expect(first.threads.current().messages.map((m) => [m.content, m.serverCopy, m.id, m.serverId]))
+            .toEqual([['q1', true, undefined, ids[0]], ['a1', true, undefined, ids[1]]]);
+        expect(page.local.data['speakr.chatImportDismissed.7']).toBeUndefined();
+
+        const { chat, threads } = await setup({ dismissed: false, restore: true });
+        expect(chat.persistentMode.value).toBe(true);
+        expect(chat.importCount.value).toBe(0);
+        expect(importableChats(threads.state.threads).chats).toEqual([]);
+        expect(page.dialogs).toEqual([]);
+        await chat.runChatImport();
+        expect(server.sent(/import/)).toEqual([]);
+        expect(server.chats).toHaveLength(1);
+        expect(shown(chat)).toEqual(['q1', 'a1']);
+    });
+
+    it('does not resurrect a deleted chat after a user opt-out and re-enable', async () => {
+        server.addChat({ recording_id: 42 }, ['q1', 'a1']);
+        const first = await setup({ dismissed: false });
+        server.chats.length = 0;
+        await turnOff(first.chat, 'q2', 'chat_history_disabled');
+        expect(first.threads.current().messages).toHaveLength(2);
+        expect(first.threads.current().messages.every((m) => m.serverCopy && m.id === undefined)).toBe(true);
+
+        const { chat, threads } = await setup({ dismissed: false, restore: true });
+        expect(chat.persistentMode.value).toBe(true);
+        expect(chat.importCount.value).toBe(0);
+        expect(importableChats(threads.state.threads).chats).toEqual([]);
+        expect(page.dialogs).toEqual([]);
+        await chat.runChatImport();
+        expect(server.sent(/import/)).toEqual([]);
+        expect(server.chats).toEqual([]);
+    });
+
+    it('replaces repeated disable-time copies with one copy of each server message', async () => {
+        const saved = server.addChat({ recording_id: 42 }, ['q1', 'a1']);
+        const ids = saved.messages.map((m) => m.id);
+        const first = await setup();
+        await turnOff(first.chat, 'q2', 'persistent_chats_disabled');
+        expect(first.threads.current().messages.map((m) => m.serverId)).toEqual(ids);
+
+        saved.messages[1].content = 'a1 revised';
+        const second = await setup({ restore: true });
+        await turnOff(second.chat, 'q3', 'persistent_chats_disabled');
+        const copies = second.threads.current().messages;
+        expect(copies.map((m) => [m.role, m.content, m.serverCopy, m.serverId]))
+            .toEqual([['user', 'q1', true, ids[0]], ['assistant', 'a1 revised', true, ids[1]]]);
+        expect(new Set(copies.map((m) => m.serverId)).size).toBe(2);
+        expect(second.chat.importCount.value).toBe(0);
+    });
+
+    it('still offers a genuine chat made in the tab for import', async () => {
+        const { chat, threads } = await setup({ tab: { 42: { messages: pair('tab q', 'tab a') } } });
+        expect(chat.importCount.value).toBe(1);
+        expect(importableChats(threads.state.threads)).toEqual({
+            cut: false,
+            chats: [{ recording_id: 42, messages: [
+                { role: 'user', content: 'tab q' },
+                { role: 'assistant', content: 'tab a' },
+            ] }],
+        });
+    });
+
+    it('imports only the genuine tab conversation from a mixed thread', async () => {
+        server.onImport = ({ chats }) => server.json({
+            imported: chats.length, skipped: 0, errors: [],
+            chats: chats.map((item) => server.row(server.addChat(
+                { recording_id: item.recording_id },
+                ...Array.from({ length: item.messages.length / 2 }, (_, i) =>
+                    [item.messages[i * 2].content, item.messages[i * 2 + 1].content])))),
+        }, 201);
+        const messages = [
+            ...pair('genuine q1', 'genuine a1'),
+            { role: 'user', content: 'saved q', streaming: false, serverCopy: true, serverId: 101 },
+            { role: 'assistant', content: 'saved a', streaming: false, serverCopy: true, serverId: 102 },
+            ...pair('genuine q2', 'genuine a2'),
+        ];
+        const { chat, threads } = await setup({ tab: { 42: { messages } } });
+        expect(chat.importCount.value).toBe(1);
+        const expected = [
+            { role: 'user', content: 'genuine q1' },
+            { role: 'assistant', content: 'genuine a1' },
+            { role: 'user', content: 'genuine q2' },
+            { role: 'assistant', content: 'genuine a2' },
+        ];
+        expect(importableChats(threads.state.threads).chats)
+            .toEqual([{ recording_id: 42, messages: expected }]);
+        await chat.runChatImport();
+        expect(server.sent(/import/)[0].body.chats).toEqual([{ recording_id: 42, messages: expected }]);
+        expect(server.chats.at(-1).messages.map((m) => m.content))
+            .toEqual(['genuine q1', 'genuine a1', 'genuine q2', 'genuine a2']);
     });
 });

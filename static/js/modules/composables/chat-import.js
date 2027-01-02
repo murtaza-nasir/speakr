@@ -27,11 +27,15 @@ const sourceOf = (source) => (source.kind === 'library'
     ? pick(source, ['n', 'kind', 'recording_id', 'seconds'])
     : { ...pick(source, ['n', 'kind', 'marker', 'segment_index', 'start_time', 'end_time', 'speaker']), verified: !!source.verified });
 
+/** Messages copied from a saved chat when it was turned off are not tab-only chats. */
+const isServerCopy = (message) => !!(message.serverCopy || message.serverId != null);
+
 /** The finished questions of a thread with their answers, in the form the server takes. */
 function finishedPairs(thread) {
     const messages = [];
-    thread.messages.forEach((answer, i) => {
-        const question = thread.messages[i - 1];
+    const tabMessages = thread.messages.filter((message) => message && !isServerCopy(message));
+    tabMessages.forEach((answer, i) => {
+        const question = tabMessages[i - 1];
         if (!question || question.role !== 'user' || answer.role !== 'assistant' || answer.failed || answer.streaming) return;
         if (!question.content.trim() || !(answer.content || '').trim()) return;
         const entry = { role: 'assistant', content: answer.content };

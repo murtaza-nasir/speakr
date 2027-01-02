@@ -682,12 +682,16 @@ describe('the list', () => {
 
 describe('saved chats turned off meanwhile', () => {
     it('goes on in this tab with the messages and the question', async () => {
-        server.addChat({ recording_id: 42 }, ['q1', 'a1']);
+        const chat = server.addChat({ recording_id: 42 }, ['q1', 'a1']);
         const app = await setup();
         server.failNext(/messages/, server.json({ code: 'persistent_chats_disabled', error: 'Turned off' }, 403));
         await ask(app, 'q2');
         expect(app.chats.enabled.value).toBe(false);
-        expect(app.host.turnedOff.messages.map((m) => m.content)).toEqual(['q1', 'a1']);
+        const copied = app.host.turnedOff.messages;
+        expect(copied.map((m) => m.content)).toEqual(['q1', 'a1']);
+        expect(copied.map((m) => m.serverCopy)).toEqual([true, true]);
+        expect(copied.map((m) => m.serverId)).toEqual(chat.messages.map((m) => m.id));
+        copied.forEach((message) => expect(message).not.toHaveProperty('id'));
         expect(app.host.turnedOff.input).toBe('q2');
         expect(page.toasts).toEqual(['Turned off']);
     });

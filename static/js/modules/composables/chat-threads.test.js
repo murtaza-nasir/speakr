@@ -259,6 +259,36 @@ describe('sessionStorage', () => {
         expect(second.select(recB).input).toBe('half a question');
     });
 
+    it('keeps the markers of messages copied from a saved chat through storage and restore', () => {
+        const thread = {
+            loading: false,
+            messages: [
+                { role: 'user', content: 'q', serverCopy: true, serverId: 11 },
+                { role: 'assistant', content: 'a', html: '<p>a</p>', serverCopy: true, serverId: 12 },
+                { role: 'user', content: 'tab question' },
+            ],
+        };
+        expect(finishedMessages(thread)).toEqual(thread.messages);
+
+        const storage = memoryStorage();
+        const first = createChatThreads({ storage: () => storage, userId: 5 });
+        first.select(recA).messages.push(...thread.messages);
+        first.save();
+        expect(storage.getItem(STORAGE_PREFIX + '5')).toContain('"serverCopy":true');
+        expect(storage.getItem(STORAGE_PREFIX + '5')).toContain('"serverId":11');
+
+        const second = createChatThreads({ storage: () => storage, userId: 5 });
+        expect(second.restore()).toBe(1);
+        const back = second.select(recA);
+        expect(back.messages.map((m) => ({
+            content: m.content, serverCopy: m.serverCopy, serverId: m.serverId,
+        }))).toEqual([
+            { content: 'q', serverCopy: true, serverId: 11 },
+            { content: 'a', serverCopy: true, serverId: 12 },
+            { content: 'tab question', serverCopy: undefined, serverId: undefined },
+        ]);
+    });
+
     it('round trips a structured notice through finished messages, storage, and restore', () => {
         const thread = {
             loading: false,

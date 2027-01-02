@@ -763,7 +763,9 @@ export function useSavedChats(opts) {
         const { messages, input } = active.value;
         const asked = lastOf(messages, (m) => m.role === 'user' && !isSaved(m));
         opts.onTurnedOff({
-            messages: messages.filter(isSaved).map((m) => ({ ...m, streaming: false })),
+            // Copies stay marked as server chats, without the server id that isSaved reads.
+            messages: messages.filter(isSaved).map(({ id, ...m }) =>
+                ({ ...m, serverCopy: true, serverId: id, streaming: false })),
             input: input || (asked ? asked.content : ''),
         });
         toast(errorText(error), 'fa-info-circle', 5000, 'info');
