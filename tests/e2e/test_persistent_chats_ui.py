@@ -42,6 +42,19 @@ _example = read_example()
 ADMIN_EMAIL = os.environ.get("SPEAKR_SMOKE_USER", _example.get("ADMIN_EMAIL", "admin@example.com"))
 ADMIN_PASSWORD = os.environ.get("SPEAKR_SMOKE_PASSWORD", SMOKE_ADMIN_PASSWORD)
 ANSWER = "Test meeting summary."
+HOSTILE_REPLY = (
+    '<style>body{display:none}</style>\n\n'
+    '<form action="/x"><input name="q"><button type="submit">Send</button></form>\n\n'
+    '<base href="https://example.invalid/">\n\n'
+    '<template><p>template</p></template>\n\n'
+    '<svg><script>window.__xss=1</script></svg>\n\n'
+    '<math><mtext>math</mtext></math>\n\n'
+    '<p>Test meeting summary.</p>'
+)
+FORBIDDEN_IN_ANSWER = (
+    "style, form, base, input, button, select, textarea, template, svg, math, "
+    "script, iframe, object, embed, link, meta"
+)
 WAIT = 30000
 RUN = secrets.token_hex(3)
 
@@ -81,6 +94,41 @@ def send(page, panel, text):
     panel.locator(f"button[aria-label='{en('buttons.send')}']").first.click()
     wait_answer(panel)
     wait_saved(page)
+
+
+def assert_sanitized_answer(page, root_selector, forbidden, label):
+    page.locator(root_selector).first.wait_for(state="visible", timeout=WAIT)
+    assert page.evaluate("() => window.__xss") is None, f"{label}: hostile script ran"
+    state = page.evaluate("""([selector, forbidden]) => {
+        const root = document.querySelector(selector);
+        if (!root) return {missing: true};
+        const elements = [...root.querySelectorAll(forbidden)]
+            .map((el) => el.tagName.toLowerCase());
+        const attributes = [];
+        for (const el of root.querySelectorAll('*')) {
+            for (const attr of el.attributes) {
+                const name = attr.name.toLowerCase();
+                if (name === 'style' || name === 'id' || name.startsWith('on')
+                    || name.startsWith('data-') || name.startsWith('aria-')) {
+                    attributes.push(el.tagName.toLowerCase() + '@' + name);
+                }
+            }
+        }
+        const body = getComputedStyle(document.body);
+        return {
+            display: body.display,
+            visibility: body.visibility,
+            elements,
+            attributes,
+            text: root.innerText,
+        };
+    }""", [root_selector, forbidden])
+    assert not state.get("missing"), f"{label}: no sanitized content found at {root_selector}"
+    assert state["display"] != "none", f"{label}: body display is {state['display']!r}"
+    assert state["visibility"] != "hidden", f"{label}: body visibility is {state['visibility']!r}"
+    assert state["elements"] == [], f"{label}: forbidden elements: {state['elements']}"
+    assert state["attributes"] == [], f"{label}: forbidden attributes: {state['attributes']}"
+    assert ANSWER in state["text"], f"{label}: answer text missing: {state['text']!r}"
 
 
 class SavedChats:
@@ -369,6 +417,52 @@ def test_mobile_ambrose_tab_uses_the_chats_sheet(chats):
         check_common(page, problems, "mobile saved chats")
     finally:
         context.close()
+
+
+def test_hostile_assistant_markup_is_sanitized_in_chat_reload_and_note_preview(chats):
+    page, problems = chats.page, chats.problems
+    for existing in chats.chats():
+        chats.api("DELETE", f"/api/chats/{existing['id']}")
+    previous_reply = chats.llm.reply
+    chats.llm.reply = HOSTILE_REPLY
+    try:
+        open_page(page, problems, BASE, f"/recordings/{chats.rid}")
+        panel = open_panel(page)
+        send(page, panel, "What did we decide about the hostile markup?")
+        listed = chats.chats()
+        assert len(listed) == 1, listed
+        cid = listed[0]["id"]
+
+        answer = ".floating-chat-panel .ai-message .bidi-auto"
+        assert_sanitized_answer(page, answer, FORBIDDEN_IN_ANSWER, "assistant answer")
+
+        # The saved answer is sanitized again when the chat is reopened.
+        open_page(page, problems, BASE, f"/recordings/{chats.rid}")
+        panel = open_panel(page)
+        panel.locator("[data-chat-title]").wait_for(state="visible", timeout=WAIT)
+        panel.locator("[data-chat-history-toggle]").click()
+        drawer = panel.locator("[data-chat-drawer]")
+        drawer.wait_for(state="visible", timeout=WAIT)
+        row = drawer.locator(f"[data-chat-row='{cid}'] .saved-chat-row__open")
+        row.wait_for(state="visible", timeout=WAIT)
+        row.click()
+        wait_answer(panel)
+        assert_sanitized_answer(page, answer, FORBIDDEN_IN_ANSWER, "reloaded assistant answer")
+
+        # The note export preview sanitizes the stored answer too.
+        panel.locator(f"button[aria-label='{en('chatExport.saveChatAsNote')}']").click()
+        dialog = page.locator(".note-export-panel")
+        dialog.wait_for(state="visible", timeout=WAIT)
+        preview = ".note-export-panel .ne-preview"
+        dialog.locator(".ne-preview").wait_for(state="visible", timeout=WAIT)
+        assert_sanitized_answer(page, preview, FORBIDDEN_IN_ANSWER, "note export preview")
+        dialog.locator("[data-note-cancel]").click()
+        dialog.wait_for(state="detached", timeout=WAIT)
+        check_common(page, problems, "hostile saved chat markup")
+    finally:
+        chats.llm.reply = previous_reply
+        for chat in chats.chats():
+            chats.api("DELETE", f"/api/chats/{chat['id']}")
 
 
 def test_persistence_off_restores_the_tab_only_chat(chats):

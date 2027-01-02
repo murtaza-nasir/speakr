@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class FakeLLMServer:
     def __init__(self):
         self.requests = 0
+        self.reply = "Test meeting summary."
         self._server = None
         self._thread = None
 
@@ -46,7 +47,7 @@ class FakeLLMServer:
                 if not self.path.rstrip("/").endswith("/chat/completions"):
                     return self._send(404, {"error": "not found"})
                 wants_json = bool(request.get("response_format"))
-                content = "{}" if wants_json else "Test meeting summary."
+                content = "{}" if wants_json else fake.reply
                 if request.get("stream"):
                     chunk = {"id": "c1", "object": "chat.completion.chunk", "created": int(time.time()),
                              "model": "test-model",
