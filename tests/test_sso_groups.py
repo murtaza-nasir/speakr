@@ -218,7 +218,7 @@ def _user(made, admin=False, subject=None, password=PASSWORD, approved=True):
     with app.app_context():
         u = User(username=f"ssog_{s}", email=f"ssog_{s}@local.test", is_admin=admin,
                  password=bcrypt.generate_password_hash(password).decode() if password else None,
-                 sso_provider="Test" if subject else None, sso_subject=subject, email_verified=True,
+                 sso_provider="SSO" if subject else None, sso_subject=subject, email_verified=True,
                  approved=approved)
         db.session.add(u)
         db.session.commit()

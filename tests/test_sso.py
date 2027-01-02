@@ -21,6 +21,7 @@ import os
 import sys
 import uuid
 import contextlib
+from unittest import mock
 
 import pytest
 
@@ -42,7 +43,7 @@ _SSO_ENV_KEYS = [
     "SSO_DISCOVERY_URL", "SSO_REDIRECT_URI", "SSO_AUTO_REGISTER",
     "SSO_ALLOWED_DOMAINS", "SSO_DEFAULT_USERNAME_CLAIM",
     "SSO_DEFAULT_NAME_CLAIM", "SSO_DISABLE_PASSWORD_LOGIN",
-    "SSO_REQUIRE_VERIFIED_EMAIL",
+    "SSO_REQUIRE_VERIFIED_EMAIL", "SSO_EXPECTED_ISSUER", "SSO_RELINK_BY_EMAIL",
 ]
 
 
@@ -91,10 +92,12 @@ def cleanup_users(app_ctx):
     db.session.commit()
 
 
-def _mk_user(cleanup, username=None, email=None, sso_subject=None, password="x"):
+def _mk_user(cleanup, username=None, email=None, sso_subject=None, password="x",
+             sso_provider=None, sso_issuer=None, sso_object_id=None):
     username = username or ("u_" + uuid.uuid4().hex[:14])
     email = email or (uuid.uuid4().hex[:10] + "@example.com")
-    u = User(username=username, email=email, password=password, sso_subject=sso_subject)
+    u = User(username=username, email=email, password=password, sso_subject=sso_subject,
+             sso_provider=sso_provider, sso_issuer=sso_issuer, sso_object_id=sso_object_id)
     db.session.add(u)
     db.session.commit()
     cleanup["usernames"].add(username)
@@ -677,3 +680,277 @@ def test_resolve_userinfo_no_id_token_claims_uses_endpoint(app_ctx):
         oauth = _FakeOAuth({"sub": "abc", "email": "a@b.co"})
         claims = sso.resolve_userinfo(oauth, {})
         assert claims == {"sub": "abc", "email": "a@b.co"}
+
+
+# ---------------------------------------------------------------------------
+# SSO identity: provider and issuer
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize("value, expected", [
+    ("https://idp.example/", "https://idp.example"),
+    ("  https://idp.example/// ", "https://idp.example"),
+    ("https://idp.example/path/", "https://idp.example/path"),
+    ("", None), ("   ", None), ("/", None), (None, None), (5, None),
+])
+def test_normalize_issuer(value, expected):
+    assert sso.normalize_issuer(value) == expected
+
+
+def test_resolve_sso_issuer_prefers_claims_then_expected_then_discovery(monkeypatch):
+    from src.auth import sso_access_tokens as sat
+
+    def no_network(url):
+        raise AssertionError("resolve_sso_issuer must not fetch discovery")
+
+    monkeypatch.setattr(sat, "_http_get_json", no_network)
+    monkeypatch.setattr(sat, "_cache", {
+        "discovery": None, "discovery_url": None, "discovery_at": 0.0,
+        "jwks": None, "jwks_uri": None, "jwks_at": 0.0, "jwks_forced_at": 0.0,
+    })
+    url = "https://idp.example/.well-known/openid-configuration"
+    cfg = {"expected_issuer": "https://expected.example/", "discovery_url": url}
+
+    assert sso.resolve_sso_issuer({"iss": " https://claims.example/ "}, cfg) == "https://claims.example"
+    assert sso.resolve_sso_issuer({}, cfg) == "https://expected.example"
+
+    derived = {"expected_issuer": None, "discovery_url": url}
+    assert sso.resolve_sso_issuer({}, derived) == "https://idp.example"
+
+    monkeypatch.setattr(sat, "_cache", {
+        "discovery": {"issuer": "https://cached.example/"},
+        "discovery_url": url, "discovery_at": 0.0,
+        "jwks": None, "jwks_uri": None, "jwks_at": 0.0, "jwks_forced_at": 0.0,
+    })
+    assert sso.resolve_sso_issuer(None, derived) == "https://cached.example"
+    assert sso.resolve_sso_issuer({}, {"expected_issuer": None,
+                                       "discovery_url": "https://idp.example/custom"}) is None
+
+
+def test_create_new_user_stores_provider_and_issuer(cleanup_users):
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Keycloak",
+             SSO_EXPECTED_ISSUER="https://expected.example/", SSO_RELINK_BY_EMAIL=None):
+        claimed = sso.create_or_update_sso_user({
+            "sub": "sub-" + uuid.uuid4().hex,
+            "email": "claimed" + uuid.uuid4().hex[:8] + "@example.com",
+            "email_verified": True,
+            "iss": "https://claims.example/",
+        })
+        _track(cleanup_users, claimed)
+        configured = sso.create_or_update_sso_user({
+            "sub": "sub-" + uuid.uuid4().hex,
+            "email": "configured" + uuid.uuid4().hex[:8] + "@example.com",
+            "email_verified": True,
+        })
+        _track(cleanup_users, configured)
+    assert (claimed.sso_provider, claimed.sso_issuer) == ("Keycloak", "https://claims.example")
+    assert (configured.sso_provider, configured.sso_issuer) == ("Keycloak", "https://expected.example")
+
+
+@pytest.mark.parametrize("existing_provider, existing_issuer, provider, issuer, verified", [
+    ("Keycloak", "https://issuer-a.example", "Okta", "https://issuer-a.example", True),
+    ("Keycloak", "https://issuer-a.example", "Okta", "https://issuer-a.example", False),
+    ("Keycloak", "https://issuer-a.example", "Keycloak", "https://issuer-b.example", True),
+    ("Keycloak", "https://issuer-a.example", "Keycloak", "https://issuer-b.example", False),
+])
+def test_mismatched_provider_or_issuer_subject_collision_is_refused(
+        cleanup_users, existing_provider, existing_issuer, provider, issuer, verified):
+    from src.utils.localization import translate
+    sub = "sub-" + uuid.uuid4().hex
+    email = "owner" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=sub,
+                        sso_provider=existing_provider, sso_issuer=existing_issuer,
+                        password="hashed")
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_AUTO_REGISTER="true", SSO_PROVIDER_NAME=provider,
+             SSO_EXPECTED_ISSUER=issuer, SSO_RELINK_BY_EMAIL=None):
+        with mock.patch.object(app.logger, "warning") as warning:
+            with pytest.raises(PermissionError) as exc:
+                sso.create_or_update_sso_user({
+                    "sub": sub, "email": email, "email_verified": verified,
+                    "iss": issuer, "name": "Intruder",
+                })
+    warning.assert_called_once()
+    assert "another provider or issuer" in warning.call_args[0][0]
+    assert str(exc.value) == translate("server.sso.linkedToOtherIdentity")
+    db.session.expire_all()
+    after = db.session.get(User, existing.id)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject,
+            after.email, after.name, after.password) == (
+        existing_provider, existing_issuer, sub, email, None, "hashed")
+
+
+def test_relink_by_email_does_not_move_an_account_with_another_address(cleanup_users):
+    sub = "sub-" + uuid.uuid4().hex
+    email = "owner" + uuid.uuid4().hex[:8] + "@example.com"
+    other_email = "other" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=sub,
+                        sso_provider="Keycloak", sso_issuer="https://issuer-a.example")
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Okta",
+             SSO_EXPECTED_ISSUER="https://issuer-b.example", SSO_RELINK_BY_EMAIL="true"):
+        with mock.patch.object(app.logger, "warning") as warning:
+            with pytest.raises(PermissionError):
+                sso.create_or_update_sso_user({
+                    "sub": sub, "email": other_email, "email_verified": True,
+                })
+    warning.assert_called_once()
+    db.session.expire_all()
+    after = db.session.get(User, existing.id)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject) == (
+        "Keycloak", "https://issuer-a.example", sub)
+    assert User.query.filter_by(email=other_email).first() is None
+
+
+def test_legacy_account_without_issuer_matches_provider_and_is_backfilled(cleanup_users):
+    sub = "sub-" + uuid.uuid4().hex
+    email = "legacy" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=sub,
+                        sso_provider="Keycloak", sso_issuer=None, password=None)
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Keycloak",
+             SSO_EXPECTED_ISSUER="https://issuer-a.example/", SSO_RELINK_BY_EMAIL=None):
+        user = sso.create_or_update_sso_user({
+            "sub": sub, "email": email, "iss": "https://issuer-a.example/", "name": "Updated",
+        })
+        _track(cleanup_users, user)
+    assert user.id == existing.id
+    assert user.sso_provider == "Keycloak"
+    assert user.sso_issuer == "https://issuer-a.example"
+    assert user.name == "Updated"
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Keycloak",
+             SSO_EXPECTED_ISSUER="https://issuer-b.example", SSO_RELINK_BY_EMAIL=None):
+        with pytest.raises(PermissionError):
+            sso.create_or_update_sso_user({
+                "sub": sub, "email": email, "iss": "https://issuer-b.example",
+            })
+    db.session.expire_all()
+    assert db.session.get(User, existing.id).sso_issuer == "https://issuer-a.example"
+
+
+def test_relink_by_email_updates_identity_and_clears_stale_object_id(cleanup_users):
+    old_sub = "old-" + uuid.uuid4().hex
+    new_sub = "new-" + uuid.uuid4().hex
+    email = "relink" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=old_sub,
+                        sso_provider="Keycloak", sso_issuer="https://old.example",
+                        sso_object_id=f"tenant-{uuid.uuid4().hex}:object-1", password=None)
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Okta", SSO_AUTO_REGISTER="true",
+             SSO_EXPECTED_ISSUER="https://new.example/", SSO_RELINK_BY_EMAIL="true"):
+        user = sso.create_or_update_sso_user({
+            "sub": new_sub, "email": email, "email_verified": True,
+        })
+        _track(cleanup_users, user)
+    assert user.id == existing.id
+    assert (user.sso_provider, user.sso_issuer, user.sso_subject, user.sso_object_id) == (
+        "Okta", "https://new.example", new_sub, None)
+
+
+def test_relink_by_email_still_requires_a_verified_email(cleanup_users):
+    old_sub = "old-" + uuid.uuid4().hex
+    new_sub = "new-" + uuid.uuid4().hex
+    email = "unverified" + uuid.uuid4().hex[:8] + "@example.com"
+    object_id = f"tenant-{uuid.uuid4().hex}:object-1"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=old_sub,
+                        sso_provider="Keycloak", sso_issuer="https://old.example",
+                        sso_object_id=object_id)
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Okta",
+             SSO_EXPECTED_ISSUER="https://new.example", SSO_RELINK_BY_EMAIL="true",
+             SSO_REQUIRE_VERIFIED_EMAIL="true"):
+        with pytest.raises(PermissionError):
+            sso.create_or_update_sso_user({
+                "sub": new_sub, "email": email, "email_verified": False,
+            })
+    db.session.expire_all()
+    after = db.session.get(User, existing.id)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject, after.sso_object_id) == (
+        "Keycloak", "https://old.example", old_sub, object_id)
+
+
+def test_same_entra_object_id_relinks_a_new_subject_for_the_same_provider_and_issuer(cleanup_users):
+    tid, oid = "tenant-" + uuid.uuid4().hex, "object-" + uuid.uuid4().hex
+    old_sub, new_sub = "old-" + uuid.uuid4().hex, "new-" + uuid.uuid4().hex
+    email = "entra" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=old_sub,
+                        sso_provider="Keycloak", sso_issuer="https://issuer.example",
+                        sso_object_id=f"{tid}:{oid}", password=None)
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME="Keycloak",
+             SSO_EXPECTED_ISSUER="https://issuer.example", SSO_RELINK_BY_EMAIL=None):
+        user = sso.create_or_update_sso_user({
+            "sub": new_sub, "email": email, "email_verified": True,
+            "iss": "https://issuer.example", "tid": tid, "oid": oid,
+        })
+        _track(cleanup_users, user)
+    assert user.id == existing.id
+    assert user.sso_subject == new_sub
+    assert (user.sso_provider, user.sso_issuer, user.sso_object_id) == (
+        "Keycloak", "https://issuer.example", f"{tid}:{oid}")
+
+
+@pytest.mark.parametrize("provider, issuer", [
+    ("Okta", "https://issuer.example"),
+    ("Keycloak", "https://other-issuer.example"),
+])
+def test_same_entra_object_id_is_not_same_person_for_another_provider_or_issuer(
+        cleanup_users, provider, issuer):
+    tid, oid = "tenant-" + uuid.uuid4().hex, "object-" + uuid.uuid4().hex
+    old_sub, new_sub = "old-" + uuid.uuid4().hex, "new-" + uuid.uuid4().hex
+    email = "entra-mismatch" + uuid.uuid4().hex[:8] + "@example.com"
+    existing = _mk_user(cleanup_users, email=email, sso_subject=old_sub,
+                        sso_provider="Keycloak", sso_issuer="https://issuer.example",
+                        sso_object_id=f"{tid}:{oid}")
+    with env(SSO_ALLOWED_DOMAINS=None, SSO_PROVIDER_NAME=provider,
+             SSO_EXPECTED_ISSUER=issuer, SSO_RELINK_BY_EMAIL=None):
+        with mock.patch.object(app.logger, "warning") as warning:
+            with pytest.raises(PermissionError):
+                sso.create_or_update_sso_user({
+                    "sub": new_sub, "email": email, "email_verified": True,
+                    "iss": issuer, "tid": tid, "oid": oid,
+                })
+    warning.assert_called_once()
+    db.session.expire_all()
+    after = db.session.get(User, existing.id)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject, after.sso_object_id) == (
+        "Keycloak", "https://issuer.example", old_sub, f"{tid}:{oid}")
+
+
+def test_sso_callback_link_stores_issuer_and_clears_stale_object_id(cleanup_users):
+    from src.api import auth as auth_mod
+    sub = "sub-" + uuid.uuid4().hex
+    # An unlinked account can still carry a stale object ID from an earlier link.
+    target = _mk_user(cleanup_users,
+                      sso_object_id=f"old-tenant-{uuid.uuid4().hex}:old-object")
+    oauth = mock.MagicMock()
+    oauth.sso.authorize_access_token.return_value = {"access_token": "t"}
+    userinfo = {"sub": sub, "name": "Linked", "iss": "https://new.example/"}
+    cfg = {"provider_name": "Okta", "expected_issuer": None,
+           "redirect_uri": "http://localhost/cb", "name_claim": "name"}
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(target.id)
+        sess["_fresh"] = True
+        sess["sso_link_user_id"] = target.id
+    with mock.patch.object(auth_mod, "is_sso_enabled", return_value=True), \
+            mock.patch.object(auth_mod, "get_sso_client", return_value=oauth), \
+            mock.patch.object(auth_mod, "resolve_userinfo", return_value=userinfo), \
+            mock.patch.object(auth_mod, "get_sso_config", return_value=cfg):
+        resp = client.get("/auth/sso/callback")
+    assert resp.status_code == 302 and resp.headers["Location"].endswith("/account")
+    db.session.expire_all()
+    after = db.session.get(User, target.id)
+    _track(cleanup_users, after)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject, after.sso_object_id) == (
+        "Okta", "https://new.example", sub, None)
+
+
+def test_sso_callback_unlink_clears_all_sso_fields(cleanup_users, disable_csrf):
+    user = _mk_user(cleanup_users, password="hashed", sso_provider="Okta",
+                    sso_issuer="https://idp.example",
+                    sso_subject="sub-" + uuid.uuid4().hex,
+                    sso_object_id="tenant:object")
+    client = app.test_client()
+    with client.session_transaction() as sess:
+        sess["_user_id"] = str(user.id)
+        sess["_fresh"] = True
+    resp = client.post("/auth/sso/unlink")
+    assert resp.status_code == 302
+    db.session.expire_all()
+    after = db.session.get(User, user.id)
+    assert (after.sso_provider, after.sso_issuer, after.sso_subject, after.sso_object_id) == (
+        None, None, None, None)

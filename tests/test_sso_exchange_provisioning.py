@@ -156,7 +156,7 @@ def test_the_exchange_creates_the_account_as_a_first_sso_sign_in_would(world):
     assert user.email == _email(world, "new")
     assert user.name == "Person new"
     assert user.username == f"p{world['tag']}new"[:18]
-    assert user.sso_provider == "TestID" and user.password is None
+    assert user.sso_provider == "TestID" and user.sso_issuer == ISSUER and user.password is None
     assert user.sso_object_id == "tenant-1:object-1"
     assert user.approved and not user.is_admin
     api_token = resp.get_json()["token"]

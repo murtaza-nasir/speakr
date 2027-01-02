@@ -97,6 +97,58 @@ def is_sso_enabled() -> bool:
     )
 
 
+def normalize_issuer(value) -> Optional[str]:
+    """An issuer without a trailing slash, or None when it is empty."""
+    if not isinstance(value, str):
+        return None
+    return value.strip().rstrip("/") or None
+
+
+def configured_issuer(cfg: Optional[Dict] = None) -> Optional[str]:
+    """The configured issuer, without fetching anything over the network.
+
+    SSO_EXPECTED_ISSUER is authoritative. Without it, the issuer of a cached
+    discovery document of the same provider is used, else the issuer that the
+    standard discovery URL stands for.
+    """
+    cfg = cfg if cfg is not None else get_sso_config()
+    pinned = normalize_issuer(cfg.get("expected_issuer"))
+    if pinned:
+        return pinned
+    from src.auth import sso_access_tokens
+    return sso_access_tokens.configured_issuer(cfg)
+
+
+def resolve_sso_issuer(claims: Optional[Dict], cfg: Optional[Dict] = None) -> Optional[str]:
+    """The issuer of a verified SSO sign-in.
+
+    The ``iss`` of the claim set wins, then SSO_EXPECTED_ISSUER and the
+    configured discovery identity. No request is made to the provider here.
+    """
+    cfg = cfg if cfg is not None else get_sso_config()
+    claimed = normalize_issuer((claims or {}).get("iss"))
+    if claimed:
+        return claimed
+    return configured_issuer(cfg)
+
+
+def sso_identity_matches(user: User, provider: Optional[str], issuer: Optional[str]) -> bool:
+    """Whether ``user`` may be the account of this provider and issuer.
+
+    Accounts created before these values were recorded keep working: a NULL
+    provider or issuer is not a mismatch and is filled at the next sign-in.
+    A recorded value must equal the current one (issuers without a trailing
+    slash).
+    """
+    recorded_provider = (user.sso_provider or "").strip()
+    if recorded_provider and recorded_provider != (provider or "").strip():
+        return False
+    recorded_issuer = normalize_issuer(user.sso_issuer)
+    if recorded_issuer is not None:
+        return recorded_issuer == normalize_issuer(issuer)
+    return True
+
+
 def init_sso_client(app) -> Optional[OAuth]:
     """Initialize OAuth client if SSO is enabled."""
     global _oauth
@@ -284,14 +336,20 @@ def new_external_user(*, preferred_username: Optional[str], email: str, name: Op
 def record_object_id(user: User, claims: Dict) -> None:
     """Store the ``<tid>:<oid>`` key of an SSO sign-in on the user.
 
-    Only Microsoft Entra ID sends both claims; for other providers nothing is
-    stored. The key is used only to match SSO access tokens when
-    SSO_API_SUBJECT_CLAIM is oid. The caller has verified the sign-in, so a
-    key held by another account is moved to this one.
+    Only Microsoft Entra ID sends both claims. A key left from an earlier
+    identity is removed when the sign-in has no key, so it cannot match an
+    access token of another provider. The caller has verified the sign-in, so
+    a key held by another account is moved to this one.
     """
     from src.auth.sso_access_tokens import object_key
     key = object_key(claims)
-    if key is None or user.sso_object_id == key:
+    if key is None:
+        if user.sso_object_id is not None:
+            current_app.logger.info(
+                "SSO object ID removed from user %s: the sign-in has no object ID", user.id)
+            user.sso_object_id = None
+        return
+    if user.sso_object_id == key:
         return
     other = User.query.filter(User.sso_object_id == key, User.id != user.id).first()
     if other is not None:
@@ -307,8 +365,9 @@ def _link_by_email(user: User, subject: str, claims: Dict, cfg: Dict) -> None:
     Refused for an account of the LDAP directory, which would get a second way
     in that bypasses the directory, and for an account that is linked to
     another SSO identity. The second case is allowed when the Entra object ID
-    is the same (the subject changes with a new app registration), and with
-    SSO_RELINK_BY_EMAIL=true for a move to another identity provider.
+    is the same for the same provider and issuer (the subject changes with a
+    new app registration), and with SSO_RELINK_BY_EMAIL=true for a move to
+    another identity provider.
 
     Whoever registered the address may be another person than the one who now
     signs in. Access from before a first link ends, except when the address
@@ -322,9 +381,12 @@ def _link_by_email(user: User, subject: str, claims: Dict, cfg: Dict) -> None:
 
     if is_ldap_managed(user):
         raise PermissionError(translate('server.sso.accountOfDirectory'))
+    provider = cfg["provider_name"]
+    issuer = resolve_sso_issuer(claims, cfg)
     if user.sso_subject:
         key = object_key(claims)
-        same_person = key is not None and user.sso_object_id == key
+        same_person = (key is not None and user.sso_object_id == key
+                       and sso_identity_matches(user, provider, issuer))
         if not same_person and not cfg["relink_by_email"]:
             current_app.logger.warning(
                 "SSO sign-in refused: user %s is linked to another SSO identity (SSO_RELINK_BY_EMAIL)", user.id)
@@ -333,13 +395,18 @@ def _link_by_email(user: User, subject: str, claims: Dict, cfg: Dict) -> None:
         end_access_before_link(user)
         current_app.logger.info("SSO: user %s was linked by email address; the password, sessions and API "
                                 "tokens from before the link were removed", user.id)
-    user.sso_provider = cfg["provider_name"]
+    user.sso_provider = provider
+    user.sso_issuer = issuer
     user.sso_subject = subject
     audit.record_in_tx('auth.sso.linked', actor_kind='system', target_user_id=user.id)
 
 
 def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     """Create or update a user from SSO (OIDC) claims.
+
+    An account linked to a subject of another provider or issuer is not the
+    account of this sign-in; such a collision is refused unless the verified
+    email relink policy applies through the email link path.
 
     Raises ApprovalPending for a known account that is pending administrator
     approval, before the account is linked or changed. A new account is
@@ -351,11 +418,30 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
     email = User.normalize_email(userinfo.get("email"))
     username_claim = cfg["username_claim"]
     name_claim = cfg["name_claim"]
+    provider = cfg["provider_name"]
+    issuer = resolve_sso_issuer(userinfo, cfg)
 
     if not subject:
         raise ValueError(translate('server.sso.missingSubject'))
 
-    if not cfg["auto_register"] and not User.query.filter_by(sso_subject=subject).first():
+    subject_user = User.query.filter_by(sso_subject=subject).first()
+    subject_matches = (subject_user is not None
+                       and sso_identity_matches(subject_user, provider, issuer))
+
+    if subject_user is not None and not subject_matches:
+        # The same subject belongs to another provider or issuer. Only the
+        # verified-email relink policy may move that account to this identity,
+        # through the email link path below, and only when the email is the
+        # account's own.
+        email_user = User.find_by_email(email) if email else None
+        same_email = email_user is not None and email_user.id == subject_user.id
+        if not (same_email and cfg["relink_by_email"]):
+            current_app.logger.warning(
+                "SSO sign-in refused: user %s has subject %r for another provider or issuer",
+                subject_user.id, subject)
+            raise PermissionError(translate('server.sso.linkedToOtherIdentity'))
+
+    if not cfg["auto_register"] and subject_user is None:
         raise PermissionError(translate('server.sso.autoRegistrationDisabled'))
 
     if email and not is_domain_allowed(email):
@@ -363,13 +449,16 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
 
     # Existing by subject — already linked, so no email trust is involved.
     # This path is unaffected by require_verified_email (an already-linked user
-    # keeps logging in even if the IdP omits email_verified).
-    user = User.query.filter_by(sso_subject=subject).first()
-    if user:
+    # keeps logging in even if the IdP omits email_verified). A row from
+    # before provider/issuer recording is backfilled here.
+    if subject_matches:
+        user = subject_user
         if user.directory_disabled:
             raise PermissionError(translate('server.sso.accountDisabled'))
         if approval_pending(user):
             raise ApprovalPending(user)
+        user.sso_provider = provider
+        user.sso_issuer = issuer
         _update_profile_fields(user, userinfo, name_claim)
         record_object_id(user, userinfo)
         db.session.commit()
@@ -404,7 +493,8 @@ def create_or_update_sso_user(userinfo: Dict[str, str]) -> User:
         preferred_username=preferred_username,
         email=email or f"{subject}@placeholder.local",
         name=name_value,
-        sso_provider=cfg["provider_name"],
+        sso_provider=provider,
+        sso_issuer=issuer,
         sso_subject=subject,
     )
     db.session.add(user)

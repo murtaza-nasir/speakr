@@ -26,14 +26,15 @@ token itself.
   issuer. For any other JWT the client is named by ``aud`` (string or list)
   or ``azp``, and a token carrying ``nonce`` or ``at_hash`` is refused as an
   ID token.
-- ``sub`` belongs to an existing, active user linked by SSO (``sso_subject``).
-  With SSO_API_SUBJECT_CLAIM=oid, a token whose ``sub`` matches nobody is
-  matched by its ``tid`` and ``oid`` claims (Microsoft Entra ID) against the
-  ``sso_object_id`` stored at the user's SSO sign-in. Entra makes ``sub``
-  pairwise per application, so an access token for an API can carry another
-  ``sub`` than the ID token of Speakr's sign-in; ``oid`` is the same for every
-  application in a tenant. Nobody is registered here, and email is never used
-  to match.
+- ``sub`` belongs to an existing, active user linked by SSO (``sso_subject``)
+  to the configured provider and issuer. With SSO_API_SUBJECT_CLAIM=oid, a
+  token whose ``sub`` matches nobody is matched by its ``tid`` and ``oid``
+  claims (Microsoft Entra ID) against the ``sso_object_id`` stored at the
+  user's SSO sign-in, again only for the same provider and issuer. Entra
+  makes ``sub`` pairwise per application, so an access token for an API can
+  carry another ``sub`` than the ID token of Speakr's sign-in; ``oid`` is the
+  same for every application in a tenant. Nobody is registered here, and
+  email is never used to match.
 - With SSO_ALLOWED_GROUPS set (#839, src/auth/sso_groups.py), the token has
   the group claim with at least one allowed group. The exchange route
   answers a failure of this check with sso_group_not_allowed.
@@ -72,9 +73,10 @@ Speakr would, when every rule of that sign-in is met (see _provision):
   exchange is refused (sso_approval_pending) until an administrator
   approves it.
 
-The account gets the subject, the Entra tenant and object ID when present,
-the admin right under SSO_ADMIN_GROUPS, the default quota and the defaults
-of a new user, and auth.sso.provisioned is recorded with the client.
+The account gets the provider, issuer and subject, the Entra tenant and
+object ID when present, the admin right under SSO_ADMIN_GROUPS, the default
+quota and the defaults of a new user, and auth.sso.provisioned is recorded
+with the client.
 """
 
 import logging
@@ -373,6 +375,28 @@ def _pinned_issuer(cfg):
     return (str(pinned).strip().rstrip("/") or None) if pinned else None
 
 
+def configured_issuer(cfg=None):
+    """The configured SSO issuer, without a network request.
+
+    SSO_EXPECTED_ISSUER wins; else the issuer of a cached discovery document
+    for the same URL, else the issuer derived from a standard discovery URL.
+    """
+    if cfg is None:
+        from src.auth.sso import get_sso_config
+        cfg = get_sso_config()
+    pinned = _pinned_issuer(cfg)
+    if pinned:
+        return pinned
+    url = cfg.get("discovery_url")
+    with _cache_lock:
+        doc = _cache["discovery"] if _cache["discovery_url"] == url else None
+    if isinstance(doc, dict):
+        cached = doc.get("issuer")
+        if isinstance(cached, str) and cached.strip().rstrip("/"):
+            return cached.strip().rstrip("/")
+    return _issuer_of_url(url)
+
+
 def _issuer_of_url(url):
     """The issuer a standard discovery URL stands for: the URL without its
     ``/.well-known/openid-configuration`` suffix. None for any other URL."""
@@ -623,7 +647,7 @@ def _create_from_token(value, claims, client_id):
 
     from src.auth import sso_groups
     from src.auth.sso import (_claim_is_truthy, fill_from_userinfo, get_sso_config, is_domain_allowed,
-                              new_external_user)
+                              new_external_user, resolve_sso_issuer, sso_identity_matches)
     from src.database import db
     from src.models import User
     from src.services import audit
@@ -631,6 +655,8 @@ def _create_from_token(value, claims, client_id):
 
     cfg = get_sso_config()
     subject = claims["sub"]
+    provider = cfg["provider_name"]
+    issuer = resolve_sso_issuer(claims, cfg)
     if not sso_groups.is_allowed(claims, f"SSO account creation for client {client_id!r}", logging.INFO):
         raise SSOAccountRefused("sso_group_not_allowed", "the token is in none of SSO_ALLOWED_GROUPS")
 
@@ -669,21 +695,25 @@ def _create_from_token(value, claims, client_id):
         refusal.user_id = existing.id
         raise refusal
     # An Entra identity with an account: sub differs per application there,
-    # so the person is known by the object ID. It is never moved here.
+    # so the person is known by the object ID, for the same provider and
+    # issuer only. It is never moved here.
     object_id = object_key(claims)
     holder = User.query.filter_by(sso_object_id=object_id).first() if object_id else None
-    if holder is not None:
+    if holder is not None and sso_identity_matches(holder, provider, issuer):
         logger.warning("SSO account creation refused: user %s has the Entra object ID of the token. "
                        "Set SSO_API_SUBJECT_CLAIM=oid, so that the token is accepted for that user", holder.id)
         refusal = SSOAccountRefused("sso_link_required", f"user {holder.id} has the object ID of the token")
         refusal.user_id = holder.id
         raise refusal
+    if holder is not None:
+        logger.info("Ignoring object ID holder user %s: its provider or issuer does not match the token",
+                    holder.id)
 
     preferred = merged.get(username_claim) or email.split("@")[0]
     name = merged.get(name_claim)
     user = new_external_user(preferred_username=preferred if isinstance(preferred, str) else None,
                              email=email, name=name[:100] if isinstance(name, str) else None,
-                             sso_provider=cfg["provider_name"], sso_subject=subject,
+                             sso_provider=provider, sso_issuer=issuer, sso_subject=subject,
                              sso_object_id=object_id)
     db.session.add(user)
     try:
@@ -693,8 +723,12 @@ def _create_from_token(value, claims, client_id):
         # in the meantime: the account that won is used, else the link rule.
         db.session.rollback()
         winner = User.query.filter_by(sso_subject=subject).first()
-        if winner is not None:
+        if winner is not None and sso_identity_matches(winner, provider, issuer):
             return winner
+        if object_id:
+            winner = User.query.filter_by(sso_object_id=object_id).first()
+            if winner is not None and sso_identity_matches(winner, provider, issuer):
+                return winner
         raise SSOAccountRefused("sso_link_required", "an account with this email was created at the same time")
     pending = approval_pending(user)
     audit.record_in_tx('auth.sso.provisioned', actor_kind='system', target_user_id=user.id,
@@ -801,14 +835,27 @@ def validate(value):
             raise SSOTokenError(f"no scope is granted to client {client_id!r} "
                                 "(SSO_API_SCOPES and SSO_API_CLIENT_SCOPES)")
         from src.models import User
+        from src.auth.sso import get_sso_config, normalize_issuer, sso_identity_matches
+        cfg = get_sso_config()
+        provider = cfg["provider_name"]
+        issuer = normalize_issuer(claims.get("iss")) or configured_issuer(cfg)
         subject = claims.get("sub")
         if not isinstance(subject, str) or not subject:
             raise SSOTokenError("sub is missing")
         user = User.query.filter_by(sso_subject=subject).first()
+        if user is not None and not sso_identity_matches(user, provider, issuer):
+            logger.info("SSO access token: subject of user %s belongs to another provider or issuer; ignored",
+                        user.id)
+            user = None
         if user is None and subject_claim() == "oid":
             key = object_key(claims)
             if key is not None:
-                user = User.query.filter_by(sso_object_id=key).first()
+                holder = User.query.filter_by(sso_object_id=key).first()
+                if holder is not None and sso_identity_matches(holder, provider, issuer):
+                    user = holder
+                elif holder is not None:
+                    logger.info("SSO access token: object ID of user %s belongs to another provider or "
+                                "issuer; ignored", holder.id)
         if user is None:
             if (_is_exchange_request() and client_id in exchange_clients()
                     and provisioning_available() and not _issued_to_another(claims, client_id)):
