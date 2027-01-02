@@ -913,8 +913,8 @@ def test_same_entra_object_id_is_not_same_person_for_another_provider_or_issuer(
 def test_sso_callback_link_stores_issuer_and_clears_stale_object_id(cleanup_users):
     from src.api import auth as auth_mod
     sub = "sub-" + uuid.uuid4().hex
-    target = _mk_user(cleanup_users, sso_provider="Old", sso_issuer="https://old.example",
-                      sso_subject="old-" + uuid.uuid4().hex,
+    # An unlinked account can still carry a stale object ID from an earlier link.
+    target = _mk_user(cleanup_users,
                       sso_object_id=f"old-tenant-{uuid.uuid4().hex}:old-object")
     oauth = mock.MagicMock()
     oauth.sso.authorize_access_token.return_value = {"access_token": "t"}
