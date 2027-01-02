@@ -285,9 +285,9 @@ def browser_session_refusal():
     """The 403 answer for a request that is not signed in by a browser session, or None.
 
     For the actions that change how an account is signed in to (SSO link,
-    password, email address, administrator right). A token can expire or be
-    revoked, and an account changed in this way would stay open to whoever
-    held the token.
+    password, email address, administrator right in either direction). A
+    token can expire or be revoked, and an account changed in this way would
+    stay open to whoever held the token.
     """
     if signed_in_by_session():
         return None

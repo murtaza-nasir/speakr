@@ -21,7 +21,7 @@ import pytest
 
 from src.app import app, bcrypt, db
 from src.auth.sso import create_or_update_sso_user
-from src.models import APIToken, PushSubscription, User, Webhook
+from src.models import APIToken, AuditEvent, PushSubscription, User, Webhook
 from src.models import user as user_module
 from src.services.email import generate_password_reset_token
 from src.utils.token_auth import hash_token
@@ -307,6 +307,90 @@ def test_a_token_still_manages_ordinary_accounts():
     changed = client.put(f"/admin/users/{made.get_json()['id']}", headers=token, json={
         'email': f'{name}@LOCAL.test', 'is_admin': False, 'storage_quota_mb': 5})
     assert changed.status_code == 200 and changed.get_json()['storage_quota_mb'] == 5
+
+
+def test_a_token_cannot_demote_an_administrator():
+    admin, _ = _account(is_admin=True)
+    target, _ = _account(is_admin=True)
+    token, client = _token(admin), app.test_client()
+    with app.app_context():
+        before = AuditEvent.query.filter_by(
+            event='admin.user.role_changed', target_user_id=target).count()
+    response = client.put(f'/admin/users/{target}', headers=token, json={'is_admin': False})
+    assert response.status_code == 403
+    assert response.get_json()['code'] == 'browser_session_required'
+    with app.app_context():
+        assert _get(target).is_admin is True
+        assert AuditEvent.query.filter_by(
+            event='admin.user.role_changed', target_user_id=target).count() == before
+
+
+def test_a_token_cannot_demote_an_administrator_by_toggle():
+    admin, _ = _account(is_admin=True)
+    target, _ = _account(is_admin=True)
+    token, client = _token(admin), app.test_client()
+    response = client.post(f'/admin/users/{target}/toggle-admin', headers=token)
+    assert response.status_code == 403
+    assert response.get_json()['code'] == 'browser_session_required'
+    with app.app_context():
+        assert _get(target).is_admin is True
+
+
+def test_a_token_can_change_other_fields_of_an_administrator():
+    admin, _ = _account(is_admin=True)
+    target, _ = _account(is_admin=True)
+    token, client = _token(admin), app.test_client()
+    changed = client.put(f'/admin/users/{target}', headers=token, json={'storage_quota_mb': 7})
+    assert changed.status_code == 200 and changed.get_json()['storage_quota_mb'] == 7
+    unchanged = client.put(f'/admin/users/{target}', headers=token, json={'is_admin': True})
+    assert unchanged.status_code == 200 and unchanged.get_json()['is_admin'] is True
+
+
+def test_a_browser_session_can_change_the_administrator_right_in_either_direction():
+    _, admin_email = _account(is_admin=True)
+    target, _ = _account(is_admin=True)
+    client = _sign_in(admin_email)
+    demoted = client.put(f'/admin/users/{target}', json={'is_admin': False})
+    assert demoted.status_code == 200, demoted.data
+    with app.app_context():
+        assert _get(target).is_admin is False
+    promoted = client.put(f'/admin/users/{target}', json={'is_admin': True})
+    assert promoted.status_code == 200, promoted.data
+    with app.app_context():
+        assert _get(target).is_admin is True
+    toggled = client.post(f'/admin/users/{target}/toggle-admin')
+    assert toggled.status_code == 200 and toggled.get_json()['is_admin'] is False
+    with app.app_context():
+        assert _get(target).is_admin is False
+    toggled = client.post(f'/admin/users/{target}/toggle-admin')
+    assert toggled.status_code == 200 and toggled.get_json()['is_admin'] is True
+
+
+def test_the_last_administrator_is_not_demoted():
+    admin, admin_email = _account(is_admin=True)
+    with app.app_context():
+        others = [user.id for user in User.query.filter(
+            User.is_admin.is_(True), User.id != admin).all()]
+        for uid in others:
+            _get(uid).is_admin = False
+        db.session.commit()
+    try:
+        client = _sign_in(admin_email)
+        response = client.put(f'/admin/users/{admin}', json={'is_admin': False})
+        assert response.status_code == 400
+        assert response.get_json()['code'] == 'last_admin_demotion'
+        with app.app_context():
+            assert _get(admin).is_admin is True
+        response = client.post(f'/admin/users/{admin}/toggle-admin')
+        assert response.status_code == 400
+        assert response.get_json()['code'] == 'cannot_change_own_admin'
+    finally:
+        with app.app_context():
+            for uid in others:
+                user = _get(uid)
+                if user is not None:
+                    user.is_admin = True
+            db.session.commit()
 
 
 # --- the verification form ------------------------------------------------------------

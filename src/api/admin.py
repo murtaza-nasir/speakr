@@ -521,9 +521,10 @@ def admin_update_user(user_id):
         except (TypeError, ValueError):
             return jsonify(api_error('invalid_storage_quota')), 400
     # A token can expire or be revoked; a password, an email address (which
-    # receives the reset link) and the administrator right remain.
+    # receives the reset link) and a change of the administrator right in
+    # either direction remain.
     if (data.get('password')
-            or (flags.get('is_admin') and not user.is_admin)
+            or ('is_admin' in data and flags['is_admin'] != bool(user.is_admin))
             or ('email' in data and User.normalize_email(data['email']) != user.email)):
         refusal = browser_session_refusal()
         if refusal:
@@ -804,11 +805,10 @@ def admin_toggle_admin(user_id):
     if not user:
         return jsonify(api_error('user_not_found')), 404
 
-    # An API token gives nobody the administrator right, as on the edit route
-    if not user.is_admin:
-        refusal = browser_session_refusal()
-        if refusal:
-            return refusal
+    # An API token changes nobody's administrator right, as on the edit route
+    refusal = browser_session_refusal()
+    if refusal:
+        return refusal
 
     # Guard against demoting the last remaining admin (defence in depth; the
     # self-status check above already prevents the acting admin demoting itself).
