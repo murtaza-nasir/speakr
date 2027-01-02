@@ -6,7 +6,9 @@ DIRECTORY_SYNC_OWNER_LOCK) reads the entry of every account that is linked
 to the directory (``ldap_id``) with the service account:
 
 - The name and email of the account, and its admin right under
-  LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in.
+  LDAP_ADMIN_GROUPS, follow the entry, as at an LDAP sign-in, for an account
+  that may sign in. A pending account, or one whose entry is refused, keeps
+  its profile and admin right (the refused account is still turned off).
 - An account whose entry is gone, outside LDAP_ALLOWED_GROUPS, or disabled
   (userAccountControl) or expired (accountExpires) in Active Directory is
   turned off: ``directory_disabled_at`` is set, its browser sessions end, its
@@ -152,6 +154,7 @@ def run(user_ids=None) -> dict:
     from src.auth import ldap_signin
     from src.database import db
     from src.models import User
+    from src.services.account_approval import approval_pending
 
     if not ldap_signin.is_ldap_enabled():
         return {"skipped": "ldap_off"}
@@ -193,19 +196,27 @@ def run(user_ids=None) -> dict:
         except Exception as e:
             db.session.rollback()
             logger.error("LDAP directory check: user %s was not turned off: %s", user.id, type(e).__name__)
+        if reason or approval_pending(user):
+            # A refused or pending account is not changed beyond the disable
+            # above; its profile and admin right follow at an accepted check.
+            continue
         if entry is None:
             continue
+        admin_changed = False
+        enabled = False
         try:
             ldap_signin._update_profile(user, entry)
-            db.session.commit()
-            if ldap_signin.sync_admin(cfg, user, entry):
-                stats["admin_changed"] += 1
-            if not reason and enable_again(user):
-                stats["enabled"] += 1
+            admin_changed = ldap_signin.sync_admin(cfg, user, entry, commit=False)
+            enabled = enable_again(user)
             db.session.commit()
         except Exception as e:
             db.session.rollback()
             logger.error("LDAP directory check: user %s was not updated: %s", user.id, type(e).__name__)
+            continue
+        if admin_changed:
+            stats["admin_changed"] += 1
+        if enabled:
+            stats["enabled"] += 1
     logger.info("LDAP directory check: %(accounts)d accounts, %(disabled)d turned off, "
                 "%(enabled)d turned on, %(admin_changed)d admin rights changed", stats)
     return stats

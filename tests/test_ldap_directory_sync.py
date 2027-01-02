@@ -17,9 +17,10 @@ import pytest
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin, ldap_sync
 from src.config import startup
-from src.models import APIToken, PushSubscription, User
+from src.models import APIToken, PushSubscription, SystemSetting, User
 from src.services import audit
 from src.services.account_approval import other_admins
+from src.utils import system_settings
 from src.utils.token_auth import hash_token
 from tests.audit_log_support import max_id, reset_audit_settings, rows_after
 from tests.ldap_support import clear_ldap_env, get_user, remove_accounts, sign_in
@@ -119,6 +120,22 @@ def _local(**columns):
         db.session.add(user)
         db.session.commit()
         return user.id
+
+
+@contextmanager
+def _approval_required(monkeypatch):
+    """REGISTRATION_REQUIRES_APPROVAL on through .env, with no saved value;
+    the saved row is put back afterwards."""
+    monkeypatch.setenv("REGISTRATION_REQUIRES_APPROVAL", "true")
+    with app.app_context():
+        row = SystemSetting.query.filter_by(key="registration_requires_approval").first()
+        saved = row.value if row else None
+        system_settings.save("registration_requires_approval", None)
+    try:
+        yield
+    finally:
+        with app.app_context():
+            system_settings.save("registration_requires_approval", saved)
 
 
 @contextmanager
@@ -614,3 +631,94 @@ def test_a_nul_character_in_a_name_is_left_out(directory):
     directory.server.dit[_dn(attr)]["cn"] = [b"New\x00 Name"]
     _run(uid, keep)
     assert get_user(uid).name == "New Name"
+
+
+def test_a_pending_account_is_not_changed_by_the_directory_check(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    attr, uid = _member(directory)
+    old_name, old_email = get_user(uid).name, get_user(uid).email
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.approved = False
+        db.session.commit()
+    dn = _dn(attr)
+    directory.server.dit[dn]["cn"] = [b"Renamed Person"]
+    directory.server.dit[dn]["mail"] = [f"renamed-{uuid.uuid4().hex[:6]}@ldap.test".encode()]
+    _set_groups(directory, attr, "speakr-admins")
+    with app.app_context():
+        start = max_id()
+    with _approval_required(monkeypatch):
+        assert _run(uid) == {"accounts": 1, "disabled": 0, "enabled": 0, "admin_changed": 0}
+    user = get_user(uid)
+    assert user.approved is False and user.is_admin is False
+    assert user.name == old_name and user.email == old_email
+    with app.app_context():
+        assert rows_after(start, event="admin.user.role_changed", target_user_id=uid) == []
+
+
+def test_a_refused_entry_is_turned_off_without_profile_or_admin_change(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "speakr-users")
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    attr, uid = _member(directory, "speakr-users")
+    _keep_attr, keep = _member(directory, "speakr-users")
+    old_name, old_email = get_user(uid).name, get_user(uid).email
+    dn = _dn(attr)
+    directory.server.dit[dn]["cn"] = [b"Renamed Person"]
+    directory.server.dit[dn]["mail"] = [f"renamed-{uuid.uuid4().hex[:6]}@ldap.test".encode()]
+    _set_groups(directory, attr, "speakr-admins")
+    with app.app_context():
+        start = max_id()
+    assert _run(uid, keep) == {"accounts": 2, "disabled": 1, "enabled": 0, "admin_changed": 0}
+    user = get_user(uid)
+    assert user.directory_disabled_at is not None
+    assert user.name == old_name and user.email == old_email and user.is_admin is False
+    with app.app_context():
+        assert [r.details for r in rows_after(start, event="auth.ldap.disabled")] == [{"reason": "not_allowed"}]
+        assert rows_after(start, event="admin.user.role_changed", target_user_id=uid) == []
+
+
+def test_an_accepted_entry_updates_profile_admin_and_enable_together(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "speakr-users")
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    attr, uid = _member(directory, "speakr-users")
+    _keep_attr, keep = _member(directory, "speakr-users")
+    plain = _with_access(uid)
+    _set_groups(directory, attr, "staff")
+    assert _run(uid, keep)["disabled"] == 1
+    assert _with_token(plain) == 401
+    _set_groups(directory, attr, "speakr-users", "speakr-admins")
+    dn = _dn(attr)
+    directory.server.dit[dn]["cn"] = [b"Renamed Person"]
+    new_email = f"renamed-{uuid.uuid4().hex[:6]}@ldap.test"
+    directory.server.dit[dn]["mail"] = [new_email.encode()]
+    assert _run(uid, keep) == {"accounts": 2, "disabled": 0, "enabled": 1, "admin_changed": 1}
+    user = get_user(uid)
+    assert user.directory_disabled_at is None and _with_token(plain) == 200
+    assert user.name == "Renamed Person" and user.email == new_email and user.is_admin is True
+
+
+def test_a_failed_admin_mapping_rolls_back_profile_and_keeps_the_account_off(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "speakr-users")
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    attr, uid = _member(directory, "speakr-users")
+    _keep_attr, keep = _member(directory, "speakr-users")
+    plain = _with_access(uid)
+    _set_groups(directory, attr, "staff")
+    assert _run(uid, keep)["disabled"] == 1
+    old_name, old_email = get_user(uid).name, get_user(uid).email
+    assert _with_token(plain) == 401
+    _set_groups(directory, attr, "speakr-users", "speakr-admins")
+    dn = _dn(attr)
+    directory.server.dit[dn]["cn"] = [b"Renamed Person"]
+    directory.server.dit[dn]["mail"] = [f"renamed-{uuid.uuid4().hex[:6]}@ldap.test".encode()]
+    with app.app_context():
+        start = max_id()
+    with patch("src.auth.ldap_signin.sync_admin", side_effect=RuntimeError("db")):
+        assert _run(uid, keep) == {"accounts": 2, "disabled": 0, "enabled": 0, "admin_changed": 0}
+    user = get_user(uid)
+    assert user.directory_disabled_at is not None
+    assert user.name == old_name and user.email == old_email and user.is_admin is False
+    assert _with_token(plain) == 401
+    with app.app_context():
+        assert rows_after(start, event="auth.ldap.enabled") == []
+        assert rows_after(start, event="admin.user.role_changed", target_user_id=uid) == []

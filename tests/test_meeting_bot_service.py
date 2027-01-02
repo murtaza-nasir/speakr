@@ -695,7 +695,8 @@ def test_no_answer_log_line_webhook_or_audit_row_holds_the_url_or_the_handle(use
         rec = db.session.get(Recording, _bot(bot_id).recording_id)
         _run_job(rec.id)
         audit.flush()
-        payloads = [d.payload for d in WebhookDelivery.query.join(Webhook).filter(Webhook.user_id == uid).all()]
+        payloads = [d.payload for d in WebhookDelivery.query.join(Webhook).filter(Webhook.user_id == uid)
+                    .order_by(WebhookDelivery.id).all()]
         events = [json.loads(p)['type'] for p in payloads]
         assert events == ['meeting_bot.started', 'meeting_bot.recording', 'meeting_bot.ended']
         details = [str(e.details) for e in AuditEvent.query.filter_by(target_user_id=uid).all()]
