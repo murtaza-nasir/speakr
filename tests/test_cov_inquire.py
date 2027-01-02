@@ -1287,6 +1287,142 @@ def test_available_filters_error_500(client):
         assert 'error' in resp.get_json()
 
 
+def test_chat_rag_keeps_explicit_speaker_filter_on_requery(client):
+    """A speaker filter from the request is a ceiling: the fewer-than-two-chunks
+    broader requery must not drop it and pull in other speakers."""
+    user_id = _make_user()
+    alice_rec = _make_recording(user_id, title="Alice Rec", participants="Alice")
+    bob_rec = _make_recording(user_id, title="Bob Rec", participants="Bob")
+    alice_content = "ALICEEXPLICIT_" + _suffix()
+    bob_content = "BOBEXPLICIT_" + _suffix()
+    alice_id = _make_chunk(user_id, alice_rec, content=alice_content,
+                           speaker_name="Alice", chunk_index=0)
+    bob_id = _make_chunk(user_id, bob_rec, content=bob_content,
+                         speaker_name="Bob", chunk_index=0)
+
+    search_filters = []
+
+    def search_se(uid, queries, filters, top_k):
+        search_filters.append(dict(filters) if filters else {})
+        if filters and filters.get('speaker_names'):
+            return [[_get_chunk_pair(alice_id, 0.9)] for _ in queries]
+        return [[_get_chunk_pair(bob_id, 0.99)] for _ in queries]
+
+    captured = {}
+
+    def answer(messages, **kwargs):
+        captured['system_prompt'] = messages[0]['content']
+        if bob_content in captured['system_prompt']:
+            return _stream_chunks([f"See [Bob Rec](/recordings/{bob_rec})."])
+        return _stream_chunks([f"See [Alice Rec](/recordings/{alice_rec})."])
+
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
+               side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')),
+                                         MagicMock(side_effect=answer))):
+        resp = client.post('/api/inquire/chat', json={
+            'message': 'what did Alice say?', 'filter_speakers': ['Alice']})
+        assert resp.status_code == 200
+        events = _sse_events(resp)
+    assert search_filters
+    assert all(f.get('speaker_names') == ['Alice'] for f in search_filters), search_filters
+    prompt = captured['system_prompt']
+    assert alice_content in prompt
+    assert bob_content not in prompt
+    assert 'Bob Rec' not in prompt
+    answer_text = ''.join(event.get('delta', '') for event in events)
+    assert f'/recordings/{alice_rec}' in answer_text
+    assert f'/recordings/{bob_rec}' not in answer_text
+
+
+@pytest.mark.parametrize("speaker_payload", [{}, {"filter_speakers": []}],
+                         ids=["no-speaker-filter", "empty-speaker-filter"])
+def test_chat_rag_auto_speaker_filter_still_broadens_when_auto_added(client, speaker_payload):
+    """A speaker filter added by Step 2.5 is not a user ceiling: when it leaves
+    fewer than two chunks, Step 3 still removes it and broadens the search."""
+    user_id = _make_user()
+    alice_rec = _make_recording(user_id, title="Alice Rec", participants="Alice")
+    other_rec = _make_recording(user_id, title="Other Rec", participants="Bob")
+    alice_content = "AUTOBROADALICE_" + _suffix()
+    bob_content = "AUTOBROADBOB_" + _suffix()
+    alice_id = _make_chunk(user_id, alice_rec, content=alice_content,
+                           speaker_name="Alice", chunk_index=0)
+    bob_id = _make_chunk(user_id, other_rec, content=bob_content,
+                         speaker_name="Bob", chunk_index=0)
+
+    search_filters = []
+
+    def search_se(uid, queries, filters, top_k):
+        search_filters.append(dict(filters) if filters else {})
+        if filters and filters.get('speaker_names'):
+            return [[_get_chunk_pair(alice_id, 0.95)] for _ in queries]
+        return [[_get_chunk_pair(bob_id, 0.5)] for _ in queries]
+
+    captured = {}
+    payload = dict({'message': 'what did Alice say?'}, **speaker_payload)
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
+               side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')),
+                                         MagicMock(side_effect=_capturing_chat_completion(captured)))):
+        resp = client.post('/api/inquire/chat', json=payload)
+        assert resp.status_code == 200
+        _sse_events(resp)
+    assert [f.get('speaker_names') for f in search_filters] == [None, ['Alice'], None]
+    prompt = captured['system_prompt']
+    assert bob_content in prompt
+
+
+def test_chat_rag_agent_setup_failure_fallback_keeps_explicit_speaker_filter(client):
+    """The legacy engine reached when agent setup fails keeps the explicit
+    speaker filter on every search."""
+    user_id = _make_user()
+    alice_rec = _make_recording(user_id, title="Alice Rec", participants="Alice")
+    bob_rec = _make_recording(user_id, title="Bob Rec", participants="Bob")
+    alice_content = "FALLBACKALICE_" + _suffix()
+    bob_content = "FALLBACKBOB_" + _suffix()
+    alice_id = _make_chunk(user_id, alice_rec, content=alice_content,
+                           speaker_name="Alice", chunk_index=0)
+    bob_id = _make_chunk(user_id, bob_rec, content=bob_content,
+                         speaker_name="Bob", chunk_index=0)
+
+    search_filters = []
+
+    def search_se(uid, queries, filters, top_k):
+        search_filters.append(dict(filters) if filters else {})
+        if filters and filters.get('speaker_names'):
+            return [[_get_chunk_pair(alice_id, 0.9)] for _ in queries]
+        return [[_get_chunk_pair(bob_id, 0.99)] for _ in queries]
+
+    captured = {}
+    with _login(client, user_id), \
+         patch('src.api.inquire.ENABLE_INQUIRE_MODE', True), \
+         patch('src.services.inquire_agent.agent_enabled', return_value=True), \
+         patch('src.services.inquire_agent.build_toolbox', side_effect=RuntimeError('setup failed')), \
+         patch('src.services.llm_config.is_configured', return_value=True), \
+         patch('src.services.ambrose_answer.legacy.EMBEDDINGS_AVAILABLE', True), \
+         patch('src.services.ambrose_answer.legacy.semantic_search_chunks_many', side_effect=search_se), \
+         patch('src.services.ambrose_answer.legacy.call_chat_completion',
+               side_effect=_by_operation(MagicMock(side_effect=_rag_router_then('[]')),
+                                         MagicMock(side_effect=_capturing_chat_completion(captured)))):
+        resp = client.post('/api/inquire/chat', json={
+            'message': 'what did Alice say?', 'filter_speakers': ['Alice']})
+        assert resp.status_code == 200
+        _sse_events(resp)
+    assert search_filters
+    assert all(f.get('speaker_names') == ['Alice'] for f in search_filters), search_filters
+    prompt = captured['system_prompt']
+    assert alice_content in prompt
+    assert bob_content not in prompt and 'Bob Rec' not in prompt
+
+
 def test_chat_rag_present_speaker_not_auto_filtered(client):
     """inquire.py:433 — a mentioned speaker who is ALREADY present in the initial
     chunk results must NOT trigger the auto speaker-filter re-search.

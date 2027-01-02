@@ -10,10 +10,12 @@ import pytest
 from src.api import chats as chats_api
 from src.app import app
 from src.database import db
-from src.models import (AmbroseChat, AmbroseChatMessage, AuditEvent, InternalShare,
-                        Recording, User)
+from src.models import (AmbroseChat, AmbroseChatMessage, AmbroseChatRecording, AuditEvent,
+                        InternalShare, Recording, TranscriptChunk, User)
 from src.services import ambrose_chats as chats
+from src.services.ambrose_answer import legacy as legacy_module
 from src.services.assistant_events import parse_sse
+from tests.inquire_support import _get_chunk_pair, _llm_msg, _stream_chunks
 
 TRANSCRIPT = json.dumps([{'start': 0.0, 'end': 4.0, 'text': 'We discussed pricing.'}])
 DEFAULT_EVENTS = [{'delta': 'Answer'}, {'end_of_stream': True}]
@@ -952,6 +954,85 @@ def test_send_ask_history_filters_memory_and_compaction(env, monkeypatch):
     assert assistant['content'] == 'Ask answer' and assistant['status'] == 'complete'
     assert assistant['sources_json'] == '[]'
     assert assistant['seq'] == 6
+
+
+def test_saved_ask_message_keeps_stored_speaker_filter(env, monkeypatch):
+    client = _client(env['user'])
+    suffix = secrets.token_hex(4)
+    alice_content = f'SAVEDASKALICE_{suffix}'
+    bob_content = f'SAVEDASKBOB_{suffix}'
+    with app.app_context():
+        alice = Recording(user_id=env['user'], title=f'Alice call {suffix}',
+                          status='COMPLETED', transcription=TRANSCRIPT, participants='Alice')
+        bob = Recording(user_id=env['user'], title=f'Bob call {suffix}',
+                        status='COMPLETED', transcription=TRANSCRIPT, participants='Bob')
+        db.session.add_all([alice, bob])
+        db.session.flush()
+        alice_chunk = TranscriptChunk(
+            recording_id=alice.id, user_id=env['user'], chunk_index=0,
+            content=alice_content, start_time=0.0, end_time=4.0, speaker_name='Alice')
+        bob_chunk = TranscriptChunk(
+            recording_id=bob.id, user_id=env['user'], chunk_index=0,
+            content=bob_content, start_time=0.0, end_time=4.0, speaker_name='Bob')
+        db.session.add_all([alice_chunk, bob_chunk])
+        db.session.commit()
+        alice_rec, bob_rec = alice.id, bob.id
+        alice_chunk_id, bob_chunk_id = alice_chunk.id, bob_chunk.id
+
+    search_filters = []
+
+    def search_se(uid, queries, filters, top_k):
+        search_filters.append(dict(filters) if filters else {})
+        if filters and filters.get('speaker_names'):
+            return [[_get_chunk_pair(alice_chunk_id, 0.9)] for _ in queries]
+        return [[_get_chunk_pair(bob_chunk_id, 0.99)] for _ in queries]
+
+    captured = {}
+
+    def llm(messages, **kwargs):
+        operation = kwargs.get('operation_type')
+        if operation == 'query_routing':
+            return _llm_msg('RAG')
+        if operation == 'query_enrichment':
+            return _llm_msg('[]')
+        captured['system_prompt'] = messages[0]['content']
+        if bob_content in captured['system_prompt']:
+            return _stream_chunks([f"See [Bob call](/recordings/{bob_rec})."])
+        return _stream_chunks([f"See [Alice call](/recordings/{alice_rec})."])
+
+    monkeypatch.setattr(legacy_module, 'EMBEDDINGS_AVAILABLE', True)
+    monkeypatch.setattr(legacy_module, 'semantic_search_chunks_many', search_se)
+    monkeypatch.setattr(legacy_module, 'call_chat_completion', llm)
+    try:
+        chat_id = _make_chat(env['user'], 'ask', title='Filtered ask',
+                             filters={'filter_speakers': ['Alice']})
+        response = client.post(f'/api/chats/{chat_id}/messages', json={
+            'message': 'What did Alice say?', 'client_message_id': 'filtered-ask-0001'})
+        assert response.status_code == 200 and response.mimetype == 'text/event-stream'
+        payloads = _sse(response)
+        assert search_filters
+        assert all(f.get('speaker_names') == ['Alice'] for f in search_filters), search_filters
+        prompt = captured['system_prompt']
+        assert alice_content in prompt
+        assert bob_content not in prompt and 'Bob call' not in prompt
+        assert any(f'/recordings/{alice_rec}' in event.get('delta', '') for event in payloads)
+        assert all(f'/recordings/{bob_rec}' not in event.get('delta', '') for event in payloads)
+        rows = _messages_for(chat_id)
+        assistant = _message_state(rows[1])
+        stored_sources = json.loads(assistant['sources_json'])
+        assert [source['recording_id'] for source in stored_sources] == [alice_rec]
+    finally:
+        with app.app_context():
+            db.session.rollback()
+            AmbroseChatRecording.query.filter(
+                AmbroseChatRecording.recording_id.in_([alice_rec, bob_rec])).delete(
+                synchronize_session=False)
+            TranscriptChunk.query.filter(
+                TranscriptChunk.id.in_([alice_chunk_id, bob_chunk_id])).delete(
+                synchronize_session=False)
+            Recording.query.filter(
+                Recording.id.in_([alice_rec, bob_rec])).delete(synchronize_session=False)
+            db.session.commit()
 
 
 def test_send_error_before_stream_finalizes_failed_and_returns_json(env, monkeypatch):
