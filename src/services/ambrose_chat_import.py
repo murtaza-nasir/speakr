@@ -39,7 +39,7 @@ def _source(raw, content):
     if not isinstance(raw, dict):
         return None
     number = raw.get('n')
-    if not is_int(number) or not 1 <= number < DB_INT_MAX:
+    if not is_int(number) or not 1 <= number <= chats.MAX_IMPORTED_SOURCE_N:
         return None
     if raw.get('kind') == 'library':
         recording_id = raw.get('recording_id')
@@ -86,7 +86,8 @@ def _create(user, recording_id, parsed):
     chat = AmbroseChat(
         user_id=user.id, kind='recording', recording_id=recording_id,
         title=chats.auto_title(parsed[0]['content']), title_source='auto',
-        created_at=now, updated_at=now, last_activity_at=now, citation_next=max(numbers, default=0) + 1)
+        created_at=now, updated_at=now, last_activity_at=now,
+        citation_next=min(max(numbers, default=0) + 1, chats.MAX_CITATION_NEXT))
     db.session.add(chat)
     db.session.flush()
     for seq, entry in enumerate(parsed, start=1):

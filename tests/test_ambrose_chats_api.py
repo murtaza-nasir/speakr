@@ -1364,6 +1364,7 @@ def test_stop_owner_chat_when_recording_is_inaccessible(env):
 
 def test_import_source_n_bounds_and_citation_next(env):
     from src.utils.request_body import DB_INT_MAX
+    max_imported = chats.MAX_IMPORTED_SOURCE_N
     client = _client(env['user'])
     payload = {'chats': [
         {
@@ -1372,6 +1373,8 @@ def test_import_source_n_bounds_and_citation_next(env):
                 {'role': 'user', 'content': 'Allowed maximum bound'},
                 {'role': 'assistant', 'content': 'Answer one',
                  'sources': [
+                     {'n': max_imported, 'kind': 'library', 'recording_id': env['rec']},
+                     {'n': max_imported + 1, 'kind': 'library', 'recording_id': env['rec']},
                      {'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec']},
                      {'n': DB_INT_MAX, 'kind': 'library', 'recording_id': env['rec']},
                      {'n': DB_INT_MAX + 1, 'kind': 'library', 'recording_id': env['rec']},
@@ -1384,7 +1387,7 @@ def test_import_source_n_bounds_and_citation_next(env):
                 {'role': 'user', 'content': 'Over bound only'},
                 {'role': 'assistant', 'content': 'Answer two',
                  'sources': [
-                     {'n': DB_INT_MAX, 'kind': 'segment', 'segment_index': 1},
+                     {'n': max_imported + 1, 'kind': 'segment', 'segment_index': 1},
                      {'n': DB_INT_MAX + 999, 'kind': 'library', 'recording_id': env['rec']},
                  ]},
             ],
@@ -1398,12 +1401,60 @@ def test_import_source_n_bounds_and_citation_next(env):
     max_messages = _messages_for(max_chat['id'])
     stored_max = json.loads(_message_state(max_messages[1])['sources_json'])
     assert stored_max == [{
-        'n': DB_INT_MAX - 1, 'kind': 'library', 'recording_id': env['rec'], 'seconds': None}]
+        'n': max_imported, 'kind': 'library', 'recording_id': env['rec'], 'seconds': None}]
     over_messages = _messages_for(over_chat['id'])
     stored_over = json.loads(_message_state(over_messages[1])['sources_json'])
     assert stored_over == []
-    assert _chat_state(max_chat['id'])['citation_next'] == DB_INT_MAX
+    assert _chat_state(max_chat['id'])['citation_next'] == max_imported + 1
     assert _chat_state(over_chat['id'])['citation_next'] == 1
+    assert max_imported + chats.MAX_SOURCES == DB_INT_MAX - 1
+
+
+def test_import_at_citation_limit_leaves_one_full_answer_then_saturates(env, monkeypatch):
+    from src.utils.request_body import DB_INT_MAX
+    client = _client(env['user'])
+    max_imported = chats.MAX_IMPORTED_SOURCE_N
+    response = client.post('/api/chats/import', json={'chats': [{
+        'recording_id': env['rec'],
+        'messages': [
+            {'role': 'user', 'content': 'Near limit question'},
+            {'role': 'assistant', 'content': 'Near limit answer',
+             'sources': [{'n': max_imported, 'kind': 'library', 'recording_id': env['rec']}]},
+        ],
+    }]})
+    assert response.status_code == 200, response.get_data(as_text=True)
+    chat_id = response.get_json()['chats'][0]['id']
+    assert _chat_state(chat_id)['citation_next'] == DB_INT_MAX - chats.MAX_SOURCES
+
+    markers = [f'[S{i} "quote {i}"]' for i in range(1, chats.MAX_SOURCES + 1)]
+    full_answer = (
+        [{'source': {'marker': marker, 'segment_index': i, 'start_time': 0.0,
+                     'end_time': 1.0, 'speaker': 'Dana', 'verified': True}}
+         for i, marker in enumerate(markers, start=1)]
+        + [{'delta': ' '.join(markers)}, {'end_of_stream': True}])
+    saturated_answer = [
+        {'source': {'marker': '[S999 "late"]', 'segment_index': 999,
+                    'start_time': 0.0, 'end_time': 1.0, 'speaker': 'Dana'}},
+        {'delta': 'Late [S999 "late"].'}, {'end_of_stream': True}]
+    answers = iter([full_answer, saturated_answer])
+    monkeypatch.setattr(chats_api, 'answer_events', lambda request: iter(next(answers)))
+
+    first = client.post(f'/api/chats/{chat_id}/messages', json={
+        'message': 'Cite everything?', 'client_message_id': 'near-limit-0001'})
+    assert first.status_code == 200
+    first_assistant = _sse(first)[-1]['assistant_message_id']
+    first_sources = json.loads(_message_state(first_assistant)['sources_json'])
+    assert len(first_sources) == chats.MAX_SOURCES
+    assert [source['n'] for source in first_sources] == list(
+        range(max_imported + 1, DB_INT_MAX))
+    assert _chat_state(chat_id)['citation_next'] == DB_INT_MAX
+
+    second = client.post(f'/api/chats/{chat_id}/messages', json={
+        'message': 'One more?', 'client_message_id': 'near-limit-0002'})
+    assert second.status_code == 200
+    second_assistant = _sse(second)[-1]['assistant_message_id']
+    assert json.loads(_message_state(second_assistant)['sources_json']) == []
+    assert _chat_state(chat_id)['citation_next'] == DB_INT_MAX
 
 
 def test_import_commit_failure_rolls_back_and_audits_other_chats(env, monkeypatch, caplog):
