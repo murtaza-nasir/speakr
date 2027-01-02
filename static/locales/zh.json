@@ -4177,6 +4177,7 @@
       "registrationRestricted": "注册受限。请联系您的管理员。",
       "resetLinkInvalid": "密码重置链接无效或已过期。",
       "ssoAlreadyLinked": "此 SSO 账户已关联到其他用户。",
+      "ssoAlreadyLinkedUnlinkFirst": "此账户已关联 SSO。请先解除关联，再关联其他身份。",
       "ssoClientFailed": "无法启动 SSO。请查看服务器日志。",
       "ssoLinkUserNotFound": "无法关联账户：未找到用户。",
       "ssoLinked": "SSO 账户已关联。",

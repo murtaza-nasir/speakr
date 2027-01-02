@@ -4177,6 +4177,7 @@
       "registrationRestricted": "Reģistrācija ir ierobežota. Sazinieties ar administratoru.",
       "resetLinkInvalid": "Paroles atiestatīšanas saite nav derīga vai ir beigusies.",
       "ssoAlreadyLinked": "Šis SSO konts jau ir piesaistīts citam lietotājam.",
+      "ssoAlreadyLinkedUnlinkFirst": "Šis konts jau ir piesaistīts SSO. Atsaistiet to, pirms piesaistāt citu identitāti.",
       "ssoClientFailed": "Neizdevās sākt SSO. Pārbaudiet servera žurnālfailus.",
       "ssoLinkUserNotFound": "Neizdevās piesaistīt kontu: lietotājs nav atrasts.",
       "ssoLinked": "SSO konts piesaistīts.",

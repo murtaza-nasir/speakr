@@ -4177,6 +4177,7 @@
       "registrationRestricted": "Die Registrierung ist eingeschränkt. Wenden Sie sich an Ihren Administrator.",
       "resetLinkInvalid": "Der Link zum Zurücksetzen des Passworts ist ungültig oder abgelaufen.",
       "ssoAlreadyLinked": "Dieses SSO-Konto ist bereits mit einem anderen Benutzer verknüpft.",
+      "ssoAlreadyLinkedUnlinkFirst": "Dieses Konto ist bereits mit SSO verknüpft. Trennen Sie die Verknüpfung, bevor Sie eine andere Identität verknüpfen.",
       "ssoClientFailed": "SSO konnte nicht gestartet werden. Prüfen Sie die Serverprotokolle.",
       "ssoLinkUserNotFound": "Konto konnte nicht verknüpft werden: Benutzer nicht gefunden.",
       "ssoLinked": "SSO-Konto verknüpft.",

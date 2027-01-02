@@ -247,18 +247,19 @@ Two kinds of account keep their earlier access: accounts whose email address was
 
 The sign-in is refused, and nothing is changed, in these cases:
 
-- The account is linked to another SSO identity. An exception is a sign-in from Microsoft Entra ID with the same tenant and object ID, which are unchanged when the app registration is replaced. For a move to another identity provider, set `SSO_RELINK_BY_EMAIL=true` until every user has signed in once, and remove it afterwards.
+- The account is linked to another SSO identity. An exception is a sign-in from Microsoft Entra ID with the same tenant and object ID, which are unchanged when the app registration is replaced. For a move to another identity provider, set `SSO_RELINK_BY_EMAIL=true` until every user has signed in once, and remove it afterwards. This automatic relink by verified email applies at sign-in; the account page does not move an existing link to another identity.
 - The account belongs to the LDAP directory and `LDAP_ENABLED` is `true`.
 
 ## Linking existing users
 
 - In **Account > Sign-in & security**, click **Link {PROVIDER} account** while logged in.
+- An account that is already linked must be unlinked first. Unlinking needs a local password. The same rule is enforced if the link request or its callback is sent directly.
 - If the SSO subject is already linked to another user, the link is rejected.
 - Linking and unlinking require a browser sign-in. A request with an API token gets `403`.
 
 ## Unlinking SSO
 
-Users can unlink their SSO account from **Account > Sign-in & security** by clicking **Unlink {PROVIDER} account**. This removes the SSO association while keeping the local account intact.
+Users can unlink their SSO account from **Account > Sign-in & security** by clicking **Unlink {PROVIDER} account**. This removes the SSO association while keeping the local account intact. After unlinking, a different SSO identity can be linked from the same page.
 
 **Important:** Users who created their account via SSO (and have no password set) must first set a password before unlinking. Otherwise they would be locked out of their account.
 

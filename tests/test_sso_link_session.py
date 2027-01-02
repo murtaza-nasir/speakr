@@ -15,10 +15,11 @@ from src.app import app, db
 from src.models import User
 
 
-def _user(subject=None):
+def _user(subject=None, provider=None):
     s = uuid.uuid4().hex[:8]
     u = User(username=f"ssol_{s}", email=f"ssol_{s}@local.test", password="x",
-             sso_provider="Test" if subject else None, sso_subject=subject)
+             sso_provider=provider if provider is not None else ("Test" if subject else None),
+             sso_subject=subject)
     db.session.add(u)
     db.session.commit()
     return u.id
@@ -42,6 +43,26 @@ def _world():
                 user = db.session.get(User, uid)
                 if user:
                     db.session.delete(user)
+            db.session.commit()
+
+
+@contextmanager
+def _linked_world():
+    """One account already linked to an SSO identity."""
+    prev = app.config.get("WTF_CSRF_ENABLED")
+    app.config["WTF_CSRF_ENABLED"] = False
+    with app.app_context():
+        subject = f"existing-{uuid.uuid4().hex[:8]}"
+        uid = _user(subject=subject, provider="OldProvider")
+    try:
+        yield uid, subject
+    finally:
+        app.config["WTF_CSRF_ENABLED"] = prev
+        with app.app_context():
+            db.session.rollback()
+            user = db.session.get(User, uid)
+            if user:
+                db.session.delete(user)
             db.session.commit()
 
 
@@ -158,3 +179,65 @@ def test_link_by_the_signed_in_user_still_completes():
         assert response.status_code == 302
         assert response.headers["Location"].endswith("/account")
         assert _subject(victim) == own_subject
+
+
+def test_link_route_starts_for_an_unlinked_account():
+    with _world() as (victim, attacker, attacker_subject):
+        client = app.test_client()
+        _sign_in_session(client, victim)
+        with _patched(attacker_subject):
+            response = client.post("/auth/sso/link")
+        assert response.status_code == 302
+        with client.session_transaction() as sess:
+            assert sess.get("sso_link_user_id") == victim
+            assert sess.get("sso_next") == "/account"
+
+
+def test_link_route_refuses_an_already_linked_account():
+    with _linked_world() as (uid, old_subject):
+        client = app.test_client()
+        _sign_in_session(client, uid)
+        with _patched(f"new-{uuid.uuid4().hex[:8]}"):
+            response = client.post("/auth/sso/link")
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/account")
+        with client.session_transaction() as sess:
+            assert "sso_link_user_id" not in sess
+            assert "sso_next" not in sess
+            flashes = [(category, message) for category, message in sess.get("_flashes", [])]
+        assert flashes == [(
+            "danger",
+            "This account is already linked to SSO. Unlink it before linking another identity.")]
+        with app.app_context():
+            user = db.session.get(User, uid)
+            assert user.sso_subject == old_subject
+            assert user.sso_provider == "OldProvider"
+
+
+def test_link_callback_refuses_an_already_linked_account():
+    with _linked_world() as (uid, old_subject):
+        client = app.test_client()
+        _sign_in_session(client, uid)
+        with client.session_transaction() as sess:
+            sess["sso_link_user_id"] = uid
+        with _patched(f"new-{uuid.uuid4().hex[:8]}"), \
+                patch("src.api.auth.update_user_profile_from_claims") as update_profile, \
+                patch("src.api.auth.record_object_id") as record_object_id, \
+                patch("src.api.auth.audit.record_in_tx") as record_event:
+            response = client.get("/auth/sso/callback")
+        assert response.status_code == 302
+        assert response.headers["Location"].endswith("/account")
+        update_profile.assert_not_called()
+        record_object_id.assert_not_called()
+        record_event.assert_not_called()
+        with app.app_context():
+            user = db.session.get(User, uid)
+            assert user.sso_subject == old_subject
+            assert user.sso_provider == "OldProvider"
+            assert user.sso_object_id is None
+        with client.session_transaction() as sess:
+            assert "sso_link_user_id" not in sess
+            flashes = [(category, message) for category, message in sess.get("_flashes", [])]
+        assert flashes == [(
+            "danger",
+            "This account is already linked to SSO. Unlink it before linking another identity.")]

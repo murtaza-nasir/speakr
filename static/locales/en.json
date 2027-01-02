@@ -4177,6 +4177,7 @@
       "registrationRestricted": "Sign-up is restricted. Contact your administrator.",
       "resetLinkInvalid": "The password reset link is invalid or has expired.",
       "ssoAlreadyLinked": "This SSO account is already linked to another user.",
+      "ssoAlreadyLinkedUnlinkFirst": "This account is already linked to SSO. Unlink it before linking another identity.",
       "ssoClientFailed": "Couldn't start SSO. Check the server logs.",
       "ssoLinkUserNotFound": "Couldn't link account: user not found.",
       "ssoLinked": "SSO account linked.",

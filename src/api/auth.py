@@ -662,6 +662,10 @@ def sso_callback():
             flash(translate('server.sso.accountOfDirectory'), 'danger')
             return redirect(url_for('auth.account'))
 
+        if target_user.sso_subject:
+            flash(translate('server.flash.ssoAlreadyLinkedUnlinkFirst'), 'danger')
+            return redirect(url_for('auth.account'))
+
         existing = User.query.filter_by(sso_subject=subject).first()
         if existing and existing.id != target_user.id:
             flash(translate('server.flash.ssoAlreadyLinked'), 'danger')
@@ -785,6 +789,10 @@ def sso_link():
         return refusal
     if not is_sso_enabled():
         flash(translate('server.flash.ssoNotConfigured'), 'danger')
+        return redirect(url_for('auth.account'))
+
+    if current_user.sso_subject:
+        flash(translate('server.flash.ssoAlreadyLinkedUnlinkFirst'), 'danger')
         return redirect(url_for('auth.account'))
 
     session['sso_link_user_id'] = current_user.id
