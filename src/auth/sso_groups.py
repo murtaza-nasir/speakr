@@ -150,8 +150,9 @@ def is_allowed(claims, where="SSO sign-in", level=logging.WARNING):
     return False
 
 
-def sync_admin(user, claims):
-    """Set the admin right of ``user`` from SSO_ADMIN_GROUPS and commit.
+def sync_admin(user, claims, *, commit=True):
+    """Set the admin right of ``user`` from SSO_ADMIN_GROUPS and commit,
+    unless ``commit`` is false.
 
     Nothing changes when the setting is unset. The admin right is never
     taken from the last administrator or from the administrator of
@@ -170,11 +171,13 @@ def sync_admin(user, claims):
         logger.warning("SSO admin mapping for user %s: a group differs from SSO_ADMIN_GROUPS only in "
                        "letter case and does not count; write the name as the provider sends it", user.id)
     return set_admin_from_membership(user, wanted,
-                                     source="sso_groups", label="SSO", setting="SSO_ADMIN_GROUPS")
+                                     source="sso_groups", label="SSO", setting="SSO_ADMIN_GROUPS",
+                                     commit=commit)
 
 
-def set_admin_from_membership(user, wanted, *, source, label, setting):
-    """Give or take the admin right of ``user`` and commit.
+def set_admin_from_membership(user, wanted, *, source, label, setting, commit=True):
+    """Give or take the admin right of ``user`` and commit, unless ``commit``
+    is false (then the changes are flushed and the caller commits).
 
     ``wanted`` says whether the identity is in the administrator groups.
     The admin right is never taken from the last administrator who can use
@@ -203,7 +206,10 @@ def set_admin_from_membership(user, wanted, *, source, label, setting):
     user.is_admin = wanted
     audit.record_in_tx("admin.user.role_changed", actor_kind="system", target_user_id=user.id,
                        details={"old": current, "new": wanted, "source": source})
-    db.session.commit()
+    if commit:
+        db.session.commit()
+    else:
+        db.session.flush()
     logger.info("%s admin mapping: admin right %s user %s", label,
                 "given to" if wanted else "taken from", user.id)
     return True

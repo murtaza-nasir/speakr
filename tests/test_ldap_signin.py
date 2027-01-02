@@ -33,6 +33,7 @@ from src.auth import ldap_signin
 from src.models import APIToken, LoginFailure, PendingLoginFailure, SystemSetting, User
 from src.services import audit
 from src.utils import system_settings
+from src.utils.token_auth import hash_token
 from tests.audit_log_support import max_id as _max_id, reset_audit_settings, rows_after
 from tests.ldap_support import LDAP_NAMES, clear_ldap_env, get_user, remove_accounts, sign_in
 
@@ -1030,6 +1031,57 @@ def test_a_failure_of_the_admin_mapping_ends_the_sign_in(directory, monkeypatch)
     uid_attr, _email, _id = directory.add()
     with patch("src.auth.sso_groups.set_admin_from_membership", side_effect=RuntimeError("db")):
         assert _auth(uid_attr, PASSWORD)[1:] == (ldap_signin.REFUSAL_ACCOUNT, "ldap")
+
+
+def test_a_failure_of_the_admin_mapping_keeps_a_turned_off_account_off(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    uid_attr, _email, ldap_id = directory.add(cn="Old Name")
+    uid = _auth(uid_attr, PASSWORD)[0]
+    old_name, old_email = _get(uid).name, _get(uid).email
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.directory_disabled_at = datetime.utcnow()
+        db.session.commit()
+    plain = f"ldap-{uuid.uuid4().hex}"
+    with app.app_context():
+        db.session.add(APIToken(user_id=uid, token_hash=hash_token(plain), name="before"))
+        db.session.commit()
+    token_client = app.test_client()
+    assert token_client.get("/api/v1/users/me",
+                            headers={"Authorization": f"Bearer {plain}"}).status_code == 401
+    dn = f"uid={uid_attr},{PEOPLE}"
+    directory.server.dit[dn]["cn"] = [b"New Name"]
+    directory.server.dit[dn]["mail"] = [f"renamed-{uuid.uuid4().hex[:8]}@ldap.test".encode()]
+    directory.server.dit[dn]["memberOf"] = [f"cn=speakr-admins,{GROUPS}".encode()]
+    start = max_id()
+    with patch("src.auth.ldap_signin.sync_admin", side_effect=RuntimeError("db")):
+        assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_ACCOUNT, "ldap")
+    user = _get(uid)
+    assert user.directory_disabled_at is not None
+    assert user.name == old_name and user.email == old_email and user.ldap_id == ldap_id
+    assert user.is_admin is False
+    assert token_client.get("/api/v1/users/me",
+                            headers={"Authorization": f"Bearer {plain}"}).status_code == 401
+    with app.app_context():
+        assert rows_after(start, event="auth.ldap.enabled") == []
+
+
+def test_a_failure_of_the_admin_mapping_rolls_back_the_email_link(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", "speakr-admins")
+    uid = _local(name="Old Name")
+    old_email, old_password, old_version = _get(uid).email, _get(uid).password, _get(uid).session_version
+    uid_attr, _email, ldap_id = directory.add(mail=old_email, cn="New Name",
+                                              groups=[f"cn=speakr-admins,{GROUPS}"])
+    start = max_id()
+    with patch("src.auth.ldap_signin.sync_admin", side_effect=RuntimeError("db")):
+        assert _auth(uid_attr, PASSWORD) == (None, ldap_signin.REFUSAL_ACCOUNT, "ldap")
+    user = _get(uid)
+    assert user.ldap_id is None and _by_ldap_id(ldap_id) is None
+    assert user.name == "Old Name" and user.email == old_email
+    assert user.password == old_password and user.session_version == old_version
+    with app.app_context():
+        assert rows_after(start, event="auth.ldap.linked") == []
+        assert rows_after(start, event="admin.user.role_changed") == []
 
 
 class _GroupSearchConnection:

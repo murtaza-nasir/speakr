@@ -155,7 +155,7 @@ LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recordin
 
 Every `LDAP_SYNC_MINUTES` (default 60), the entry of each account that is linked to the directory is looked up with the service account. The check is done by one Speakr process, also when several workers run. For each account:
 
-- Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`.
+- Name, email address and groups are read as at a sign-in, and the admin right follows `LDAP_ADMIN_GROUPS`. A pending account, and an account whose entry is refused below, is not updated beyond the turning off; its profile and admin right follow when the check accepts its entry again.
 - An account is turned off when its entry is gone, when the user is in none of `LDAP_ALLOWED_GROUPS`, or when the entry is disabled in Active Directory (`userAccountControl`) or past its expiry date there (`accountExpires`). The service account must be able to read both attributes. Accounts that are only locked, or whose password has expired, are not turned off. The browser sessions of a turned-off account are ended, its push subscriptions are deleted, and its sign-ins, sessions and API tokens are refused. Meeting bots and webhook events are not sent for the account. The recordings, settings, shares and API tokens of the account are kept. The account is marked **Off (directory)** in **Admin > Users**.
 - An account that the check turned off is turned on again when its entry may sign in again, at the next check or at the next LDAP sign-in. Its API tokens are then accepted again. Push notifications have to be turned on again in each browser.
 

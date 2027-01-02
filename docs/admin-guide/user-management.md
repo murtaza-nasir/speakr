@@ -109,7 +109,7 @@ Approval is required for accounts created through the registration page and for 
 
 - Every sign-in is refused, with a notice that the account is awaiting administrator approval: on the web, through SSO, through LDAP and in the native API, where `POST /api/v1/auth/login` is answered with `403` and the code `pending_approval`.
 - Browser sessions and API tokens from before the setting was turned on are refused until the account is approved or the setting is turned off.
-- An existing account is not linked or changed by a refused SSO or LDAP sign-in, and the admin right from the administrator groups is not updated. The admin right is updated at the next sign-in after the approval.
+- An existing account is not linked or changed by a refused SSO or LDAP sign-in, nor by a directory check while it is pending or its entry is refused, and the admin right from the administrator groups is not updated. The admin right is updated at the next sign-in after the approval.
 - A pending administrator is not counted as a remaining administrator when the admin right of another administrator is removed.
 
 **Changing the setting.** When the setting is turned off, pending accounts can be used, but they are still marked **Pending approval** and are refused again when the setting is turned back on. An administrator who turns the setting on in System Settings is approved at the same time if their own account is pending. The setting can be turned off in System Settings only from a signed-in browser session; a request with an API token is answered with `403` and the code `browser_session_required`.

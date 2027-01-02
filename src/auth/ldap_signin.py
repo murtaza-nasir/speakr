@@ -643,15 +643,17 @@ def is_allowed(cfg: dict, entry: DirectoryEntry) -> bool:
     return in_groups(entry.groups, cfg["allowed_groups"])
 
 
-def sync_admin(cfg: dict, user, entry: DirectoryEntry) -> bool:
-    """Set the admin right from LDAP_ADMIN_GROUPS and commit. Nothing
+def sync_admin(cfg: dict, user, entry: DirectoryEntry, *, commit: bool = True) -> bool:
+    """Set the admin right from LDAP_ADMIN_GROUPS. Commits unless ``commit`` is
+    false, then the changes are flushed and the caller commits. Nothing
     changes when the setting is unset; the last administrator keeps the right."""
     if not cfg["admin_groups"]:
         return False
     from src.auth.sso_groups import set_admin_from_membership
 
     return set_admin_from_membership(user, in_groups(entry.groups, cfg["admin_groups"]),
-                                     source="ldap_groups", label="LDAP", setting="LDAP_ADMIN_GROUPS")
+                                     source="ldap_groups", label="LDAP", setting="LDAP_ADMIN_GROUPS",
+                                     commit=commit)
 
 
 # --- Lock for entries that have no account yet --------------------------------
@@ -944,10 +946,13 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
             _link(user, entry)
         else:
             user = _create(entry)
-        db.session.commit()
+        db.session.flush()
         if approval_pending(user):
+            # The pending account is kept even though this sign-in is refused.
+            db.session.commit()
             return user, REFUSAL_PENDING
-        sync_admin(cfg, user, entry)
+        sync_admin(cfg, user, entry, commit=False)
+        db.session.commit()
     except Exception as e:
         # For example a second sign-in of the same new entry at the same
         # time. A failure of the admin mapping ends the sign-in too, so that
