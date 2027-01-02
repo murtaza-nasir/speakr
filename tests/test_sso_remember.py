@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 from flask import redirect
 
 from src.app import app, db
-from src.models import User
+from src.models import SSOBrowserSession, User
 
 
 def _user():
@@ -41,6 +41,7 @@ def _sign_in(query):
             return done.headers.getlist("Set-Cookie")
     finally:
         with app.app_context():
+            SSOBrowserSession.query.filter_by(user_id=uid).delete()
             db.session.delete(db.session.get(User, uid))
             db.session.commit()
 

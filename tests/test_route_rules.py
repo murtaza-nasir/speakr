@@ -1100,7 +1100,7 @@ def test_a_session_changes_nothing_without_a_csrf_token(world):
 # Reading routes that change a row, which a link on another site could open
 READS_WITH_EFFECTS = {
     # The answer of the identity provider, checked by the state in the session
-    "auth.sso_callback": {"+user"},
+    "auth.sso_callback": {"+user", "+sso_browser_session"},
     # The link sent to the address, with a signed token
     "auth.verify_email": {"user.email_verified", "user.email_verification_token"},
 }

@@ -12,7 +12,7 @@ import pytest
 
 from src.app import app, bcrypt, db
 from src.auth import sso_groups
-from src.models import APIToken, Group, GroupMembership, SystemSetting, User
+from src.models import APIToken, Group, GroupMembership, SSOBrowserSession, SystemSetting, User
 from src.utils import system_settings
 from src.utils.token_auth import hash_token
 from tests.audit_log_support import max_id, rows_after
@@ -43,6 +43,7 @@ def made():
     with app.app_context():
         db.session.rollback()
         for uid in ids:
+            SSOBrowserSession.query.filter_by(user_id=uid).delete()
             user = db.session.get(User, uid)
             if user is not None:
                 db.session.delete(user)

@@ -21,15 +21,18 @@ The logout token is a JWT, checked as section 2.6 of the specification asks:
 
 What ends:
 
-- With ``sid``: the browser sessions started with that SSO session. At the
-  SSO sign-in the ``sid`` and ``sub`` of the ID token are stored in
-  sso_browser_session, and the random key of the row is added to the login id
-  of the session cookie and of the remember-me cookie (bind_session).
-  load_user in src/app.py refuses a login id whose row has ended. With
-  ``sub`` as well, only the sessions started by that subject end.
+- With ``sid``: the browser sessions started with that SSO session. At every
+  SSO browser sign-in the ``sub`` and ``sid`` of the ID token are stored in
+  sso_browser_session, the ``sid`` as the empty string when the provider sends
+  none, and the random key of the row is added to the login id of the session
+  cookie and of the remember-me cookie (bind_session). load_user in
+  src/app.py refuses a login id whose row has ended. With ``sub`` as well,
+  only the sessions started by that subject end. A row with an empty ``sid``
+  is never matched by a logout token with a ``sid``.
 - With ``sub`` alone: every browser session of the account (session_version,
-  as a password change does), and every session started by that subject, also
-  when the account was unlinked from SSO since.
+  as a password change does), and every session started by that subject,
+  including rows with an empty ``sid``, also when the account was unlinked
+  from SSO since.
 
 API tokens, including tokens from the token exchange and the token of the
 native mobile app, stay. The account itself is not changed. Each logout is
@@ -141,7 +144,8 @@ def logout(claims):
     user = User.query.filter_by(sso_subject=sub).first() if sid is None else None
     if user is None:
         # By the SSO session, or by a subject that no account is linked to
-        # (any more): the sessions that were started with it.
+        # (any more): the sessions that were started with it. A sid never
+        # matches the empty sid of a sign-in whose provider sends no sid.
         query = SSOBrowserSession.query.filter(SSOBrowserSession.ended_at.is_(None))
         if sid is not None:
             query = query.filter(SSOBrowserSession.sid == sid)
@@ -182,10 +186,11 @@ def _keep_for():
 
 def bind_session(user, sid):
     """After login_user at an SSO sign-in: tie this browser's login to the
-    SSO session ``sid`` of the ID token. Nothing happens without a sid.
+    SSO session ``sid`` of the ID token. A missing, blank or non-text ``sid``
+    is stored as the empty string, so that a logout token with ``sub`` alone
+    still ends the browser session, also after the account was unlinked.
     Commits. Never raises: the sign-in goes on without the binding."""
-    if not _is_text(sid):
-        return None
+    sid = sid if _is_text(sid) and sid.strip() else ''
     from flask import session
 
     from src.database import db
@@ -199,7 +204,7 @@ def bind_session(user, sid):
         db.session.commit()
     except Exception as exc:
         db.session.rollback()
-        logger.warning("The SSO session of user %s was not stored, so a back-channel logout by sid "
+        logger.warning("The SSO session of user %s was not stored, so a back-channel logout "
                        "will not end this browser session: %s", user.id, type(exc).__name__)
         return None
     session['_user_id'] = f"{user.id}:{user.session_version or 0}:{BINDING_PREFIX}{row.key}"

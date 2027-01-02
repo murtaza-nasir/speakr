@@ -12,7 +12,7 @@ from unittest.mock import MagicMock, patch
 from flask import redirect
 
 from src.app import app, db
-from src.models import User
+from src.models import SSOBrowserSession, User
 
 
 def _user(subject=None):
@@ -39,6 +39,7 @@ def _world():
         app.config["WTF_CSRF_ENABLED"] = prev
         with app.app_context():
             for uid in (victim, attacker):
+                SSOBrowserSession.query.filter_by(user_id=uid).delete()
                 user = db.session.get(User, uid)
                 if user:
                     db.session.delete(user)
@@ -133,7 +134,9 @@ def test_stale_link_without_a_signed_in_user_is_ignored():
         assert response.status_code == 302
         assert _subject(victim) is None
         with client.session_transaction() as sess:
-            assert sess.get("_user_id") == str(attacker)
+            login_id = sess.get("_user_id")
+            assert login_id and login_id.split(":")[0] == str(attacker)
+            assert login_id.split(":")[2].startswith("s")
 
 
 def test_stale_link_of_another_user_is_ignored():

@@ -275,6 +275,41 @@ def test_a_session_ends_after_the_account_was_unlinked(world, claims):
             (uid, {"by_sid": "sid" in claims, "sessions": 1})]
 
 
+def test_a_no_sid_session_ends_after_unlink_with_a_sub_only_token(world):
+    uid, subject = _person(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.password = bcrypt.generate_password_hash("Passw0rd-9481!x").decode()
+        db.session.commit()
+    client = _browser(subject, None)
+    with app.app_context():
+        assert [r.sid for r in SSOBrowserSession.query.filter_by(user_id=uid).all()] == [""]
+    assert client.post("/auth/sso/unlink").status_code == 302
+    with app.app_context():
+        user = db.session.get(User, uid)
+        assert user.sso_subject is None
+        assert [r.subject for r in SSOBrowserSession.query.filter_by(user_id=uid).all()] == [subject]
+        start = max_id()
+    assert _signed_in(client)
+    assert _post(_logout_token(world, sub=subject)).status_code == 200
+    assert client.get("/api/v1/users/me").status_code == 401
+    with app.app_context():
+        rows = rows_after(start, event="auth.sso.backchannel_logout")
+        assert [(r.target_user_id, r.details) for r in rows] == [
+            (uid, {"by_sid": False, "sessions": 1})]
+
+
+def test_a_sid_logout_does_not_end_a_session_started_without_sid(world):
+    uid, subject = _person(world)
+    no_sid = _browser(subject, None)
+    with_sid = _browser(subject, "sid-matching")
+    assert _post(_logout_token(world, sid="sid-other", sub=subject)).status_code == 200
+    assert _signed_in(no_sid) and _signed_in(with_sid)
+    assert _post(_logout_token(world, sid="sid-matching")).status_code == 200
+    assert _signed_in(no_sid)
+    assert not _signed_in(with_sid)
+
+
 def test_an_ended_login_id_stays_ended_when_its_row_is_gone(world):
     """SQLite gives the id of the last removed row to the next one."""
     uid, subject = _person(world)
@@ -294,11 +329,17 @@ def test_a_new_sign_in_after_the_logout_works(world):
     assert _signed_in(_browser(subject, "sid-again"))
 
 
-def test_a_sign_in_without_sid_keeps_the_plain_login_id(world):
+def test_a_sign_in_without_sid_creates_a_bound_row_with_empty_sid(world):
     uid, subject = _person(world)
     client = _browser(subject, None)
+    with app.app_context():
+        rows = SSOBrowserSession.query.filter_by(user_id=uid).all()
+        assert [(r.sid, r.subject, r.ended_at) for r in rows] == [("", subject, None)]
+        user = db.session.get(User, uid)
+        assert sso_logout.binding_is_live(uid, f"s{rows[0].key}")
+        expected = f"{uid}:{user.session_version or 0}:s{rows[0].key}"
     with client.session_transaction() as sess:
-        assert sess["_user_id"].count(":") <= 1
+        assert sess["_user_id"] == expected
 
 
 def test_a_forged_binding_signs_nobody_in(world):

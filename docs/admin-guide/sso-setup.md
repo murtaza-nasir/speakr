@@ -446,16 +446,16 @@ The lists of allowed groups of both apps are compared without letter case, and b
 
 When a person signs out at the provider, or an administrator ends the sessions of a person there, a signed logout token is sent to Speakr by the provider:
 
-- With a `sid` claim, the Speakr browser sessions that were started with that SSO session are ended, also when **Remember me** was ticked.
-- With a `sub` claim and no `sid`, every browser session of that account is ended.
+- With a `sid` claim, the Speakr browser sessions that were started with that SSO session are ended, also when **Remember me** was ticked. A browser session started by a provider that sends no `sid` is not ended by a logout token that names only a `sid`.
+- With a `sub` claim and no `sid`, every browser session of that account is ended. When the account has been unlinked from SSO, every browser session that was started by that subject is ended instead, including sessions from a provider that sends no `sid`.
 
-A browser session that was started with SSO is also ended when the account was unlinked from SSO in the meantime.
+A browser session that was started with SSO is therefore also ended after the account was unlinked from SSO, when the logout token names its `sid` or has `sub` and no `sid`.
 
 API tokens, including tokens from the token exchange, remain valid. To revoke these tokens, use **Account settings > API tokens** or **Admin > Users**.
 
 The token is accepted only when it is signed with an asymmetric algorithm by a key of the provider, its issuer is the issuer of the provider, its audience includes `SSO_CLIENT_ID`, `iat` is at most ten minutes old, an `exp` claim has not passed, the `events` claim holds `http://schemas.openid.net/event/backchannel-logout`, and it has no `nonce`. The answer is `200` for an accepted token, also when no session matches, and `400` otherwise. Each logout that ends sessions is recorded in the [audit log](audit-log.md) as `auth.sso.backchannel_logout`.
 
-Browser sessions that were started before the upgrade to this version are not tied to an SSO session, so they are not ended by a logout token with a `sid`. They are ended by a logout token with a `sub` and no `sid`.
+Browser sessions that were started before the upgrade to this version are not tied to an SSO session, so they are not ended by a logout token with a `sid`. While the account is linked, they are ended by a logout token with a `sub` and no `sid`.
 
 ## Native Mobile Apps
 

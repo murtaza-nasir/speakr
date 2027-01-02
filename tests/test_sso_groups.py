@@ -22,7 +22,7 @@ from flask import redirect
 
 from src.app import app, bcrypt, db
 from src.auth import sso, sso_groups
-from src.models import APIToken, SystemSetting, User
+from src.models import APIToken, SSOBrowserSession, SystemSetting, User
 from src.services import audit
 from src.utils import system_settings
 from tests.audit_log_support import max_id, reset_audit_settings, rows_after
@@ -207,6 +207,7 @@ def made():
         db.session.rollback()
         for uid in ids:
             APIToken.query.filter_by(user_id=uid).delete()
+            SSOBrowserSession.query.filter_by(user_id=uid).delete()
             user = db.session.get(User, uid)
             if user is not None:
                 db.session.delete(user)
@@ -526,7 +527,8 @@ def _session_client(uid=None, **values):
 
 def _signed_in_as(client):
     with client.session_transaction() as sess:
-        return sess.get("_user_id")
+        login_id = sess.get("_user_id")
+    return login_id.split(":")[0] if login_id else None
 
 
 def _flashes(client):
