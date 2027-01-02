@@ -14,6 +14,42 @@ import { useSavedChats } from './saved-chats.js';
 
 const DRAWER_BESIDE_MIN_PX = 520;
 
+/**
+ * Put messages copied from a saved chat into a tab thread, replacing earlier
+ * copies of the same server messages and leaving other messages as they are.
+ */
+const mergeServerCopies = (existing, copies) => {
+    const incoming = new Map();
+    copies.forEach((message) => {
+        if (message && message.serverId != null && !incoming.has(message.serverId)) {
+            incoming.set(message.serverId, message);
+        }
+    });
+    const placed = new Set();
+    const merged = [];
+    existing.forEach((message) => {
+        const id = message && message.serverCopy ? message.serverId : null;
+        if (id != null && incoming.has(id)) {
+            if (!placed.has(id)) {
+                merged.push(incoming.get(id));
+                placed.add(id);
+            }
+            return;
+        }
+        merged.push(message);
+    });
+    copies.forEach((message) => {
+        const id = message && message.serverId != null ? message.serverId : null;
+        if (id == null) {
+            merged.push(message);
+        } else if (!placed.has(id)) {
+            placed.add(id);
+            merged.push(message);
+        }
+    });
+    return merged;
+};
+
 /** Where the drawer goes: beside the chat, or in its place in a narrow panel. */
 export function chatDrawerPlacement(panelState, width) {
     if (width < DRAWER_BESIDE_MIN_PX) return 'replace';
@@ -43,8 +79,9 @@ export function useRecordingChats(opts) {
         onTurnedOff: ({ messages, input }) => {
             closeChats();
             const thread = threads.current();
-            thread.messages = [...thread.messages, ...messages];
+            thread.messages = mergeServerCopies(thread.messages || [], messages || []);
             thread.input = input;
+            threads.save();
         },
     });
     const persistentMode = computed(() => saved.enabled.value && scopeId.value !== null);
