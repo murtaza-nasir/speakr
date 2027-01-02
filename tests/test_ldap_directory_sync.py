@@ -17,7 +17,7 @@ import pytest
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin, ldap_sync
 from src.config import startup
-from src.models import APIToken, PushSubscription, User
+from src.models import APIToken, LDAPAccountRevocation, PushSubscription, User
 from src.services import audit
 from src.services.account_approval import other_admins
 from src.utils.token_auth import hash_token
@@ -53,6 +53,8 @@ def directory(monkeypatch):
         db.session.rollback()
         for user in User.query.filter(User.email.like("%@ldap.test")).all():
             PushSubscription.query.filter_by(user_id=user.id).delete()
+        LDAPAccountRevocation.query.filter(LDAPAccountRevocation.ldap_id.like("tst-%")).delete(
+            synchronize_session=False)
         remove_accounts("%@ldap.test", with_tokens=True)
         db.session.commit()
 

@@ -30,7 +30,8 @@ from ldap3.core.exceptions import LDAPSocketOpenError
 
 from src.app import app, bcrypt, db
 from src.auth import ldap_signin
-from src.models import APIToken, LoginFailure, PendingLoginFailure, SystemSetting, User
+from src.models import (APIToken, LDAPAccountRevocation, LoginFailure, PendingLoginFailure, SystemSetting,
+                        User)
 from src.services import audit
 from src.utils import system_settings
 from tests.audit_log_support import max_id as _max_id, reset_audit_settings, rows_after
@@ -119,6 +120,8 @@ def _clean():
     app.config["WTF_CSRF_ENABLED"] = False
     with app.app_context():
         PendingLoginFailure.query.delete()
+        LDAPAccountRevocation.query.filter(LDAPAccountRevocation.ldap_id.like("tst-%")).delete(
+            synchronize_session=False)
         db.session.commit()
         reset_audit_settings()
         audit.flush()
@@ -129,6 +132,8 @@ def _clean():
         audit.flush()
         db.session.rollback()
         PendingLoginFailure.query.delete()
+        LDAPAccountRevocation.query.filter(LDAPAccountRevocation.ldap_id.like("tst-%")).delete(
+            synchronize_session=False)
         remove_accounts("%@ldap.test", with_tokens=True)
         db.session.commit()
 
@@ -900,6 +905,116 @@ def test_an_email_of_another_account_is_not_taken(directory, caplog):
         assert _auth(uid_attr, PASSWORD) == (uid, None, "ldap")
     assert "the stored email was kept" in caplog.text
     assert _get(uid).email == email and _get(other).ldap_id is None and _get(other).password is not None
+
+
+# --- Deleted accounts ---------------------------------------------------------------
+
+def test_deleting_an_ldap_account_revokes_the_directory_identity(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    admin_group = [f"cn=speakr-admins,{GROUPS}"]
+    uid_attr, email, ldap_id = directory.add(groups=admin_group)
+    uid = _auth(uid_attr, PASSWORD)[0]
+    assert _get(uid).is_admin
+    admin = _local(is_admin=True)
+    resp = _client(admin).delete(f"/admin/users/{uid}")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    assert _get(uid) is None
+    with app.app_context():
+        rows = LDAPAccountRevocation.query.filter_by(ldap_id=ldap_id).all()
+        assert len(rows) == 1 and rows[0].created_at is not None
+    from src.utils.localization import translate
+    with app.test_request_context():
+        message = translate("server.flash.ldapAccountRevoked")
+    # A wrong password does not reveal the revocation.
+    wrong = _auth(uid_attr, "wrong-guess", address=_address())
+    assert wrong == (None, "bad_password", "ldap")
+    # The allowed-group check runs before the revocation.
+    monkeypatch.setenv("LDAP_ALLOWED_GROUPS", "staff")
+    assert _auth(uid_attr, PASSWORD, address=_address()) == (None, ldap_signin.REFUSAL_GROUP, "ldap")
+    monkeypatch.delenv("LDAP_ALLOWED_GROUPS")
+    assert audit.flush(timeout=15)
+    start = max_id()
+    assert _auth(uid_attr, PASSWORD, address=_address()) == (None, ldap_signin.REFUSAL_REVOKED, "ldap")
+    assert _by_ldap_id(ldap_id) is None
+    with app.app_context():
+        assert User.query.filter_by(email=email).count() == 0
+        assert User.query.filter_by(ldap_id=ldap_id).count() == 0
+        failures = rows_after(start, event="auth.login.failed")
+        assert [(r.details, r.actor_kind) for r in failures] == [
+            ({"reason": "ldap_account_revoked", "method": "ldap"}, "anonymous")]
+    client = app.test_client()
+    resp = client.post("/login", data={"email": uid_attr, "password": PASSWORD})
+    assert resp.status_code == 200 and message in resp.get_data(as_text=True)
+    assert _signed_in_as(client) is None
+    resp = client.post("/api/v1/auth/login", json={"username": uid_attr, "password": PASSWORD})
+    assert resp.status_code == 403
+    assert resp.get_json() == {"error": message, "code": ldap_signin.REFUSAL_REVOKED}
+    with app.app_context():
+        assert User.query.filter_by(email=email).count() == 0
+        assert User.query.filter_by(ldap_id=ldap_id).count() == 0
+
+
+def test_a_revoked_identity_does_not_change_its_existing_linked_account(directory, monkeypatch):
+    monkeypatch.setenv("LDAP_ADMIN_GROUPS", f"cn=speakr-admins,{GROUPS}")
+    uid_attr, email, ldap_id = directory.add(cn="Old Name", groups=[f"cn=speakr-admins,{GROUPS}"])
+    uid = _auth(uid_attr, PASSWORD)[0]
+    dn = f"uid={uid_attr},{PEOPLE}"
+    directory.server.dit[dn]["cn"] = [b"New Name"]
+    directory.server.dit[dn]["memberOf"] = [f"cn=staff,{GROUPS}".encode()]
+    with app.app_context():
+        db.session.add(LDAPAccountRevocation(ldap_id=ldap_id))
+        db.session.commit()
+    assert _auth(uid_attr, PASSWORD) == (uid, ldap_signin.REFUSAL_REVOKED, "ldap")
+    user = _get(uid)
+    assert user.name == "Old Name" and user.email == email and user.is_admin is True
+
+
+def test_revocation_precedes_linking_by_email(directory):
+    uid_attr, email, ldap_id = directory.add(cn="Directory Person")
+    with app.app_context():
+        db.session.add(LDAPAccountRevocation(ldap_id=ldap_id))
+        db.session.commit()
+    local = _local(email=email)
+    original_name = _get(local).name
+    assert _auth(uid_attr, PASSWORD) == (local, ldap_signin.REFUSAL_REVOKED, "ldap")
+    user = _get(local)
+    assert user.ldap_id is None and user.name == original_name and user.email == email
+    assert _auth(email, LOCAL_PASSWORD) == (local, None, "password")
+
+
+def test_deleting_local_accounts_does_not_revoke_and_revocation_is_idempotent(directory):
+    admin = _local(is_admin=True)
+    for ldap_id in (None, ""):
+        local = _local(ldap_id=ldap_id)
+        resp = _client(admin).delete(f"/admin/users/{local}")
+        assert resp.status_code == 200, resp.get_data(as_text=True)
+    with app.app_context():
+        assert LDAPAccountRevocation.query.filter(LDAPAccountRevocation.ldap_id.like("tst-%")).count() == 0
+    uid_attr, _email, ldap_id = directory.add()
+    uid = _auth(uid_attr, PASSWORD)[0]
+    with app.app_context():
+        db.session.add(LDAPAccountRevocation(ldap_id=ldap_id))
+        db.session.commit()
+    resp = _client(admin).delete(f"/admin/users/{uid}")
+    assert resp.status_code == 200, resp.get_data(as_text=True)
+    with app.app_context():
+        assert LDAPAccountRevocation.query.filter_by(ldap_id=ldap_id).count() == 1
+
+
+def test_a_failed_deletion_leaves_no_revocation(directory):
+    uid_attr, _email, ldap_id = directory.add()
+    uid = _auth(uid_attr, PASSWORD)[0]
+    admin = _local(is_admin=True)
+    client = _client(admin)
+    with patch("src.services.retention.keep_as_before", side_effect=RuntimeError("boom")):
+        try:
+            resp = client.delete(f"/admin/users/{uid}")
+        except RuntimeError:
+            resp = None
+    assert resp is None or resp.status_code >= 500
+    assert _get(uid) is not None
+    with app.app_context():
+        assert LDAPAccountRevocation.query.filter_by(ldap_id=ldap_id).count() == 0
 
 
 # --- Groups -----------------------------------------------------------------------

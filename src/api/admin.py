@@ -773,12 +773,23 @@ def admin_delete_user(user_id):
 
     audit.record_in_tx('admin.user.deleted', target_user_id=user_id,
                        details={'username': user.username, 'recordings_deleted': len(recordings)})
+    # Deleting an LDAP-linked account must not be undone by auto-registration:
+    # leave a durable block for the directory entry in the same transaction.
+    ldap_id = user.ldap_id
+    if ldap_id and ldap_id.strip():
+        from src.models import LDAPAccountRevocation
+        if LDAPAccountRevocation.query.filter_by(ldap_id=ldap_id).first() is None:
+            db.session.add(LDAPAccountRevocation(ldap_id=ldap_id))
     # Delete user (cascade will handle remaining related data including chunks/embeddings)
-    db.session.delete(user)
-    keep_as_before(states)
-    if states:
-        drop_stale_auto_shares(recording_ids=[recording.id for recording in states])
-    db.session.commit()
+    try:
+        db.session.delete(user)
+        keep_as_before(states)
+        if states:
+            drop_stale_auto_shares(recording_ids=[recording.id for recording in states])
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     if recordings:
         cleanup_orphaned_speakers_quietly()
     

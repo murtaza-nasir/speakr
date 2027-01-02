@@ -501,6 +501,17 @@ def _add_sso_browser_session_schema(engine, app):
     SSOBrowserSession.__table__.create(engine, checkfirst=True)
 
 
+def _add_ldap_account_revocation_schema(engine, app):
+    """The ldap_account_revocation table (0029), for deleted LDAP accounts.
+
+    create_all() builds the table on every start; it is created here too so
+    the migration stands on its own. A table that exists already is left as
+    it is.
+    """
+    from src.models.ldap_account_revocation import LDAPAccountRevocation
+    LDAPAccountRevocation.__table__.create(engine, checkfirst=True)
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -1035,6 +1046,12 @@ def _run_migrations(app, engine):
         # provider (src/auth/sso_logout.py).
         run_once(engine, '0028_sso_browser_sessions',
                  lambda eng: _add_sso_browser_session_schema(eng, app), logger=app.logger)
+
+    with _migration_section(app, failures, "ldap account revocations"):
+        # Durable blocks for directory identities whose Speakr account was
+        # deleted (src/auth/ldap_signin.py).
+        run_once(engine, '0029_ldap_account_revocations',
+                 lambda eng: _add_ldap_account_revocation_schema(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

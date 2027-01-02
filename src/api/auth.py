@@ -397,6 +397,8 @@ def ldap_refusal_message(refusal):
         return translate('server.flash.loginPendingApproval')
     if refusal == ldap_signin.REFUSAL_ACCOUNT:
         return translate('server.flash.ldapSignInRefused')
+    if refusal == ldap_signin.REFUSAL_REVOKED:
+        return translate('server.flash.ldapAccountRevoked')
     return None
 
 

@@ -4164,6 +4164,7 @@
       "noLocalPassword": "Dieses Konto hat kein Passwort. Um eines festzulegen, verwenden Sie „Passwort vergessen“ auf der Anmeldeseite.",
       "ldapGroupNotAllowed": "Ihr Konto gehört keiner Gruppe an, die sich anmelden darf.",
       "ldapSignInRefused": "Die Anmeldung mit diesem Verzeichniskonto ist nicht möglich. Wenden Sie sich an einen Administrator.",
+      "ldapAccountRevoked": "Dieses Konto wurde gelöscht und kann sich nicht mehr mit LDAP anmelden.",
       "passwordFieldsRequired": "Beide Passwortfelder sind erforderlich.",
       "passwordLoginDisabled": "Melden Sie sich mit SSO an. Die Anmeldung mit Passwort ist deaktiviert.",
       "passwordManagementDisabled": "Passwörter können hier nicht geändert werden. Melden Sie sich mit SSO an.",

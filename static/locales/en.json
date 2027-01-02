@@ -4164,6 +4164,7 @@
       "noLocalPassword": "This account has no password. To set one, use Forgot password on the sign-in page.",
       "ldapGroupNotAllowed": "Your account is not in a group that is allowed to sign in.",
       "ldapSignInRefused": "Sign-in with this directory account is not possible. Contact an administrator.",
+      "ldapAccountRevoked": "This account was deleted and can no longer sign in with LDAP.",
       "passwordFieldsRequired": "Both password fields are required.",
       "passwordLoginDisabled": "Sign in with SSO. Password sign-in is turned off.",
       "passwordManagementDisabled": "Passwords can't be changed here. Sign in with SSO.",

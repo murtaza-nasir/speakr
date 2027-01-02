@@ -19,7 +19,9 @@ check did not accept):
    applied before the user bind, so that guesses through Speakr are stopped
    before they reach the lockout counter of the directory.
 4. A second connection binds as the DN of the entry with the typed password.
-5. Group rules, then the account is updated, linked or created.
+5. Group rules, then the account is updated, linked or created. An entry
+   whose Speakr account was deleted is refused here (REFUSAL_REVOKED), before
+   anything is written or created.
 
 The password is passed to the bind and nowhere else. It is never stored and
 never logged, and the typed login is never logged either: a password typed
@@ -55,6 +57,7 @@ _ATTRIBUTE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9.;-]*$")
 REFUSAL_GROUP = "ldap_group_not_allowed"
 REFUSAL_ACCOUNT = "ldap_account_refused"
 REFUSAL_PENDING = "pending_approval"
+REFUSAL_REVOKED = "ldap_account_revoked"
 
 
 class LdapUnavailable(Exception):
@@ -845,8 +848,8 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
     is the account for which the caller already counted this attempt as a
     failure of the local password, so that one attempt is counted once.
 
-    The reasons REFUSAL_GROUP and REFUSAL_ACCOUNT are given only after the
-    directory accepted the password."""
+    The reasons REFUSAL_GROUP, REFUSAL_ACCOUNT and REFUSAL_REVOKED are given
+    only after the directory accepted the password."""
     from flask import request
 
     from src.database import db
@@ -917,6 +920,10 @@ def sign_in(login: str, password: str, *, counted_user_id=None):
         logger.warning("LDAP sign-in refused for %s: none of its %d groups is in LDAP_ALLOWED_GROUPS",
                        entry.dn, len(entry.groups))
         return user, REFUSAL_GROUP
+    from src.models import LDAPAccountRevocation
+    if LDAPAccountRevocation.query.filter_by(ldap_id=entry.ldap_id).first() is not None:
+        logger.warning("LDAP sign-in refused for %s: its Speakr account was deleted", entry.dn)
+        return user, REFUSAL_REVOKED
     if user is not None and approval_pending(user):
         logger.warning("LDAP sign-in refused for %s: account %s is pending administrator approval",
                        entry.dn, user.id)

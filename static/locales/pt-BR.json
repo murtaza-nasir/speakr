@@ -4164,6 +4164,7 @@
       "noLocalPassword": "Esta conta não tem senha. Para definir uma, use Esqueceu a senha na página de entrada.",
       "ldapGroupNotAllowed": "Sua conta não pertence a nenhum grupo autorizado a entrar.",
       "ldapSignInRefused": "Não é possível entrar com esta conta do diretório. Entre em contato com um administrador.",
+      "ldapAccountRevoked": "Esta conta foi excluída e não pode mais entrar com LDAP.",
       "passwordFieldsRequired": "Os dois campos de senha são obrigatórios.",
       "passwordLoginDisabled": "Entre com SSO. A entrada com senha está desativada.",
       "passwordManagementDisabled": "Não é possível alterar senhas aqui. Entre com SSO.",

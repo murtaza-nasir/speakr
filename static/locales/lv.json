@@ -4164,6 +4164,7 @@
       "noLocalPassword": "Šim kontam nav paroles. Lai to iestatītu, izmantojiet paroles atjaunošanas saiti pierakstīšanās lapā.",
       "ldapGroupNotAllowed": "Jūsu konts nav nevienā grupā, kurai atļauts pierakstīties.",
       "ldapSignInRefused": "Pierakstīšanās ar šo direktorija kontu nav iespējama. Sazinieties ar administratoru.",
+      "ldapAccountRevoked": "Šis konts tika dzēsts un vairs nevar pierakstīties ar LDAP.",
       "passwordFieldsRequired": "Abi paroļu lauki ir obligāti.",
       "passwordLoginDisabled": "Pierakstieties ar SSO. Pierakstīšanās ar paroli ir izslēgta.",
       "passwordManagementDisabled": "Paroles šeit mainīt nevar. Pierakstieties ar SSO.",

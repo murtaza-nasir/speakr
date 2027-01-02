@@ -20,6 +20,7 @@ from .api_token import APIToken, APITokenTag
 from .login_failure import LoginFailure
 from .pending_login_failure import PendingLoginFailure
 from .sso_browser_session import SSOBrowserSession
+from .ldap_account_revocation import LDAPAccountRevocation
 from .speaker_snippet import SpeakerSnippet
 from .recording import Recording, RecordingTombstone, TranscriptChunk
 from .attachment import RecordingAttachment
@@ -74,6 +75,7 @@ __all__ = [
     'LoginFailure',
     'PendingLoginFailure',
     'SSOBrowserSession',
+    'LDAPAccountRevocation',
     'SpeakerSnippet',
     # Recording models
     'Recording',

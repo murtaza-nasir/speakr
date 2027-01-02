@@ -4164,6 +4164,7 @@
       "noLocalPassword": "Ce compte n'a pas de mot de passe. Pour en définir un, utilisez « Mot de passe oublié » sur la page de connexion.",
       "ldapGroupNotAllowed": "Votre compte n'appartient à aucun groupe autorisé à se connecter.",
       "ldapSignInRefused": "La connexion avec ce compte de l'annuaire n'est pas possible. Contactez un administrateur.",
+      "ldapAccountRevoked": "Ce compte a été supprimé et ne peut plus se connecter avec LDAP.",
       "passwordFieldsRequired": "Les deux champs de mot de passe sont requis.",
       "passwordLoginDisabled": "Connectez-vous avec le SSO. La connexion par mot de passe est désactivée.",
       "passwordManagementDisabled": "Les mots de passe ne peuvent pas être modifiés ici. Connectez-vous avec le SSO.",
