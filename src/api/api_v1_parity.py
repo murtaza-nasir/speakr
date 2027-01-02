@@ -16,9 +16,11 @@ from flask_login import current_user, login_required
 from src.auth.sso_native_codes import (  # noqa: F401
     _native_auth_dir,
     consume_native_sso_code,
+    consume_native_sso_code_claims,
     is_native_server_sso_allowed,
     issue_native_sso_code,
     is_valid_native_redirect,
+    native_sso_claims_match_user,
 )
 from src.database import db
 from src.models import User
@@ -494,12 +496,13 @@ def register_parity_routes(bp, require_scope, rate_limit, public_route, openapi_
         expires_in_days, scopes_value, params_error = _native_token_request_params(data)
         if params_error:
             return params_error
-        user_id = consume_native_sso_code(data.get('code'), data.get('code_verifier'), data.get('redirect_uri'))
-        if user_id is None:
+        claims = consume_native_sso_code_claims(
+            data.get('code'), data.get('code_verifier'), data.get('redirect_uri'))
+        if claims is None:
             return jsonify({'error': translate('server.flash.ssoLoginFailed'), 'code': 'invalid_sso_code'}), 401
-        user = db.session.get(User, user_id)
-        if not user:
-            return jsonify({'error': translate('server.flash.userNotFound'), 'code': 'invalid_sso_code'}), 401
+        user = db.session.get(User, claims['user_id'])
+        if not native_sso_claims_match_user(claims, user):
+            return jsonify({'error': translate('server.flash.ssoLoginFailed'), 'code': 'invalid_sso_code'}), 401
         if approval_pending(user):
             return jsonify({'error': translate('server.flash.loginPendingApproval'), 'code': 'pending_approval'}), 403
         return _issue_native_token_response(user, token_name, method='sso',

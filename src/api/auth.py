@@ -721,6 +721,8 @@ def sso_callback():
         if (is_native_server_sso_allowed()
                 and is_valid_pkce_challenge(native_challenge)
                 and is_valid_native_redirect(native_redirect)):
+            # The profile, SSO identity and admin mapping above are committed;
+            # the code snapshots this account's identity and session version.
             code = issue_native_sso_code(user.id, native_challenge, native_redirect)
             resp = redirect(f'{native_redirect}?code={code}')
             resp.headers['Cache-Control'] = 'no-store'
