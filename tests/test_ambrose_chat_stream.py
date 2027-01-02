@@ -260,6 +260,27 @@ def test_citation_numbers_continue(world):
     assert _read_chat(chat_id).citation_next == 8
 
 
+def test_citation_next_stays_within_the_integer_limit(world):
+    from src.services import ambrose_chats as chats
+    chat_id = _make_chat(world, citation_next=1)
+    user_id, assistant_id = _add_turn(chat_id)
+    events = [
+        {'source': {'marker': '[S3 "fixed"]', 'segment_index': 3,
+                    'start_time': 10.0, 'speaker': 'Dana', 'verified': True}},
+        {'delta': 'Done [S3 "fixed"].'},
+        {'end_of_stream': True},
+    ]
+    recorder = ChatTurnRecorder(
+        app, chat_id, assistant_id, world['user'], 'recording',
+        prior_citation_next=chats.MAX_CITATION_NEXT + 50,
+        user_message_id=user_id, user_seq=1, assistant_seq=2,
+        title='Saved', title_source='auto')
+    out = _collect(recorder, FakeEvents(events))
+    assert out[-1]['status'] == 'complete'
+    assert json.loads(_read_message(assistant_id).sources_json) == []
+    assert _read_chat(chat_id).citation_next == chats.MAX_CITATION_NEXT
+
+
 def test_partial_flush_on_pending_chars_and_interval(world, monkeypatch):
     clock = [100.0]
     monkeypatch.setattr(stream_mod, 'time', SimpleNamespace(monotonic=lambda: clock[0]))

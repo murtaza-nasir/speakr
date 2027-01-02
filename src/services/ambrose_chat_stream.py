@@ -428,7 +428,7 @@ class ChatTurnRecorder:
             row.status = status
             row.error_code = error_code
             row.finished_at = now
-            chat.citation_next = max(chat.citation_next or 1, next_number)
+            chat.citation_next = min(chats.MAX_CITATION_NEXT, max(chat.citation_next or 1, next_number))
             session.commit()
             return status
 

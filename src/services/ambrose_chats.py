@@ -19,6 +19,7 @@ from src.models import AmbroseChat, AmbroseChatMessage, AmbroseChatRecording, Re
 from src.services.assistant_events import FilterError, checked_filters
 from src.services.citations import CITE_RE
 from src.utils import system_settings
+from src.utils.request_body import DB_INT_MAX
 from src.utils.search import text_contains
 
 logger = logging.getLogger(__name__)
@@ -33,6 +34,12 @@ MAX_SPEAKER_NAME = 200
 HEARTBEAT_SECONDS = 20
 STREAM_DEAD_SECONDS = 90
 MAX_SOURCES = 100
+# citation_next is a 32-bit integer with the next free source number, so an
+# assigned source stays one below it and the next value still fits.
+MAX_CITED_SOURCE_N = DB_INT_MAX - 1
+MAX_CITATION_NEXT = DB_INT_MAX
+# An imported source leaves room for one full answer of future citations.
+MAX_IMPORTED_SOURCE_N = MAX_CITED_SOURCE_N - MAX_SOURCES
 TITLE_MAX = 120
 MAX_HISTORY_DAYS = 36500  # a larger number of days has no date
 AUTO_TITLE_MAX = 72
@@ -755,12 +762,14 @@ def number_citation_sources(content, observed_sources, prior_next=1):
     listed once per quote and a recording once; both kinds share one order,
     that of their first place in the answer.
     """
+    prior_next = max(1, min(prior_next, MAX_CITATION_NEXT))
+    room = max(0, min(MAX_SOURCES, MAX_CITED_SOURCE_N - prior_next + 1))
     observed = {source['marker']: source for source in observed_sources}
     found = [(match.start(), 'segment', match) for match in CITE_RE.finditer(content)]
     found += [(match.start(), 'library', match) for match in _LIBRARY_RE.finditer(content)]
     stored = {}
     for _, kind, match in sorted(found, key=lambda item: item[0]):
-        if len(stored) >= MAX_SOURCES:
+        if len(stored) >= room:
             break
         number = prior_next + len(stored)
         if kind == 'segment':
@@ -775,7 +784,7 @@ def number_citation_sources(content, observed_sources, prior_next=1):
             seconds = int(match.group(4)) if match.group(4) else _stated_seconds(match.group(1))
             stored.setdefault(('library', match.group(3)), {
                 'n': number, 'kind': 'library', 'recording_id': int(match.group(3)), 'seconds': seconds})
-    return list(stored.values()), prior_next + len(stored)
+    return list(stored.values()), min(MAX_CITATION_NEXT, prior_next + len(stored))
 
 
 def auto_title(question):

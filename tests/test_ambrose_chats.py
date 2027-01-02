@@ -199,6 +199,26 @@ def test_citation_order_is_single_pass_and_skips_unknown_markers(case):
         assert next_n == 3
 
 
+def test_citation_numbers_stop_below_the_integer_limit(case):
+    observed = [
+        {'marker': '[S1 "first"]', 'segment_index': 1, 'start_time': 1.0,
+         'end_time': 2.0, 'speaker': None, 'verified': False},
+        {'marker': '[S2 "second"]', 'segment_index': 2, 'start_time': 2.0,
+         'end_time': 3.0, 'speaker': None, 'verified': False},
+    ]
+    content = 'One [S1 "first"], two [S2 "second"].'
+    last_number = chats.MAX_CITED_SOURCE_N
+    stored, next_n = chats.number_citation_sources(content, observed, prior_next=last_number)
+    assert [source['n'] for source in stored] == [last_number]
+    assert next_n == chats.MAX_CITATION_NEXT
+    saturated, saturated_next = chats.number_citation_sources(
+        content, observed, prior_next=chats.MAX_CITATION_NEXT)
+    assert saturated == [] and saturated_next == chats.MAX_CITATION_NEXT
+    clamped, clamped_next = chats.number_citation_sources(
+        content, observed, prior_next=chats.MAX_CITATION_NEXT + 50)
+    assert clamped == [] and clamped_next == chats.MAX_CITATION_NEXT
+
+
 def test_long_runs_of_brackets_are_read_in_linear_time():
     import time
     started = time.monotonic()
