@@ -4177,6 +4177,7 @@
       "registrationRestricted": "El registro está restringido. Póngase en contacto con su administrador.",
       "resetLinkInvalid": "El enlace para restablecer la contraseña no es válido o ha caducado.",
       "ssoAlreadyLinked": "Esta cuenta SSO ya está vinculada a otro usuario.",
+      "ssoAlreadyLinkedUnlinkFirst": "Esta cuenta ya está vinculada a SSO. Desvincúlela antes de vincular otra identidad.",
       "ssoClientFailed": "No se pudo iniciar SSO. Revise los registros del servidor.",
       "ssoLinkUserNotFound": "No se pudo vincular la cuenta: usuario no encontrado.",
       "ssoLinked": "Cuenta SSO vinculada.",

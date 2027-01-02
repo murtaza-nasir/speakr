@@ -4177,6 +4177,7 @@
       "registrationRestricted": "Les inscriptions sont restreintes. Contactez votre administrateur.",
       "resetLinkInvalid": "Le lien de réinitialisation du mot de passe est invalide ou a expiré.",
       "ssoAlreadyLinked": "Ce compte SSO est déjà lié à un autre utilisateur.",
+      "ssoAlreadyLinkedUnlinkFirst": "Ce compte est déjà lié au SSO. Dissociez-le avant de lier une autre identité.",
       "ssoClientFailed": "Impossible de démarrer le SSO. Consultez les journaux du serveur.",
       "ssoLinkUserNotFound": "Impossible de lier le compte : utilisateur introuvable.",
       "ssoLinked": "Compte SSO lié.",
