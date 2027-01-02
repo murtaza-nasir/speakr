@@ -8,7 +8,7 @@ An OIDC identity provider that reads the directory (Keycloak, Authentik, Microso
 
 - **No multi-factor authentication.** A direct bind checks a login and a password only. Multi-factor authentication and conditional access that an identity provider enforces are bypassed.
 - **Passwords pass through Speakr.** The password is typed into the Speakr sign-in form and is sent by the Speakr server to the directory. No password is stored and no password is written to a log, but it is held in the memory of the server for the length of the sign-in. With SSO, no password reaches Speakr.
-- **Removed users keep their access until the next check.** A person who is removed from the directory or taken out of the allowed groups can no longer sign in. An open browser session and the API tokens of the account are refused after the next [directory check](#directory-check), which runs once an hour by default. The same applies to an account that is disabled in Active Directory or past its expiry date there. Other directories have no common attributes for this, so a disabled account there is turned off only when its entry is removed or taken out of the allowed groups. To end the access of an account at once, delete the account or its tokens in **Admin > Users**.
+- **Removed users keep their access until the next check.** A person who is removed from the directory or taken out of the allowed groups can no longer sign in. An open browser session and the API tokens of the account are refused after the next [directory check](#directory-check), which runs once an hour by default. The same applies to an account that is disabled in Active Directory or past its expiry date there. Other directories have no common attributes for this, so a disabled account there is turned off only when its entry is removed or taken out of the allowed groups. To end the access of an account at once, delete the account or its tokens in **Admin > Users**. Deleting an LDAP-linked account also leaves a durable local block for its directory identity, so later LDAP sign-ins with that entry are refused also while `LDAP_AUTO_REGISTER=true`.
 
 ## How a sign-in works
 
@@ -113,8 +113,11 @@ The Speakr account of a directory entry is found in this order:
 
 Name and email address of the account are updated from the directory at each LDAP sign-in. An email address that another Speakr account already has is not taken over: the stored address is kept and a warning is logged.
 
+Deleting an account that is linked to the directory leaves a row for its stable directory ID in `ldap_account_revocation`. Later LDAP sign-ins of that entry are refused with a message that the account was deleted, also when `LDAP_AUTO_REGISTER=true` and whether or not another Speakr account has the email address of the entry; no account is created, linked or updated. The block stays until its row is removed from `ldap_account_revocation`.
+
 A sign-in is refused, with the cause in the log, in these cases:
 
+- The directory entry belongs to an account that was deleted in **Admin > Users**. The local block is checked after the directory accepted the password and the group rules passed; see [Accounts](#accounts).
 - `LDAP_LINK_BY_EMAIL=false` and an account with the email address of the entry exists. No second account with that address can be created.
 - The account with that email address is linked to SSO. An LDAP sign-in would be a second way in that bypasses the identity provider. Unlink SSO on the Account page of that account first if LDAP is the intended sign-in.
 - The account with that email address is linked to another directory entry.
@@ -164,7 +167,7 @@ Nothing is changed for these accounts and cases:
 - accounts that are not linked to the directory (local accounts, SSO accounts without a directory entry);
 - the last administrator who can use Speakr, and the account of `ADMIN_USERNAME`;
 - a directory that cannot be reached or that refuses the service account. The next check is done after the usual interval;
-- an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. An error is logged in this case. To remove the access of the last linked account, delete the account in **Admin > Users**;
+- an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. An error is logged in this case. To remove the access of the last linked account, delete the account in **Admin > Users**; this also blocks its directory identity at later LDAP sign-ins;
 - administrators under `LDAP_ADMIN_GROUPS`, when no entry has any group.
 
 The mark of a turned-off account has effect only while LDAP is on. After LDAP is turned off, such an account can sign in again as described under [Moving an existing installation to LDAP](#moving-an-existing-installation-to-ldap). Its API tokens are refused until that sign-in. With `LDAP_SYNC_MINUTES=0`, the accounts are not checked, and the rules of a sign-in still apply at each LDAP sign-in.

@@ -4164,6 +4164,7 @@
       "noLocalPassword": "Esta cuenta no tiene contraseña. Para establecer una, use «¿Olvidó su contraseña?» en la página de inicio de sesión.",
       "ldapGroupNotAllowed": "Su cuenta no pertenece a ningún grupo autorizado a iniciar sesión.",
       "ldapSignInRefused": "No es posible iniciar sesión con esta cuenta del directorio. Póngase en contacto con un administrador.",
+      "ldapAccountRevoked": "Esta cuenta se eliminó y ya no puede iniciar sesión con LDAP.",
       "passwordFieldsRequired": "Ambos campos de contraseña son obligatorios.",
       "passwordLoginDisabled": "Inicie sesión con SSO. El inicio de sesión con contraseña está desactivado.",
       "passwordManagementDisabled": "Las contraseñas no se pueden cambiar aquí. Inicie sesión con SSO.",

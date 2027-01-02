@@ -4164,6 +4164,7 @@
       "noLocalPassword": "此账户没有密码。如需设置，请在登录页面使用“忘记密码”。",
       "ldapGroupNotAllowed": "您的账户不属于任何允许登录的组。",
       "ldapSignInRefused": "无法使用此目录账户登录。请联系管理员。",
+      "ldapAccountRevoked": "此账户已被删除，无法再使用 LDAP 登录。",
       "passwordFieldsRequired": "两个密码字段均为必填项。",
       "passwordLoginDisabled": "请使用 SSO 登录。密码登录已关闭。",
       "passwordManagementDisabled": "无法在此更改密码。请使用 SSO 登录。",
