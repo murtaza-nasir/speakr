@@ -90,6 +90,7 @@ def provider(monkeypatch):
 def settings(monkeypatch):
     """SSO on, the three settings from .env (rows hold no value)."""
     monkeypatch.setenv("ENABLE_SSO", "true")
+    monkeypatch.setenv("SSO_PROVIDER_NAME", "SSO")
     monkeypatch.setenv("SSO_DISCOVERY_URL", DISCOVERY)
     monkeypatch.setenv("SSO_API_TOKENS_ENABLED", "true")
     monkeypatch.setenv("SSO_API_ALLOWED_CLIENTS", f"{CLIENT}, mailr-client")

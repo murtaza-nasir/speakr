@@ -247,18 +247,19 @@ Two kinds of account keep their earlier access: accounts whose email address was
 
 The sign-in is refused, and nothing is changed, in these cases:
 
-- The account is linked to another SSO identity. An exception is a sign-in from Microsoft Entra ID with the same tenant and object ID, which are unchanged when the app registration is replaced. For a move to another identity provider, set `SSO_RELINK_BY_EMAIL=true` until every user has signed in once, and remove it afterwards.
+- The account is linked to another SSO identity. An account is identified by its subject together with its provider and issuer, so a subject from another provider or issuer is not accepted for it even when the email address is unverified. An exception is a sign-in from Microsoft Entra ID with the same tenant and object ID, which are unchanged when the app registration is replaced, provided the provider and issuer stay the same. For a move to another identity provider or issuer, set `SSO_RELINK_BY_EMAIL=true` until every user has signed in once, and remove it afterwards; the email address must still pass verification, and the issuer is updated. Accounts linked before the issuer was stored match by provider and get the issuer filled at their next sign-in.
 - The account belongs to the LDAP directory and `LDAP_ENABLED` is `true`.
 
 ## Linking existing users
 
 - In **Account > Sign-in & security**, click **Link {PROVIDER} account** while logged in.
 - If the SSO subject is already linked to another user, the link is rejected.
+- Linking stores the provider, issuer and subject of the sign-in. A sign-in without Microsoft Entra ID `tid` and `oid` claims removes an object ID left by an earlier link, so it cannot be used by access tokens of another provider.
 - Linking and unlinking require a browser sign-in. A request with an API token gets `403`.
 
 ## Unlinking SSO
 
-Users can unlink their SSO account from **Account > Sign-in & security** by clicking **Unlink {PROVIDER} account**. This removes the SSO association while keeping the local account intact.
+Users can unlink their SSO account from **Account > Sign-in & security** by clicking **Unlink {PROVIDER} account**. This removes the SSO association (provider, issuer, subject and any Entra object ID) while keeping the local account intact.
 
 **Important:** Users who created their account via SSO (and have no password set) must first set a password before unlinking. Otherwise they would be locked out of their account.
 
@@ -320,9 +321,9 @@ Every check must pass:
 2. `iss` equals the issuer in the discovery document. With `SSO_EXPECTED_ISSUER` set in `.env`, the discovery document must name that issuer, or every access token is refused. Without the setting, the issuer of the document is used as it is, and a warning is written to the log when it differs from the address of `SSO_DISCOVERY_URL`.
 3. `exp` is in the future, and `nbf` and `iat` are not in the future. A clock difference of up to 60 seconds is allowed.
 4. The client of the token is in `sso_api_allowed_clients`. For a token whose header has `typ` set to `at+jwt` or `application/at+jwt` (RFC 9068), the client is the `client_id` claim, which is then required; `aud` and `azp` are not used. For any other JWT, the client is named by `aud` (a string or a list) or `azp`, and a token that carries `nonce` or `at_hash` is refused, because those claims mark an ID token. When such a token names more than one allowed client, the client is `azp` if `azp` is allowed, else the first allowed entry of `aud`. The scopes and the permission to exchange are those of that one client: another client that is only listed in `aud` adds nothing.
-5. `sub` equals the SSO subject of an existing, active Speakr account. The subject is stored when the user first signs in to Speakr with SSO or links SSO under **Account > Sign-in & security**. The email address is never used to find an account. When no account has that subject, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
+5. `sub` equals the SSO subject of an existing, active Speakr account, and that account is linked to the configured provider (`SSO_PROVIDER_NAME`) and to the issuer of the token. The subject, provider and issuer are stored when the user signs in to Speakr with SSO or links SSO under **Account > Sign-in & security**. An account from before the issuer was stored matches by provider and gets the issuer filled at its next SSO sign-in. The email address is never used to find an account. When no account matches the subject for that provider and issuer, the token is refused, as described in [Accounts that do not exist yet](#accounts-that-do-not-exist-yet).
 
-    With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr. They are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID.
+    With `sso_api_subject_claim` set to `oid`, a token whose `sub` matches no account is matched by its `tid` and `oid` claims. Both claims must equal the tenant ID and object ID that were stored at the last SSO sign-in to Speakr, and the account must still be linked to the same provider and issuer. The claims are stored only when the ID token of the sign-in has both claims, as with Microsoft Entra ID; a later sign-in or link without them clears the stored object ID.
 
 While `REGISTRATION_REQUIRES_APPROVAL` is on, the access token of an account that is pending administrator approval is refused like an invalid token (`401`) and cannot be exchanged for an API token.
 
@@ -345,7 +346,7 @@ With `sso_api_exchange_provisioning` on, the token exchange creates the account 
 - The domain of the email address is allowed by `SSO_ALLOWED_DOMAINS`.
 - No Speakr account has this email address, or the Microsoft Entra ID object ID of the token. An existing account is never linked at the exchange, whatever the account is linked to.
 
-The new account stores the subject of the token, and the tenant ID and object ID of Microsoft Entra ID when the token has `tid` and `oid`. The default quota and the defaults for new users apply, and the admin right is taken from `SSO_ADMIN_GROUPS`. The creation is recorded in the [audit log](audit-log.md) as `auth.sso.provisioned` with the client ID. With `REGISTRATION_REQUIRES_APPROVAL=true`, the account is created pending, no API token is given, and the exchange is refused until an administrator approves the account.
+The new account stores the provider, issuer and subject of the token, and the tenant ID and object ID of Microsoft Entra ID when the token has `tid` and `oid`. The default quota and the defaults for new users apply, and the admin right is taken from `SSO_ADMIN_GROUPS`. The creation is recorded in the [audit log](audit-log.md) as `auth.sso.provisioned` with the client ID. With `REGISTRATION_REQUIRES_APPROVAL=true`, the account is created pending, no API token is given, and the exchange is refused until an administrator approves the account.
 
 The refusals of the exchange:
 

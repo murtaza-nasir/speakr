@@ -37,6 +37,7 @@ from src.auth.sso import (
     get_sso_client,
     create_or_update_sso_user,
     record_object_id,
+    resolve_sso_issuer,
     resolve_userinfo,
     update_user_profile_from_claims,
     GroupClaimUnavailable,
@@ -669,6 +670,7 @@ def sso_callback():
 
         update_user_profile_from_claims(target_user, userinfo)
         target_user.sso_provider = cfg.get('provider_name', 'SSO')
+        target_user.sso_issuer = resolve_sso_issuer(userinfo, cfg)
         target_user.sso_subject = subject
         record_object_id(target_user, userinfo)
         audit.record_in_tx('auth.sso.linked', target_user_id=target_user.id)
@@ -808,6 +810,7 @@ def sso_unlink():
         return redirect(url_for('auth.account'))
 
     current_user.sso_provider = None
+    current_user.sso_issuer = None
     current_user.sso_subject = None
     current_user.sso_object_id = None
     audit.record_in_tx('auth.sso.unlinked')

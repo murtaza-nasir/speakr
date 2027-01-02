@@ -202,7 +202,7 @@ def test_a_refused_sso_sign_in_changes_nothing(made, monkeypatch, linked):
     monkeypatch.setenv('SSO_DEFAULT_NAME_CLAIM', 'name')
     subject, tenant, oid = f'sub-{uuid.uuid4().hex}', str(uuid.uuid4()), str(uuid.uuid4())
     uid, email = _user(made, False, name='Before', **(
-        {'sso_provider': 'Test', 'sso_subject': subject} if linked else {}))
+        {'sso_provider': 'SSO', 'sso_subject': subject} if linked else {}))
     # The object ID is held by another account and stays there
     holder, _ = _user(made, True, sso_object_id=f'{tenant}:{oid}')
     _token(uid)

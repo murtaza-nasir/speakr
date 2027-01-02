@@ -1036,6 +1036,14 @@ def _run_migrations(app, engine):
         run_once(engine, '0028_sso_browser_sessions',
                  lambda eng: _add_sso_browser_session_schema(eng, app), logger=app.logger)
 
+    with _migration_section(app, failures, "sso identity issuer"):
+        # Issuer of the SSO identity linked to the account; existing accounts
+        # keep NULL and get it from their next SSO sign-in (src/auth/sso.py).
+        run_once(engine, '0030_user_sso_issuer',
+                 lambda eng: add_column_if_not_exists(eng, 'user', 'sso_issuer', 'VARCHAR(255)',
+                                                      logger=app.logger),
+                 logger=app.logger)
+
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)
         try:

@@ -826,3 +826,66 @@ def test_refused_access_token_is_recorded_in_the_audit_log(groups):
         rows = rows_after(start, event="auth.login.failed")
         assert [(r.target_user_id, r.outcome, r.details) for r in rows] == [
             (uid, "failed", {"reason": "sso_group_not_allowed", "method": "sso_token"})]
+
+
+# --- Provider and issuer identity ----------------------------------------------
+
+def test_access_token_accepts_a_legacy_account_without_an_issuer(world):
+    uid, sub, username = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        assert user.sso_provider == "SSO" and user.sso_issuer is None
+    resp = _me(world, world["provider"].token(sub))
+    assert resp.status_code == 200 and resp.get_json()["username"] == username
+
+
+def test_access_token_is_refused_for_an_account_of_another_provider(world):
+    uid, sub, _ = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_provider = "Keycloak"
+        db.session.commit()
+    assert _me(world, world["provider"].token(sub)).status_code == 401
+
+
+def test_access_token_is_refused_for_an_account_of_another_issuer(world):
+    uid, sub, _ = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_issuer = "https://other.example.test"
+        db.session.commit()
+    assert _me(world, world["provider"].token(sub)).status_code == 401
+
+
+def test_access_token_accepts_a_stored_issuer_with_a_trailing_slash(world):
+    uid, sub, username = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_issuer = ISSUER + "/"
+        db.session.commit()
+    resp = _me(world, world["provider"].token(sub))
+    assert resp.status_code == 200 and resp.get_json()["username"] == username
+
+
+@pytest.mark.parametrize("mismatch", ["provider", "issuer"])
+def test_exchange_refuses_a_subject_of_another_provider_or_issuer_without_provisioning(world, mismatch):
+    uid, sub, _ = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        if mismatch == "provider":
+            user.sso_provider = "Keycloak"
+        else:
+            user.sso_issuer = "https://other.example.test"
+        db.session.commit()
+        before = User.query.count()
+    world["settings"].setenv("SSO_API_EXCHANGE_PROVISIONING", "true")
+    fresh = f"other-{secrets.token_hex(6)}@example.test"
+    token = _mailr(world, sub, email=fresh, email_verified=True,
+                   preferred_username=f"u{secrets.token_hex(4)}", name="Other")
+    resp = _exchange(world, token, name="sync")
+    assert resp.status_code == 409 and resp.get_json()["code"] == "sso_link_required"
+    with app.app_context():
+        assert User.query.count() == before
+        assert User.query.filter_by(email=fresh).first() is None
+        assert User.query.filter_by(sso_subject=sub).one().id == uid
+        assert APIToken.query.filter_by(user_id=uid).count() == 0

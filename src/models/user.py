@@ -35,6 +35,11 @@ class User(db.Model, UserMixin):
     email = db.Column(db.String(120), unique=True, nullable=False)
     password = db.Column(db.String(60), nullable=True)
     sso_provider = db.Column(db.String(100), nullable=True)
+    # Issuer ("iss") of the provider that linked sso_subject and sso_object_id.
+    # NULL for accounts linked before migration 0030; those keep matching by
+    # provider and get the issuer filled at their next SSO sign-in
+    # (src/auth/sso.py).
+    sso_issuer = db.Column(db.String(255), nullable=True)
     sso_subject = db.Column(db.String(255), unique=True, nullable=True)
     # "<tid>:<oid>" from the ID token of the SSO sign-in, when the provider
     # sends both claims (Microsoft Entra ID). Matched for SSO access tokens

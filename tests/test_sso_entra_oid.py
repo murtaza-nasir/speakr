@@ -161,7 +161,7 @@ def signin(settings):
     yield made
     with app.app_context():
         db.session.rollback()
-        for uid in made:
+        for uid in dict.fromkeys(made):
             obj = db.session.get(User, uid)
             if obj is not None:
                 db.session.delete(obj)
@@ -201,6 +201,62 @@ def test_sign_in_moves_the_object_key_from_another_account(signin):
     assert second != first and key == f"t:o-{n}"
     with app.app_context():
         assert db.session.get(User, first).sso_object_id is None
+
+
+def test_sign_in_without_an_object_key_clears_a_stale_object_id(signin):
+    n = secrets.token_hex(4)
+    sub = f"s-{n}"
+    uid, key = _sign_in(signin, sub=sub, email=f"e-{n}@local.test", email_verified=True,
+                        tid="old-tid", oid=f"old-oid-{n}")
+    assert key == f"old-tid:old-oid-{n}"
+    again, key = _sign_in(signin, sub=sub)
+    assert again == uid and key is None
+    with app.app_context():
+        user = db.session.get(User, uid)
+        assert user.sso_object_id is None
+        assert (user.sso_provider, user.sso_issuer, user.sso_subject) == ("SSO", ISSUER, sub)
+
+
+def test_email_link_without_an_object_key_clears_a_stale_object_id(signin):
+    n = secrets.token_hex(4)
+    sub = f"new-{n}"
+    email = f"e-{n}@local.test"
+    with app.app_context():
+        local = User(username=f"local-{n}", email=email, password="x",
+                     sso_object_id=f"old-tid:old-oid-{n}")
+        db.session.add(local)
+        db.session.commit()
+        uid = local.id
+        signin.append(uid)
+    linked, key = _sign_in(signin, sub=sub, email=email, email_verified=True)
+    assert linked == uid and key is None
+    with app.app_context():
+        user = db.session.get(User, uid)
+        assert (user.sso_provider, user.sso_issuer, user.sso_subject, user.sso_object_id) == (
+            "SSO", ISSUER, sub, None)
+
+
+@pytest.mark.parametrize("mismatch", ["provider", "issuer"])
+def test_oid_fallback_is_refused_for_another_provider_or_issuer(entra, mismatch):
+    uid = _alice(entra)[0]
+    with app.app_context():
+        user = db.session.get(User, uid)
+        if mismatch == "provider":
+            user.sso_provider = "Keycloak"
+        else:
+            user.sso_issuer = "https://other.example.test"
+        db.session.commit()
+    assert _me(entra, _api_token(entra)).status_code == 401
+
+
+def test_oid_fallback_accepts_a_stored_issuer_with_a_trailing_slash(entra):
+    uid, _, username = _alice(entra)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_issuer = ISSUER + "/"
+        db.session.commit()
+    resp = _me(entra, _api_token(entra))
+    assert resp.status_code == 200 and resp.get_json()["username"] == username
 
 
 # --- Group rules (#839) ----------------------------------------------------------

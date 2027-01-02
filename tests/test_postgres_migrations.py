@@ -121,7 +121,7 @@ class TestDatabaseMigrations(unittest.TestCase):
                 'id', 'username', 'email', 'password',
                 'transcription_language', 'output_language', 'ui_language',
                 'summary_prompt', 'extract_events', 'name', 'job_title',
-                'company', 'diarize', 'sso_provider', 'sso_subject',
+                'company', 'diarize', 'sso_provider', 'sso_issuer', 'sso_subject',
                 'can_share_publicly', 'monthly_token_budget',
                 'monthly_transcription_budget', 'email_verified',
                 'auto_speaker_labelling', 'auto_summarization',
@@ -163,6 +163,20 @@ class TestDatabaseMigrations(unittest.TestCase):
             for table, names in added.items():
                 for name in names:
                     self.assertIn(name, self._get_column_names(table), f"{table}.{name}")
+
+    def test_sso_issuer_column_is_added_to_an_existing_database(self):
+        """An existing user table without sso_issuer gets it at the next start."""
+        from sqlalchemy import text
+        with self.app.app_context():
+            self.assertIn('sso_issuer', self._get_column_names('user'))
+            with db.engine.connect() as conn:
+                conn.execute(text('ALTER TABLE "user" DROP COLUMN sso_issuer'))
+                conn.execute(text("DELETE FROM schema_migrations "
+                                  "WHERE migration_id = '0030_user_sso_issuer'"))
+                conn.commit()
+            self.assertNotIn('sso_issuer', self._get_column_names('user'))
+            initialize_database(self.app)
+            self.assertIn('sso_issuer', self._get_column_names('user'))
 
     def test_tag_migration_columns(self):
         """Verify columns added by migrations exist on the tag table."""
