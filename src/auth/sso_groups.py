@@ -154,8 +154,9 @@ def sync_admin(user, claims):
     """Set the admin right of ``user`` from SSO_ADMIN_GROUPS and commit.
 
     Nothing changes when the setting is unset. The admin right is never
-    taken from the last administrator or from the administrator of
-    ADMIN_USERNAME. Returns True when it changed."""
+    taken from the last administrator or from the bootstrap administrator
+    marked at creation (account_approval.is_bootstrap_admin). Returns True
+    when it changed."""
     admins = admin_groups()
     if not admins:
         return False
@@ -178,7 +179,7 @@ def set_admin_from_membership(user, wanted, *, source, label, setting):
 
     ``wanted`` says whether the identity is in the administrator groups.
     The admin right is never taken from the last administrator who can use
-    the account, nor from the bootstrap administrator of ADMIN_USERNAME
+    the account, nor from the bootstrap administrator marked at creation
     (account_approval.is_bootstrap_admin). Shared by
     SSO_ADMIN_GROUPS and LDAP_ADMIN_GROUPS (src/auth/ldap_signin.py);
     ``source`` is written to the audit event, ``label`` and ``setting`` to
@@ -193,8 +194,9 @@ def set_admin_from_membership(user, wanted, *, source, label, setting):
         return False
     if current and not wanted:
         if is_bootstrap_admin(user):
-            logger.warning("%s admin mapping: user %s is outside %s but is the administrator of "
-                           "ADMIN_USERNAME; the admin right was kept", label, user.id, setting)
+            logger.warning("%s admin mapping: user %s is outside %s but is the bootstrap "
+                           "administrator (ADMIN_USERNAME); the admin right was kept",
+                           label, user.id, setting)
             return False
         if other_admins(user) == 0:
             logger.warning("%s admin mapping: user %s is outside %s but is the last "

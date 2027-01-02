@@ -521,10 +521,13 @@ def admin_update_user(user_id):
         except (TypeError, ValueError):
             return jsonify(api_error('invalid_storage_quota')), 400
     # A token can expire or be revoked; a password, an email address (which
-    # receives the reset link) and the administrator right remain.
+    # receives the reset link), the administrator right and the username of
+    # the bootstrap administrator remain.
+    from src.services.account_approval import is_bootstrap_admin
     if (data.get('password')
             or (flags.get('is_admin') and not user.is_admin)
-            or ('email' in data and User.normalize_email(data['email']) != user.email)):
+            or ('email' in data and User.normalize_email(data['email']) != user.email)
+            or ('username' in data and data['username'] != user.username and is_bootstrap_admin(user))):
         refusal = browser_session_refusal()
         if refusal:
             return refusal

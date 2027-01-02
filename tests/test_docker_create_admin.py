@@ -8,6 +8,7 @@ only; self-registration keeps the full check.
 
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -51,12 +52,19 @@ def empty_database():
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _run(empty_database, email):
+def _run(empty_database, email, query=None):
     work = tempfile.mkdtemp(prefix="speakr-admin-")
     try:
         shutil.copy(empty_database, f"{work}/t.db")
-        return subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=_env(work, email),
+        done = subprocess.run([sys.executable, "scripts/docker_create_admin.py"], cwd=ROOT, env=_env(work, email),
                               capture_output=True, text=True, timeout=300)
+        if query is None:
+            return done
+        con = sqlite3.connect(f"{work}/t.db")
+        try:
+            return done, con.execute(query).fetchone()
+        finally:
+            con.close()
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -70,3 +78,10 @@ def test_a_malformed_admin_address_is_still_rejected(empty_database):
     done = _run(empty_database, "not-an-address")
     assert done.returncode == 1
     assert "Invalid email" in done.stdout
+
+
+def test_the_created_admin_is_marked_as_bootstrap_administrator(empty_database):
+    done, row = _run(empty_database, "admin@example.com",
+                     "SELECT is_admin, bootstrap_admin FROM user WHERE username = 'admin'")
+    assert done.returncode == 0, done.stdout[-800:] + done.stderr[-800:]
+    assert row == (1, 1)

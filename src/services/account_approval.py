@@ -48,19 +48,13 @@ def is_bootstrap_admin(user) -> bool:
     """Whether ``user`` is the administrator created from ADMIN_USERNAME and
     ADMIN_EMAIL at startup (scripts/docker_create_admin.py).
 
-    The username must be ADMIN_USERNAME and, when ADMIN_EMAIL is set, the
-    email address must be ADMIN_EMAIL, so that an account of the provider or
-    the directory that took the same username is not mistaken for it. The
-    admin right of this account is never taken by a group rule, and the
+    The account is marked with ``bootstrap_admin`` when it is created, and
+    existing installations mark it at migration 0031, so that renaming the
+    account or changing its email address does not take away its protection.
+    The admin right of this account is never taken by a group rule, and the
     directory check never turns it off: it is the way in when the provider
     or the directory is wrong."""
-    import os
-    from src.models import User
-    username = (os.environ.get('ADMIN_USERNAME') or '').strip()
-    if not username or user is None or user.username != username:
-        return False
-    email = User.normalize_email((os.environ.get('ADMIN_EMAIL') or '').strip())
-    return not email or User.normalize_email(user.email) == email
+    return bool(user is not None and user.bootstrap_admin)
 
 
 def before_setting_change(key, value):

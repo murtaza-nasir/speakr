@@ -148,7 +148,7 @@ LDAP_ALLOWED_GROUPS=CN=Speakr Users,OU=Groups,DC=corp,DC=example,DC=com;Recordin
 
 - Letter case is ignored, as in the directory itself. A CN matches a group of that name in any container, so use the full DN when the same group name exists in more than one place.
 - With `LDAP_ALLOWED_GROUPS` set, a user in none of the groups is refused, also when the Speakr account already exists. A user whose entry has an empty group list is refused as well.
-- With `LDAP_ADMIN_GROUPS` set, the admin right is given or taken away at each LDAP sign-in and at each directory check. The right is never taken from the last administrator, nor from the account of `ADMIN_USERNAME` (the administrator that Speakr creates at the first start). Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `ldap_groups`. A sign-in with a local password changes nothing.
+- With `LDAP_ADMIN_GROUPS` set, the admin right is given or taken away at each LDAP sign-in and at each directory check. The right is never taken from the last administrator, nor from the bootstrap administrator: the account that Speakr creates at the first start from `ADMIN_USERNAME` and `ADMIN_EMAIL`, and that the migration marks on an existing installation. The bootstrap administrator keeps this protection when its username or email address is changed. Each change is recorded in the audit log as `admin.user.role_changed` with `source` set to `ldap_groups`. A sign-in with a local password changes nothing.
 - `LDAP_NESTED_GROUPS=true` (Active Directory) adds the groups that contain the groups of the user, found with one search under `LDAP_GROUP_BASE`.
 
 ## Directory check
@@ -162,7 +162,7 @@ Every `LDAP_SYNC_MINUTES` (default 60), the entry of each account that is linked
 Nothing is changed for these accounts and cases:
 
 - accounts that are not linked to the directory (local accounts, SSO accounts without a directory entry);
-- the last administrator who can use Speakr, and the account of `ADMIN_USERNAME`;
+- the last administrator who can use Speakr, and the bootstrap administrator;
 - a directory that cannot be reached or that refuses the service account. The next check is done after the usual interval;
 - an answer of the directory that would turn off every linked account, also when there is only one: for example after a change of `LDAP_USER_BASE`, a typing error in `LDAP_ALLOWED_GROUPS`, or when the service account cannot read the groups. An error is logged in this case. To remove the access of the last linked account, delete the account in **Admin > Users**;
 - administrators under `LDAP_ADMIN_GROUPS`, when no entry has any group.

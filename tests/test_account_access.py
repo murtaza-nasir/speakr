@@ -41,8 +41,12 @@ def _no_administrators_left():
     """Later tests count the notices of all administrators."""
     with app.app_context():
         before = {i for (i,) in db.session.query(User.id).filter(User.is_admin.is_(True))}
+        bootstrapped = {i for (i,) in db.session.query(User.id).filter(User.bootstrap_admin.is_(True))}
     yield
     with app.app_context():
+        for user in User.query.filter(User.bootstrap_admin.is_(True)):
+            if user.id not in bootstrapped:
+                user.bootstrap_admin = False
         for user in User.query.filter(User.is_admin.is_(True)):
             if user.id not in before:
                 user.is_admin = False
@@ -307,6 +311,64 @@ def test_a_token_still_manages_ordinary_accounts():
     changed = client.put(f"/admin/users/{made.get_json()['id']}", headers=token, json={
         'email': f'{name}@LOCAL.test', 'is_admin': False, 'storage_quota_mb': 5})
     assert changed.status_code == 200 and changed.get_json()['storage_quota_mb'] == 5
+
+
+def test_a_token_cannot_change_the_identity_of_the_bootstrap_administrator():
+    uid, email = _account(is_admin=True)
+    with app.app_context():
+        user = _get(uid)
+        user.bootstrap_admin = True
+        db.session.commit()
+        username = user.username
+    token, client = _token(uid), app.test_client()
+    new_name = f'renamed_{uuid.uuid4().hex[:8]}'
+    for body in ({'username': new_name}, {'email': f'{new_name}@local.test'}):
+        refused = client.put(f'/admin/users/{uid}', headers=token, json=body)
+        assert refused.status_code == 403
+        assert refused.get_json()['code'] == 'browser_session_required'
+    with app.app_context():
+        user = _get(uid)
+        assert (user.username, user.email, user.bootstrap_admin) == (username, email, True)
+    ignored = client.put(f'/admin/users/{uid}', headers=token, json={'bootstrap_admin': False})
+    assert ignored.status_code == 200 and 'bootstrap_admin' not in ignored.get_json()
+    with app.app_context():
+        assert _get(uid).bootstrap_admin is True
+
+
+def test_a_browser_session_can_change_the_bootstrap_administrator_identity():
+    uid, email = _account(is_admin=True)
+    with app.app_context():
+        user = _get(uid)
+        user.bootstrap_admin = True
+        db.session.commit()
+    client = _sign_in(email)
+    new_name = f'renamed_{uuid.uuid4().hex[:8]}'
+    new_email = f'{new_name}@local.test'
+    changed = client.put(f'/admin/users/{uid}', json={
+        'username': new_name, 'email': new_email.upper()})
+    assert changed.status_code == 200
+    assert 'bootstrap_admin' not in changed.get_json()
+    with app.app_context():
+        user = _get(uid)
+        assert (user.username, user.email, user.bootstrap_admin) == (new_name, new_email, True)
+
+
+def test_a_token_can_still_rename_a_non_bootstrap_administrator(monkeypatch):
+    from src.services.account_approval import is_bootstrap_admin
+    uid, _ = _account(is_admin=True)
+    with app.app_context():
+        user = _get(uid)
+        username, email = user.username, user.email
+    monkeypatch.setenv('ADMIN_USERNAME', username)
+    monkeypatch.setenv('ADMIN_EMAIL', email)
+    with app.app_context():
+        assert not is_bootstrap_admin(_get(uid))
+    token = _token(uid)
+    new_name = f'renamed_{uuid.uuid4().hex[:8]}'
+    changed = app.test_client().put(f'/admin/users/{uid}', headers=token, json={'username': new_name})
+    assert changed.status_code == 200
+    with app.app_context():
+        assert _get(uid).username == new_name
 
 
 # --- the verification form ------------------------------------------------------------
