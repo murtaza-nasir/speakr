@@ -21,8 +21,8 @@ to the directory (``ldap_id``) with the service account:
   (forget_mark).
 
 Never changed: accounts that are not linked to the directory, the last
-administrator who can use the account, and the administrator of
-ADMIN_USERNAME (account_approval.is_bootstrap_admin). Nothing at all changes
+administrator who can use the account, and the bootstrap administrator marked
+at creation (account_approval.is_bootstrap_admin). Nothing at all changes
 when the directory cannot be asked, or when its answer looks like a wrong
 setting and not like people who left (_doubt): no entry of a turned-on
 account is found, every turned-on account would be turned off (this also
@@ -134,7 +134,7 @@ def disable(user, reason) -> bool:
         return False
     if _protected(user):
         logger.warning("LDAP directory check: user %s is %s, but it is the last administrator or the "
-                       "administrator of ADMIN_USERNAME; the account stays on", user.id, REASONS[reason])
+                       "bootstrap administrator (ADMIN_USERNAME); the account stays on", user.id, REASONS[reason])
         return False
     user.directory_disabled_at = datetime.utcnow()
     user.end_all_sessions()

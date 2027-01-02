@@ -501,6 +501,33 @@ def _add_sso_browser_session_schema(engine, app):
     SSOBrowserSession.__table__.create(engine, checkfirst=True)
 
 
+def _backfill_bootstrap_admin(engine, app):
+    """Mark the existing administrator created from ADMIN_USERNAME/ADMIN_EMAIL
+    (0031).
+
+    Uses the rule of the former account_approval.is_bootstrap_admin: the
+    username must equal ADMIN_USERNAME and, when ADMIN_EMAIL is set, the
+    normalized email address must equal it too. A second run finds nothing
+    to change.
+    """
+    from src.models import User
+    username = (os.environ.get('ADMIN_USERNAME') or '').strip()
+    if not username:
+        return
+    email = User.normalize_email((os.environ.get('ADMIN_EMAIL') or '').strip())
+    with engine.begin() as conn:
+        rows = conn.execute(text('SELECT id, email FROM "user" WHERE username = :username'),
+                            {'username': username}).fetchall()
+        matched = [row.id for row in rows if not email or User.normalize_email(row.email) == email]
+        marked = 0
+        for user_id in matched:
+            marked += conn.execute(text(
+                'UPDATE "user" SET bootstrap_admin = TRUE '
+                'WHERE id = :id AND bootstrap_admin = FALSE'), {'id': user_id}).rowcount
+    if marked:
+        app.logger.info(f"Marked {marked} existing account(s) as bootstrap administrator")
+
+
 def initialize_database(app):
     """
     Initialize database schema and run migrations.
@@ -668,6 +695,9 @@ def _run_migrations(app, engine):
         # value is set at creation (register in src/api/auth.py, new_external_user in
         # src/auth/sso.py).
         add_column('user', 'approved', 'BOOLEAN NOT NULL DEFAULT 1')
+        # The administrator created from ADMIN_USERNAME/ADMIN_EMAIL
+        # (scripts/docker_create_admin.py or the backfill of migration 0031).
+        add_column('user', 'bootstrap_admin', 'BOOLEAN NOT NULL DEFAULT 0')
         # Time of the last use of the account, for the admin "Last active"
         # column (src/services/last_active.py). NULL for an account that was
         # not used since the upgrade; there is nothing to backfill it from.
@@ -1035,6 +1065,16 @@ def _run_migrations(app, engine):
         # provider (src/auth/sso_logout.py).
         run_once(engine, '0028_sso_browser_sessions',
                  lambda eng: _add_sso_browser_session_schema(eng, app), logger=app.logger)
+
+    with _migration_section(app, failures, "bootstrap administrator marker"):
+        # Mark the administrator created from ADMIN_USERNAME/ADMIN_EMAIL
+        # before the column existed, so its protection does not depend on
+        # these mutable fields. Without ADMIN_USERNAME there is nothing to
+        # mark; leave the migration unrecorded so a later deployment that
+        # sets the variables still gets the backfill.
+        if (os.environ.get('ADMIN_USERNAME') or '').strip():
+            run_once(engine, '0031_bootstrap_admin_marker',
+                     lambda eng: _backfill_bootstrap_admin(eng, app), logger=app.logger)
 
     with _migration_section(app, failures, "token indexes, export templates and sharing columns"):
         # Create indexes for token lookups (for faster token verification)

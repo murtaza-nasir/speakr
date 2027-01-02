@@ -162,8 +162,8 @@ An account that exists already is not deleted or changed when its user leaves th
 
 With `SSO_ADMIN_GROUPS` set, the admin right is set at each SSO sign-in, in the browser and in the native mobile app through the server: a member of a listed group becomes an administrator, and every other user loses the admin right. A new account of a member is an administrator from its first sign-in.
 
-- The admin right is never taken from the last administrator, nor from the account of `ADMIN_USERNAME` (the administrator that Speakr creates at the first start; when `ADMIN_EMAIL` is set, its address must match too). A warning is written to the log, and the account stays an administrator.
-- A sign-in with a password changes nothing. An administrator who signs in with a password only, such as the account from `ADMIN_USERNAME`, is not affected and remains as emergency access.
+- The admin right is never taken from the last administrator, nor from the bootstrap administrator: the account that Speakr creates at the first start from `ADMIN_USERNAME` and `ADMIN_EMAIL`, and that the migration marks on an existing installation. The protection stays when the username or email address of the account changes. A warning is written to the log, and the account stays an administrator.
+- A sign-in with a password changes nothing. An administrator who signs in with a password only, such as the bootstrap administrator, is not affected and remains as emergency access.
 - Linking an account under **Account > Sign-in & security** changes nothing. The rule applies at the next SSO sign-in of the linked account.
 - An SSO access token and the token exchange never change the admin right of an existing account. An account that the token exchange creates (see [Accounts that do not exist yet](#accounts-that-do-not-exist-yet)) gets the admin right from the groups of the access token.
 - A change made in **User Management** to an account that signs in with SSO lasts until the next SSO sign-in of that account.

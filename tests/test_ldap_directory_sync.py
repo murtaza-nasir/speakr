@@ -293,12 +293,13 @@ def test_the_last_administrator_stays_on(directory, monkeypatch):
         assert user.directory_disabled_at is None and user.is_admin
 
 
-def test_the_bootstrap_administrator_stays_on(directory, monkeypatch):
+def test_the_bootstrap_administrator_stays_on(directory):
     uid_attr, uid = _member(directory)
     other_attr, other = _member(directory)
-    user = get_user(uid)
-    monkeypatch.setenv("ADMIN_USERNAME", user.username)
-    monkeypatch.setenv("ADMIN_EMAIL", user.email)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.bootstrap_admin = True
+        db.session.commit()
     _remove(directory, uid_attr)
     assert _run(uid, other)["disabled"] == 0
     assert get_user(uid).directory_disabled_at is None

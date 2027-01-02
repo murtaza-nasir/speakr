@@ -55,6 +55,11 @@ class User(db.Model, UserMixin):
     # until then its API tokens are refused.
     directory_disabled_at = db.Column(db.DateTime, nullable=True)
     is_admin = db.Column(db.Boolean, default=False)
+    # The administrator created from ADMIN_USERNAME and ADMIN_EMAIL by
+    # scripts/docker_create_admin.py (or backfilled by migration 0031).
+    # Immutable afterwards; read by account_approval.is_bootstrap_admin so
+    # renaming the account or changing its email does not strip protection.
+    bootstrap_admin = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     can_share_publicly = db.Column(db.Boolean, default=True)  # Permission to create public share links
     # Permission to send a meeting bot (src/services/meeting_bots/); off
     # until an administrator turns it on. Migration 0013.

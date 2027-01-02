@@ -330,12 +330,12 @@ def test_admin_groups_are_compared_with_case(made, monkeypatch, caplog):
 
 
 @contextmanager
-def _bootstrap_admin(monkeypatch, uid):
-    """ADMIN_USERNAME and ADMIN_EMAIL of the account `uid`."""
+def _bootstrap_admin(uid):
+    """Mark the account `uid` as the bootstrap administrator."""
     with app.app_context():
         user = db.session.get(User, uid)
-        monkeypatch.setenv("ADMIN_USERNAME", user.username)
-        monkeypatch.setenv("ADMIN_EMAIL", user.email.upper())
+        user.bootstrap_admin = True
+        db.session.commit()
     yield
 
 
@@ -343,30 +343,46 @@ def test_bootstrap_administrator_keeps_the_admin_right(made, monkeypatch, caplog
     monkeypatch.setenv("SSO_ADMIN_GROUPS", "speakr-admins")
     uid = _user(made, admin=True)
     _user(made, admin=True)  # not the last administrator
-    with _bootstrap_admin(monkeypatch, uid):
+    with _bootstrap_admin(uid):
         with app.app_context():
             start = max_id()
         with caplog.at_level(logging.WARNING, logger="src.auth.sso_groups"):
             assert _sync(uid, {"sub": "s", "groups": ["staff"]}) == (False, True)
-        assert "ADMIN_USERNAME" in caplog.text
+        assert "ADMIN_USERNAME" in caplog.text and "bootstrap" in caplog.text
         with app.app_context():
             assert rows_after(start, event="admin.user.role_changed") == []
 
 
-def test_bootstrap_rule_needs_the_username_and_the_email(made, monkeypatch):
+def test_bootstrap_rule_uses_the_flag_not_the_environment(made, monkeypatch):
     from src.services.account_approval import is_bootstrap_admin
     uid = _user(made, admin=True)
     with app.app_context():
         user = db.session.get(User, uid)
-        monkeypatch.delenv("ADMIN_USERNAME", raising=False)
-        assert not is_bootstrap_admin(user)
         monkeypatch.setenv("ADMIN_USERNAME", user.username)
+        monkeypatch.setenv("ADMIN_EMAIL", user.email)
+        assert not is_bootstrap_admin(user)
+        user.bootstrap_admin = True
+        db.session.commit()
+        assert is_bootstrap_admin(user)
+        monkeypatch.delenv("ADMIN_USERNAME", raising=False)
         monkeypatch.delenv("ADMIN_EMAIL", raising=False)
         assert is_bootstrap_admin(user)
+        monkeypatch.setenv("ADMIN_USERNAME", "someone-else")
         monkeypatch.setenv("ADMIN_EMAIL", "someone-else@local.test")
-        assert not is_bootstrap_admin(user)
-        monkeypatch.setenv("ADMIN_USERNAME", user.username.upper())
-        monkeypatch.setenv("ADMIN_EMAIL", user.email)
+        assert is_bootstrap_admin(user)
+        user.username = f"renamed_{uuid.uuid4().hex[:8]}"
+        user.email = f"renamed_{uuid.uuid4().hex[:8]}@local.test"
+        db.session.commit()
+        assert is_bootstrap_admin(user)
+
+
+def test_bootstrap_rule_needs_the_flag_even_when_the_environment_matches(made, monkeypatch):
+    from src.services.account_approval import is_bootstrap_admin
+    uid = _user(made, admin=True)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        monkeypatch.setenv("ADMIN_USERNAME", user.username)
+        monkeypatch.setenv("ADMIN_EMAIL", user.email.upper())
         assert not is_bootstrap_admin(user)
 
 
