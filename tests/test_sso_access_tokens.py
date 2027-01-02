@@ -16,6 +16,7 @@ import os
 import secrets
 import sys
 import time
+from datetime import datetime
 
 import pytest
 
@@ -280,6 +281,44 @@ def test_inactive_user_is_refused(world, monkeypatch):
     monkeypatch.setattr(User, "is_active", property(lambda self: self.id != uid))
     resp = world["client"].get("/api/v1/users/me", headers=_bearer(world["provider"].token(sub)))
     assert resp.status_code == 401
+
+
+def test_directory_disabled_user_is_refused_with_ldap_off(world, monkeypatch):
+    """The raw directory mark blocks SSO access tokens after LDAP is turned
+    off, as it blocks stored API tokens; a sign-in clears the mark."""
+    monkeypatch.setenv("LDAP_ENABLED", "false")
+    uid, sub, _ = _alice(world)
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.directory_disabled_at = datetime.utcnow()
+        db.session.commit()
+    tok = world["provider"].token(sub)
+    resp = world["client"].get("/api/v1/users/me", headers=_bearer(tok))
+    assert resp.status_code == 401
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.directory_disabled_at = None
+        db.session.commit()
+    assert world["client"].get("/api/v1/users/me", headers=_bearer(tok)).status_code == 200
+
+
+def test_directory_disabled_user_is_refused_by_object_id_fallback(world, monkeypatch):
+    monkeypatch.setenv("LDAP_ENABLED", "false")
+    world["settings"].setenv("SSO_API_SUBJECT_CLAIM", "oid")
+    uid, _, _ = _alice(world)
+    key = "tenant-dir:object-dir"
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.sso_object_id = key
+        user.directory_disabled_at = datetime.utcnow()
+        db.session.commit()
+    tok = world["provider"].token("sub-other-app", tid="tenant-dir", oid="object-dir")
+    assert world["client"].get("/api/v1/users/me", headers=_bearer(tok)).status_code == 401
+    with app.app_context():
+        user = db.session.get(User, uid)
+        user.directory_disabled_at = None
+        db.session.commit()
+    assert world["client"].get("/api/v1/users/me", headers=_bearer(tok)).status_code == 200
 
 
 def test_email_is_never_used_to_match(world):

@@ -26,7 +26,9 @@ token itself.
   issuer. For any other JWT the client is named by ``aud`` (string or list)
   or ``azp``, and a token carrying ``nonce`` or ``at_hash`` is refused as an
   ID token.
-- ``sub`` belongs to an existing, active user linked by SSO (``sso_subject``).
+- ``sub`` belongs to an existing, active user linked by SSO (``sso_subject``),
+  not turned off by the directory check (the raw ``directory_disabled_at``
+  mark stays in force after LDAP is turned off, as for stored API tokens).
   With SSO_API_SUBJECT_CLAIM=oid, a token whose ``sub`` matches nobody is
   matched by its ``tid`` and ``oid`` claims (Microsoft Entra ID) against the
   ``sso_object_id`` stored at the user's SSO sign-in. Entra makes ``sub``
@@ -817,6 +819,11 @@ def validate(value):
                 raise _no_account_refusal(claims, client_id, matched_clients)
         if not getattr(user, "is_active", True):
             raise SSOTokenError(f"user {user.id} is not active")
+        # The raw mark is checked too, as for stored API tokens
+        # (src/utils/token_auth.py). It stays in force after LDAP sign-in is
+        # turned off, until the next sign-in clears it.
+        if getattr(user, "directory_disabled_at", None) is not None:
+            raise SSOTokenError(f"user {user.id} is disabled by the directory")
         from src.services.account_approval import approval_pending
         if approval_pending(user):
             if _is_exchange_request() and client_id in exchange_clients():
