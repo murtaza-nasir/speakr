@@ -928,6 +928,44 @@ def _post_delivery(delivery: WebhookDelivery, webhook: Webhook) -> tuple:
         return None, None, msg[:500]
 
 
+DIRECTORY_DISABLED_ERROR = 'refused: the account is turned off by the LDAP directory check'
+
+
+def _account_directory_disabled(user_id) -> bool:
+    """Whether the user is turned off by the LDAP directory check, with the
+    same semantics as enqueue_event (User.directory_disabled)."""
+    if not isinstance(user_id, int) or isinstance(user_id, bool):
+        return False
+    from src.models import User
+    return bool(getattr(db.session.get(User, user_id), 'directory_disabled', False))
+
+
+def refuse_directory_disabled(delivery: WebhookDelivery, webhook: Webhook) -> bool:
+    """End a delivery as refused when the account it is for is turned off by
+    the LDAP directory check. Returns True when it did.
+
+    Asked before every attempt and at a replay, like refuse_without_access:
+    the directory check can turn an account off while a delivery waits. The
+    webhook belongs to the account the event is for (owner of its own
+    recording, recipient of a shared one); envelope user_id names the same
+    account. The webhook stays enabled, so it works again after the account
+    is turned on. The caller commits.
+    """
+    try:
+        envelope = json.loads(delivery.payload)
+    except (TypeError, ValueError):
+        envelope = None
+    user_ids = [webhook.user_id]
+    if isinstance(envelope, dict):
+        user_ids.append(envelope.get('user_id'))
+    if not any(_account_directory_disabled(user_id) for user_id in user_ids):
+        return False
+    delivery.status = 'refused'
+    delivery.next_retry_at = None
+    delivery.error_message = DIRECTORY_DISABLED_ERROR
+    return True
+
+
 def refuse_without_access(delivery: WebhookDelivery, webhook: Webhook) -> bool:
     """End a delivery as refused when it names a recording of someone else
     that the webhook's user may no longer see. Returns True when it did.
@@ -1038,6 +1076,8 @@ def run_dispatcher_pass(app=None, limit: int = 100) -> dict:
                 continue
             if refuse_without_access(delivery, webhook):
                 continue  # neither an attempt nor a failure of the endpoint
+            if refuse_directory_disabled(delivery, webhook):
+                continue  # no POST while the account is turned off by the directory
             if not webhook.enabled:
                 if not webhook.auto_paused:
                     # User explicitly disabled; abandon queued rows.

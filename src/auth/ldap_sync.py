@@ -10,8 +10,8 @@ to the directory (``ldap_id``) with the service account:
 - An account whose entry is gone, outside LDAP_ALLOWED_GROUPS, or disabled
   (userAccountControl) or expired (accountExpires) in Active Directory is
   turned off: ``directory_disabled_at`` is set, its browser sessions end, its
-  push subscriptions are removed, and the change is recorded as
-  auth.ldap.disabled. Such an account cannot sign in or use a session while
+  push subscriptions are removed, its queued webhook deliveries are refused,
+  and the change is recorded as auth.ldap.disabled. Such an account cannot sign in or use a session while
   LDAP_ENABLED is true, and no meeting bot is sent for it. Its API tokens
   are kept and refused while the mark is set (src/utils/token_auth.py).
 - An account that the check turned off is turned on again when its entry
@@ -127,8 +127,9 @@ def disable(user, reason) -> bool:
     """Turn off an account for one of REASONS (no commit). Returns True when
     it was turned off."""
     from src.database import db
-    from src.models import PushSubscription
+    from src.models import PushSubscription, Webhook, WebhookDelivery
     from src.services import audit
+    from src.services.webhook_dispatch import DIRECTORY_DISABLED_ERROR
 
     if user.directory_disabled_at is not None:
         return False
@@ -139,6 +140,16 @@ def disable(user, reason) -> bool:
     user.directory_disabled_at = datetime.utcnow()
     user.end_all_sessions()
     PushSubscription.query.filter_by(user_id=user.id).delete(synchronize_session='fetch')
+    hook_ids = [webhook_id for (webhook_id,) in db.session.query(Webhook.id).filter_by(user_id=user.id)]
+    if hook_ids:
+        WebhookDelivery.query.filter(
+            WebhookDelivery.webhook_id.in_(hook_ids),
+            WebhookDelivery.status.in_(('pending', 'failed')),
+        ).update({
+            'status': 'refused',
+            'next_retry_at': None,
+            'error_message': f'{DIRECTORY_DISABLED_ERROR}: {REASONS.get(reason, reason)}',
+        }, synchronize_session='fetch')
     audit.record_in_tx('auth.ldap.disabled', actor_kind='system', target_user_id=user.id,
                        details={'reason': reason})
     db.session.flush()
